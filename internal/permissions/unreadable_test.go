@@ -1,0 +1,258 @@
+package permissions
+
+import (
+	"strings"
+	"testing"
+)
+
+// The commands Claude Code 2.1.358 lets run under an allow rule for
+// Bash (live, 2026-12-29, one command a step): none of them is a
+// removal that cannot be checked, and none is unreadable.
+var runsInClaudeCode = []string{
+	"rm -rf build", `rm "$f"`, "rm $f", `rm "$(echo x)"`, "rm -rf ${X}", "rm *.nosuch", "rm -rf nosuchdir/*",
+	"find . -name '*.nosuch' -delete", "find . -name '*.nosuch' | xargs rm", `find . -name '*.nosuch' -exec rm {} \;`,
+	`f=x.nosuch; rm "$f"`, `for f in *.nosuch; do rm "$f"; done`, "rmdir $(echo x)", `rm -- "$(echo x)"`,
+	"echo $(echo x)", "rm x.nosuch $(echo y)", "unlink $(echo x)", "mv $(echo x) y", `rm -rf "sub2/$(echo x)"`,
+	"rm -rf $((1+1))", "xargs rm < list.txt", `rm -rf "$(pwd)/nosuchdir"`, "rm -rf $PWD/nosuchdir", "rm -rf sub2/$X",
+	"ls $(echo sub)", "rm -f a.tmp", "rm -f $(echo x)", "rm $(echo x)", "rm -rf $(echo x)/sub", "rm -rf sub2/$(echo x)",
+	"rm -rf x$(echo y)", "rm -d $(echo x)", "echo y | xargs rm -rf", "rm --force $(echo x)", "rm -i $(echo x)",
+	"rm -rf nosuchdir/$X", `rm -rf "nosuchdir/$X"`, "rmdir -p $(echo x)", "X=$(echo x); rm -rf nosuchdir/$X",
+	"echo $(date)", "echo ${X}", "ls sub", `echo hi \\`,
+}
+
+// Commands that are whole, however odd they look: the reader must not
+// take them for unreadable.
+var wholeCommands = []string{
+	"echo it\\'s", `echo "a 'b" 'c "d'`, "echo $'it\\'s'", "echo a # don't", "echo $# ${#x} a#b",
+	"cat <<'EOF'\nit's \"open $(\nEOF", "cat <<-EOF\n\tit's\n\tEOF\necho done", "cat <<EOF | wc -l\n${X\nEOF",
+	"git commit -m \"$(cat <<'EOF'\nIt's done (really).\n\nCo-Authored-By: x\nEOF\n)\"",
+	`echo "${x:-it's}"`, `echo ${x%\}} ${y//\'/}`, "echo $((1 + (2 * 3)))", "echo `echo \\`date\\``",
+	"case $x in a) echo 1;; *) echo 2;; esac", `x=$(case $y in a) echo "q";; esac)`,
+	"[[ $x =~ ^(a|b)$ ]] && echo y", "diff <(ls a) <(ls b)", "echo a >&2; echo b &>/dev/null; echo c 2>&1 | cat",
+	"echo hi \\\necho there", "f() { echo fn; }; f", "echo \"a\\\"b\" 'c' \"$(echo \"d\")\"", "awk '{print $1}' f | sort -u",
+	`sed -e 's/"/\\"/g' f`, "echo \"$(echo ')')\"", "cat <<< 'here string'", "echo {1..3} ~ *.txt",
+}
+
+func TestCommandsThatAreWhole(t *testing.T) {
+	for _, list := range [][]string{runsInClaudeCode, wholeCommands} {
+		for _, c := range list {
+			if f := shellFault(c); f != faultNone {
+				t.Errorf("%q: fault %d, want none", c, f)
+			}
+			if arg, kind := uncheckedRemoval(c); kind != "" {
+				t.Errorf("%q: unchecked removal %q (%q)", c, kind, arg)
+			}
+		}
+	}
+}
+
+// Claude Code 2.1.358, live (one command a step, -p with
+// --allowedTools Bash): what it does not run, with its text.
+func TestUncheckedRemovals(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"rm -rf sub2 $(echo x)":              removalSubst,
+		"rm -rf `echo x`":                    removalSubst,
+		"rm -f x.nosuch && rm -rf $(echo x)": removalSubst,
+		"sudo rm -rf $(echo x)":              removalSubst,
+		"rm -r $(echo x)":                    removalSubst,
+		`rm -rf "$(echo x)"`:                 removalSubst,
+		"rm -R $(echo x)":                    removalSubst,
+		"rm --recursive $(echo x)":           removalSubst,
+		"rm -fr `echo x`":                    removalSubst,
+		"rm -rf -- $(echo x)":                removalSubst,
+		"rm -rf $(echo x) y":                 removalSubst,
+		"rm -rf \"`echo x`\"":                removalSubst,
+		"env rm -rf $(echo x)":               removalSubst,
+		"command rm -rf $(echo x)":           removalSubst,
+		`\rm -rf $(echo x)`:                  removalSubst,
+		"/bin/rm -rf $(echo x)":              removalSubst,
+		"(rm -rf $(echo x))":                 removalSubst,
+		"bash -c 'rm -rf $(echo x)'":         removalSubst,
+		"rm -rf $(echo x) 2>/dev/null":       removalSubst,
+		"cd sub && rm -rf $(echo x)":         removalSubst,
+		"rm -rf ${X:-$(echo x)}":             removalSubst,
+		"rm -v -r $(echo x)":                 removalSubst,
+		"rm -rv $(echo x)":                   removalSubst,
+		"rm -rf $(echo x) || true":           removalSubst,
+		"if true; then rm -rf $(echo x); fi": removalSubst,
+		"echo $(date":                        removalUnread,
+		"ls $(date +%Y":                      removalUnread,
+		"echo ${X":                           removalUnread,
+		"echo $((1+":                         removalUnread,
+		"rm -rf sub $(date":                  removalUnreadRm,
+		"rm -rf sub ${X":                     removalUnreadRm,
+		`echo ok; rm -rf sub "$(date`:        removalUnreadRm,
+	} {
+		if _, kind := uncheckedRemoval(cmd); kind != want {
+			t.Errorf("%q: %q, want %q", cmd, kind, want)
+		}
+		query := q(ModeDefault, "Bash", shellFx, cmd)
+		if got := criticalFloor(query); got != criticalText(want) || got == "" {
+			t.Errorf("%q: floor %q", cmd, got)
+		}
+	}
+	for kind, start := range map[string]string{
+		removalSubst:    "Dangerous rm operation detected: the target is the output of a command substitution (`$(...)` or backticks) and cannot be checked before the command runs. This requires explicit approval and cannot be auto-allowed by permission rules.\n\nRun the substitution on its own first,",
+		removalUnread:   "sxh can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. This requires explicit approval. A command that deletes nothing can be sent again",
+		removalUnreadRm: "This command could not be checked for dangerous rm operations: the shell may read it differently than it was parsed. This requires explicit approval.",
+	} {
+		if !strings.HasPrefix(criticalText(kind), start) {
+			t.Errorf("%s: text %q", kind, criticalText(kind))
+		}
+	}
+	// The prompt's warning line (the decision_reason of can_use_tool).
+	for cmd, want := range map[string]string{
+		"rm -rf $(echo x)":  "Dangerous rm operation on statically-unresolvable target: command substitution output",
+		"echo $(date":       "sxh can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does.",
+		"rm -rf sub $(date": "Dangerous rm operation not ruled out — the shell may read this command differently than it was parsed",
+	} {
+		if got := RemovalWarning(cmd, "/work/proj", "", "/home/u"); got != want {
+			t.Errorf("%q: warning %q", cmd, got)
+		}
+	}
+}
+
+func TestShellFaults(t *testing.T) {
+	for cmd, want := range map[string]int{
+		`echo "unterminated`: faultParse,
+		`echo "a" "b`:        faultParse,
+		`echo "it's`:         faultParse,
+		"echo `date":         faultParse,
+		`echo hi \`:          faultParse,
+		`cat notes.txt \`:    faultParse,
+		`echo "$(date)`:      faultParse,
+		"echo 'x":            faultSingle,
+		"echo 'unterminated": faultSingle,
+		"echo $(echo 'x":     faultSubst,
+		`echo "${X`:          faultSubst,
+		`echo hi \\`:         faultNone,
+		"echo hi":            faultNone,
+	} {
+		if got := shellFault(cmd); got != want {
+			t.Errorf("%q: fault %d, want %d", cmd, got, want)
+		}
+	}
+}
+
+func unreadableRuleSets(t *testing.T, cmd string) map[string]RuleSet {
+	t.Helper()
+	rule := func(text string, e Effect) []PolicyRule {
+		rs, err := ParseRule(text, e, RuleContext{WorkspaceRoot: "/work/proj", Home: "/home/u"})
+		if err != nil {
+			t.Fatalf("rule %q: %v", text, err)
+		}
+		return rs
+	}
+	sets := map[string]RuleSet{
+		"no rule":       {},
+		"Bash":          {Settings: rule("Bash", Allow)},
+		"Bash session":  {Session: rule("Bash", Allow)},
+		"prefix rules":  {Settings: append(append(rule("Bash(rm:*)", Allow), rule("Bash(echo:*)", Allow)...), rule("Bash(cat:*)", Allow)...)},
+		"ask Bash":      {Settings: rule("Bash", Ask)},
+		"deny rm":       {Settings: append(rule("Bash(rm:*)", Deny), rule("Bash", Allow)...)},
+		"default allow": {Default: Allow},
+		"default deny":  {Default: Deny},
+	}
+	if exact, err := ParseRule("Bash("+cmd+")", Allow, RuleContext{WorkspaceRoot: "/work/proj", Home: "/home/u"}); err == nil {
+		sets["exact rule"] = RuleSet{Settings: exact}
+	}
+	return sets
+}
+
+// What Claude Code asks about with an allow rule for Bash, or with
+// "Parse error" without one.
+var guardedCommands = []string{
+	"rm -rf $(echo x)", "rm -rf sub2 `echo x`", "sudo rm -r \"$(echo x)\"", "bash -c 'rm -rf $(echo x)'",
+	"echo $(date", "echo ${X", "echo $((1+", "rm -rf sub $(date", `echo ok; rm -rf sub "$(date`,
+	`echo "unterminated`, "echo `date", `echo hi \`, `cat notes.txt \`, "echo 'x",
+}
+
+// With these checks no verdict is more permissive than without them, in
+// any mode and under any rule; and the verdict of a command they do not
+// concern is the same.
+func TestUnreadableNeverAllowsMore(t *testing.T) {
+	rank := map[Effect]int{Allow: 0, Ask: 1, Deny: 2}
+	modes := []Mode{ModeDefault, ModeAcceptEdits, ModeDontAsk, ModePlan, ModeAuto, ModeBypass}
+	both := func(query Query, rs RuleSet) (before, after Verdict) {
+		withoutUnreadable = true
+		before = Evaluate(query, rs)
+		withoutUnreadable = false
+		return before, Evaluate(query, rs)
+	}
+	for _, mode := range modes {
+		for _, cmd := range guardedCommands {
+			for name, rs := range unreadableRuleSets(t, cmd) {
+				before, after := both(q(mode, "Bash", shellFx, cmd), rs)
+				if rank[after.Effect] < rank[before.Effect] {
+					t.Errorf("%s, %s, %q: %s before, %s now", mode, name, cmd, before.Effect, after.Effect)
+				}
+			}
+		}
+		for _, list := range [][]string{runsInClaudeCode, wholeCommands} {
+			for _, cmd := range list {
+				for name, rs := range unreadableRuleSets(t, cmd) {
+					before, after := both(q(mode, "Bash", shellFx, cmd), rs)
+					if after.Effect != before.Effect || after.Reason != before.Reason || after.Floor != before.Floor {
+						t.Errorf("%s, %s, %q: %s (%q) before, %s (%q) now", mode, name, cmd, before.Effect, before.Reason, after.Effect, after.Reason)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Claude Code 2.1.358 (live): what each mode and rule does with the
+// guarded commands.
+func TestUnreadableVerdicts(t *testing.T) {
+	type c struct {
+		mode   Mode
+		rules  string
+		cmd    string
+		effect Effect
+		reason string
+	}
+	for _, c := range []c{
+		// No rule lifts a removal that cannot be checked, not even one
+		// that names the command; dontAsk refuses it.
+		{ModeDefault, "Bash", "rm -rf $(echo x)", Ask, removalSubstText},
+		{ModeDefault, "exact rule", "rm -rf $(echo x)", Ask, removalSubstText},
+		{ModeDefault, "prefix rules", "rm -rf $(echo x)", Ask, removalSubstText},
+		{ModeDefault, "no rule", "rm -rf $(echo x)", Ask, removalSubstText},
+		{ModeAcceptEdits, "Bash", "rm -rf $(echo x)", Ask, removalSubstText},
+		{ModeAcceptEdits, "no rule", "rm -rf $(echo x)", Ask, removalSubstText},
+		{ModeDontAsk, "Bash", "rm -rf $(echo x)", Deny, ""},
+		{ModeDefault, "Bash", "echo $(date", Ask, removalUnreadText},
+		{ModeDefault, "no rule", "echo ${X", Ask, removalUnreadText},
+		{ModeAcceptEdits, "Bash", "echo $((1+", Ask, removalUnreadText},
+		{ModeDontAsk, "Bash", "echo $(date", Deny, ""},
+		{ModeDefault, "Bash", "rm -rf sub $(date", Ask, removalUnreadRmText},
+		{ModeDefault, "prefix rules", "rm -rf sub $(date", Ask, removalUnreadRmText},
+		// "Parse error": only a rule on the whole tool lets it run.
+		{ModeDefault, "no rule", `echo "unterminated`, Ask, ParseErrorText},
+		{ModeDefault, "no rule", "echo `date", Ask, ParseErrorText},
+		{ModeDefault, "no rule", `echo hi \`, Ask, ParseErrorText},
+		{ModeDefault, "no rule", `cat notes.txt \`, Ask, ParseErrorText},
+		{ModeDefault, "prefix rules", `echo hi \`, Ask, ParseErrorText},
+		{ModeDefault, "prefix rules", `cat notes.txt \`, Ask, ParseErrorText},
+		{ModeDefault, "prefix rules", `echo "unterminated`, Ask, ParseErrorText},
+		{ModeAcceptEdits, "no rule", `echo hi \`, Ask, ParseErrorText},
+		{ModeDontAsk, "no rule", `echo hi \`, Deny, ""},
+		{ModeDefault, "Bash", `echo hi \`, Allow, ""},
+		{ModeDefault, "Bash", `echo "unterminated`, Allow, ""},
+		{ModeAcceptEdits, "Bash", "echo `date", Allow, ""},
+		{ModeDontAsk, "Bash", `cat notes.txt \`, Allow, ""},
+		// Ordinary removals are not held up.
+		{ModeDefault, "Bash", "rm -rf build", Allow, ""},
+		{ModeDefault, "Bash", `rm "$f"`, Allow, ""},
+		{ModeDefault, "Bash", "rm $(echo x)", Allow, ""},
+		{ModeDefault, "Bash", `rm -rf "sub2/$(echo x)"`, Allow, ""},
+		{ModeDefault, "Bash", "find . -name '*.nosuch' -delete", Allow, ""},
+		{ModeAcceptEdits, "no rule", "rm -rf build", Allow, ""},
+		{ModeDefault, "no rule", `echo hi \\`, Allow, ""},
+	} {
+		v := Evaluate(q(c.mode, "Bash", shellFx, c.cmd), unreadableRuleSets(t, c.cmd)[c.rules])
+		if v.Effect != c.effect || (c.reason != "" && v.Reason != c.reason) {
+			t.Errorf("%s, %s, %q: %s (%q), want %s (%q)", c.mode, c.rules, c.cmd, v.Effect, v.Reason, c.effect, c.reason)
+		}
+	}
+}

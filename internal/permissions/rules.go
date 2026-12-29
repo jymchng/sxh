@@ -835,6 +835,14 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			return r.Effect == Allow && r.Match == "" && literalPattern(r.ResourcePattern)
 		})
 	}
+	// A command that ends inside "…" or `…`, or with a lone backslash,
+	// asks with "Parse error" unless a rule allows the whole tool
+	// (Claude Code 2.1.358, live: not Bash(echo:*), not acceptEdits, not
+	// the read-only commands; unreadable.go).
+	unparsed := q.Mode != ModeBypass && isShellTool(q.Effects) && parseError(q.Resource) &&
+		bestMatch(rs.All(), q, func(r PolicyRule) bool {
+			return r.Effect == Allow && (r.ResourcePattern == "" || r.ResourcePattern == "*")
+		}) == nil
 	finish := func(e Effect, src Source, id, reason string) Verdict {
 		if e == Allow && floor != "" {
 			// A critical removal "cannot be auto-allowed by permission
@@ -843,6 +851,14 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 				return set(Allow, r.Source, r.ID, "allowed by "+ruleLabel(r))
 			}
 			e, src, id, reason = Ask, SourceProtected, "", floor
+		}
+		if unparsed && floor == "" {
+			switch {
+			case e == Allow:
+				e, src, id, reason = Ask, SourceDefault, "", ParseErrorText
+			case e == Ask && src != SourceSettings && src != SourcePlugin:
+				reason = ParseErrorText
+			}
 		}
 		// The protected-path check comes before the working-directory
 		// and default asks, as Claude Code's safety check does: its text

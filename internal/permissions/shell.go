@@ -919,6 +919,12 @@ func criticalRemoval(cmd, root, cwd, home string) (arg, kind string) {
 // criticalRemovalBy is criticalRemoval with the program that removes
 // (rm or rmdir).
 func criticalRemovalBy(cmd, root, cwd, home string) (prog, arg, kind string) {
+	// A command that cannot be read to its end comes first: nothing
+	// below can be trusted about it.
+	unArg, unKind := uncheckedRemoval(cmd)
+	if unKind == removalUnread || unKind == removalUnreadRm {
+		return "rm", unArg, unKind
+	}
 	p := parseShell(cmd)
 	root = filepath.Clean(root)
 	if cwd != "" {
@@ -946,6 +952,9 @@ func criticalRemovalBy(cmd, root, cwd, home string) (prog, arg, kind string) {
 			}
 		}
 	}
+	if unKind != "" {
+		return "rm", unArg, unKind
+	}
 	return "", "", ""
 }
 
@@ -963,8 +972,15 @@ func criticalRemovalBy(cmd, root, cwd, home string) (prog, arg, kind string) {
 // path.
 func RemovalWarning(cmd, root, cwd, home string) string {
 	prog, arg, kind := criticalRemovalBy(cmd, root, cwd, home)
-	if kind == "" {
+	switch kind {
+	case "":
 		return ""
+	case removalSubst:
+		return removalSubstWarning
+	case removalUnread:
+		return removalUnreadWarning
+	case removalUnreadRm:
+		return removalUnreadRmWarn
 	}
 	if cwd == "" {
 		cwd = root
