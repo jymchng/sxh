@@ -1,6 +1,7 @@
 package app
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -34,6 +35,13 @@ func TestSpinnerTips(t *testing.T) {
 	f = cfgFixture(t, nil, nil)
 	f.turnStarted("turn-1", "go")
 	f.mustContain("⎿ \u00a0Tip: ")
+
+	// A tip longer than the row goes on under its text (Claude Code
+	// 2.1.358, live at 60 columns).
+	f = cfgFixture(t, map[string]string{"settings.json": `{"spinnerTipsOverride": {"tips": ["Run the long check of every package before you ask for a review"], "excludeDefault": true}}`}, nil)
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 20})
+	f.turnStarted("turn-1", "go")
+	f.mustContain("  ⎿ \u00a0Tip: Run the long check of every package before you ask\n     for a review\n")
 }
 
 func TestTipChoiceAndSources(t *testing.T) {

@@ -745,6 +745,12 @@ func (p *Permission) View(env Env, w, h int) []string {
 			// live: Write and Edit prompts on 28 rows or more).
 			head = append(head, "")
 		}
+		if sp.plainLines && !p.compact {
+			// And under the host a fetch reads (2.1.358, live: the
+			// row is there at 120x40 and 200x50, not at 80x24 or
+			// 60x20).
+			head = append(head, "")
+		}
 	}
 	if sp.desc != "" {
 		for _, wl := range term.Wrap(term.Sanitize(sp.desc, term.Inline), max1(w-2)) {

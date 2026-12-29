@@ -144,7 +144,26 @@ func (m *Model) noteInterrupt(t *state.Turn) {
 	if sm := m.s.Stream(t.ID); sm != nil && sm.Text != "" {
 		return
 	}
-	st.turnID, st.input = t.ID, t.Input
+	st.turnID, st.input = t.ID, turnPrompt(m.s, t)
+}
+
+// turnPrompt is the text an interrupted turn gives back: its prompt, or
+// every prompt of a turn that started from several queued ones, one per
+// line (Claude Code 2.1.358, live: "queued one" and "queued two" came
+// back as two lines).
+func turnPrompt(s *state.Session, t *state.Turn) string {
+	var texts []string
+	for _, it := range s.Items() {
+		if it.TurnID == t.ID && it.Type == state.ItemUser && s.ItemFromUser(it) {
+			if x := strings.TrimSpace(it.Text()); x != "" {
+				texts = append(texts, x)
+			}
+		}
+	}
+	if len(texts) < 2 {
+		return t.Input
+	}
+	return strings.Join(texts, "\n")
 }
 
 // interruptCancel returns the turn.cancel call of the interrupt of

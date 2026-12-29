@@ -333,6 +333,19 @@ func TestInterruptBeforeOutputRestoresPrompt(t *testing.T) {
 		t.Fatalf("the interrupted prompt came back with a prompt queued: %q", f.m.comp.Value())
 	}
 
+	// A turn that started from two queued prompts gives both back, one
+	// per line (Claude Code 2.1.358, live).
+	f = newFixture(t, daemonlink.RoleApprover)
+	start(f)
+	second := f.ev("message.created", map[string]any{"item_id": "it-1b", "turn_id": "turn-1", "type": state.ItemUser})
+	second.Item = item("it-1b", "turn-1", state.ItemUser, 2, map[string]any{"text": "and test it"})
+	f.emit(second)
+	f.key("esc")
+	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-1"}))
+	if got := f.m.comp.Value(); got != "explain calc.py\nand test it" {
+		t.Fatalf("draft after the cancel of a turn with two prompts = %q", got)
+	}
+
 	// The daemon decides: when it took the turn out although an item
 	// arrived after Esc, session.rewound brings the prompt into the
 	// composer.
