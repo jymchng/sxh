@@ -378,10 +378,11 @@ func (m *Model) groupInto(out, in []block) []block {
 		// Nor does a note to the model that is not drawn (Claude Code
 		// 2.1.358, live, parity run oddnorun/mixed: the "hasn't heard
 		// from you in a while" note between two calls of one group).
-		for j < len(in) && in[j].turnID == in[i].turnID && (m.memberKind(&in[j]) != gkNone || silentHookRow(&in[j]) || silentNote(&in[j])) {
+		// Nor does a row that stands after its group (afterGroup).
+		for j < len(in) && in[j].turnID == in[i].turnID && (m.memberKind(&in[j]) != gkNone || silentHookRow(&in[j]) || silentNote(&in[j]) || afterGroup(&in[j])) {
 			j++
 		}
-		for j > i+1 && silentNote(&in[j-1]) {
+		for j > i+1 && (silentNote(&in[j-1]) || afterGroup(&in[j-1])) {
 			j-- // a note after the last call is not the group's
 		}
 		for j > i+1 && silentHookRow(&in[j-1]) && !hookOfMember(in[i:j-1], &in[j-1]) {
@@ -393,13 +394,32 @@ func (m *Model) groupInto(out, in []block) []block {
 			continue
 		}
 		g := block{key: "group:" + in[i].key, kind: blockGroup, turnID: in[i].turnID, trev: in[i].trev, tn: in[i].tn}
+		var after []block
 		for _, b := range in[i:j] {
+			if afterGroup(&b) {
+				after = append(after, b)
+				continue
+			}
 			g.members = append(g.members, b)
 		}
 		out = append(out, g)
+		out = append(out, after...)
 		i = j
 	}
 	return out
+}
+
+// afterGroupTypes are the item types whose row, when it falls between
+// two calls of one group, is drawn after the group and does not end it
+// (Claude Code 2.1.358, live: "Ran 5 shell commands", then
+// "∷ Could not compact · …", for a failure after the third command).
+var afterGroupTypes = map[string]bool{}
+
+// RegisterAfterGroup names such an item type (from an init function).
+func RegisterAfterGroup(itemType string) { afterGroupTypes[itemType] = true }
+
+func afterGroup(b *block) bool {
+	return b.kind == blockItem && b.item != nil && afterGroupTypes[b.item.Type]
 }
 
 // silentNote reports a note the daemon gave the model in the middle of

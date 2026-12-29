@@ -269,9 +269,13 @@ func compactionWarning(c statusline.Ctx) string {
 		// Claude Code 2.1.346 (strings S346-12): a requested compaction
 		// whose model call returned no summary text.
 		return CompactNoSummaryText
+	case st.Error != "" && st.Worded && st.Stored:
+		// Claude Code 2.1.358 (live, terminal probes t1 to t5): a failed
+		// automatic compaction shows no line here; when compaction is
+		// given up the conversation gets a row (compaction_rows.go).
+		return ""
 	case st.Error != "" && st.Worded && (st.At.IsZero() || c.Now.Sub(st.At) < 10*time.Second):
-		// Claude Code 2.1.358 (live): "Could not compact · <why>", in
-		// its words for the failure; the request is sent all the same.
+		// A daemon that does not store the failure: its words here.
 		return "Could not compact " + c.Glyphs.Sep + " " + kit.Clean(st.Error)
 	case st.Error != "" && (st.At.IsZero() || c.Now.Sub(st.At) < 10*time.Second):
 		return "Auto-compaction failed: " + kit.Clean(st.Error) + " · the turn continues uncompacted"

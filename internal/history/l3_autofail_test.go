@@ -2,6 +2,7 @@ package history_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -143,6 +144,19 @@ func TestL3SummaryTooLongReadsTheOlderHalf(t *testing.T) {
 		if !hasLine(sums[i], "question one") || !hasLine(sums[i], last) || hasLine(sums[i], after) {
 			t.Errorf("summary request %d: wants %q as its last message and no %q:\n%s", i+1, last, after, sums[i])
 		}
+	}
+	// The failure is stored with its count of failures in a row, which
+	// tells a client when compaction is given up (the third).
+	evs, err := e.d.App.EventsReplay(context.Background(), e.sid, 0, 0, []string{"session.compaction_failed"})
+	if err != nil || len(evs) != 1 {
+		t.Fatalf("session.compaction_failed: %d events, %v", len(evs), err)
+	}
+	var p struct {
+		ErrorCode string `json:"error_code"`
+		Failures  int    `json:"failures"`
+	}
+	if json.Unmarshal(evs[0].Payload, &p) != nil || p.Failures != 1 || p.ErrorCode != history.CompactErrorExhausted {
+		t.Fatalf("session.compaction_failed = %s", evs[0].Payload)
 	}
 	if c := e.compacted(t); len(c) != 0 {
 		t.Fatalf("compacted: %v", c)

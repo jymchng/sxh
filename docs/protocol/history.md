@@ -429,6 +429,16 @@ automatic compaction is also stored, at its place among the turn's
 items: `session.compaction_failed` with the payload of
 `session.compacting {phase: "failed"}` (feature
 `compaction_failed_event`); the live event then has `stored: true`.
+Both carry `failures`, the number of failed automatic compactions in a
+row including this one: at the third, compaction is given up, and the
+terminal client writes its row then (`∷ Could not compact · <error_code>`,
+after the group of calls it happened in; Claude Code 2.1.358, live: one
+or two failures show nothing). A failure made for a refused request
+(`reactive: true`) has no count. The terminal client reads
+`session.compaction_failed` and `session.context_window_raised` back on
+every attach (`events.replay` with `types`) and writes the row of a
+raise where the event stands
+(`∷ Raised this conversation's auto-compact window from … to … tokens · /context to see why`).
 
 Feature `compacted_coarse_tokens` (OWN-122; Claude Code 2.1.358, live):
 `session.compacted` of an automatic compaction made for a model call,

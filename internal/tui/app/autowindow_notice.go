@@ -68,7 +68,10 @@ func (m *Model) lowerAutoWindowNotice() tea.Cmd {
 			st.asked = false
 			return nil
 		}
-		if !p.AutoCompact || p.source() != "auto" || p.AutoWindow <= 0 || p.AutoWindow >= p.ContextWindow ||
+		// A window raised for the load is not the lower automatic one:
+		// Claude Code 2.1.358 shows no notice then (live, terminal
+		// probe t2: a first reply of 300k, the window raised to 631.7k).
+		if p.LoadRaise != nil || !p.AutoCompact || p.source() != "auto" || p.AutoWindow <= 0 || p.AutoWindow >= p.ContextWindow ||
 			m.s.Usage().LastInput < p.AutoWindow*lowerAutoWindowAt/400000 || m.lowerAutoWindowTold() {
 			return nil
 		}

@@ -63,6 +63,7 @@ func StartupReads(caps daemonlink.Capabilities, role daemonlink.Role, withPrefs 
 		return map[string]any{"session_id": sid, "after": 0, "limit": fallbackPage, "types": types}
 	}
 	add(gate("model_fallback"), "events.replay", replay("model.fallback"))
+	add(gate(gateCompactionRows), "events.replay", replay(compactionRowEvents...)) // compaction_rows.go
 	add(gate(featureAnnouncedRows), "events.replay", replay(eventAgentsAnnounced, eventSkillsAnnounced))
 	add(gate(GateSandbox), "sandbox.status", bySession) // cmd_sandbox.go (the slowest: last)
 	return out

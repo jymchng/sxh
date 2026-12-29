@@ -304,7 +304,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 			// says so (compact_error too_few_groups, live) and counts
 			// it as a failed compaction.
 			tr.failures++
-			reactiveFailed(ctx, m.svc.Events(), cs, CompactErrorTooFewGroups, false)
+			reactiveFailed(ctx, m.svc.Events(), cs, CompactErrorTooFewGroups, false, tr.failures)
 			return blockedIf(blocked, CompactErrorTooFewGroups)
 		}
 	}
@@ -329,7 +329,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 		code := compactErrorText(err)
 		compactionFailed(ctx, ev, cs, map[string]any{
 			"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "failed", "error": err.Error(),
-			"error_code": code,
+			"error_code": code, "failures": tr.failures,
 		})
 		m.svc.Logger().Warn("auto-compaction failed", "session", cs.SessionID, "turn", cs.TurnID, "err", err)
 		return blockedIf(blocked, code)
@@ -499,7 +499,7 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 		// Two prompts and no answer: Claude Code tries to compact and
 		// fails with too_few_groups; the turn ends "Prompt is too long"
 		// (2.1.353, capture cc-2.1.353/long-message).
-		reactiveFailed(ctx, ev, cs, CompactErrorTooFewGroups, true)
+		reactiveFailed(ctx, ev, cs, CompactErrorTooFewGroups, true, 0)
 		return false
 	default:
 		// More prompts and no answer: all but the last are summarized.
@@ -550,7 +550,7 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 // reactiveFailed reports a reactive compaction that could not start:
 // the started and failed phases of session.compacting, the failed one
 // with Claude Code's error code (code).
-func reactiveFailed(ctx context.Context, ev *application.EventService, cs *agent.CallState, code string, reactive bool) {
+func reactiveFailed(ctx context.Context, ev *application.EventService, cs *agent.CallState, code string, reactive bool, failures int) {
 	base := func(phase string) map[string]any {
 		p := map[string]any{"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": phase,
 			"after_call_id": lastResult(cs)}
@@ -562,6 +562,9 @@ func reactiveFailed(ctx context.Context, ev *application.EventService, cs *agent
 	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, base("started"))
 	failed := base("failed")
 	failed["error"], failed["error_code"] = code, code
+	if failures > 0 {
+		failed["failures"] = failures
+	}
 	compactionFailed(ctx, ev, cs, failed)
 }
 
