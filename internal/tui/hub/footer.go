@@ -30,6 +30,9 @@ const (
 	// selected row ("" while no row is selected).
 	ValPanel     = "tui5.panel"
 	ValPanelHint = "tui5.panel.hint"
+	// ValPanelResume is "1" while the panel lists one agent and the
+	// user stopped it: the hint reads `↓ to resume subagent`.
+	ValPanelResume = "tui5.panel.resume"
 	// ValPill is the background-tasks pill's text ("" = none), counted
 	// on the panel's session: its shells and monitors, the shells its
 	// agents run, and its running background agents (PillText).
@@ -257,6 +260,11 @@ func tasksHint(c statusline.Ctx) (string, string) {
 	}
 	if f := focusOf(c); f != nil {
 		return "", "" // the agent panel has the focus: its own hint shows
+	}
+	if tasksText(c) == "" && c.Val(ValPanelResume) == "1" {
+		// Claude Code 2.1.358 (live): the panel's only agent was
+		// stopped; a message to it starts it again.
+		return c.Theme.Render(theme.Subtle, c.Glyphs.Down+" to resume subagent"), ""
 	}
 	return c.Theme.Render(theme.Subtle, c.Glyphs.Down+" to manage"), ""
 }

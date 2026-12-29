@@ -1524,3 +1524,47 @@ func TestStopAllAgentsUnderAPermissionPrompt(t *testing.T) {
 		t.Fatalf("the prompt was answered or closed: top %q", f.topID())
 	}
 }
+
+// An agent stopped from its detail (Claude Code 2.1.358, live, captures
+// cc-2.1.358/terminal-5 stop-*): the detail names the prompt of the
+// Agent call and the model by its display name; `x` stops the agent
+// and closes the dialog; the panel row keeps the description with
+// `stopped · <time>` and the footer reads `↓ to resume subagent`.
+func TestTUI5AgentStoppedFromItsDetail(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{
+		"agent.cancel": okv(map[string]any{"cancelled": true}),
+		"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
+	})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	startTurn(f, "turn-1", "zin go", 1)
+	toolCall(f, "turn-1", "it-2", "c1", "Agent", map[string]any{"description": "Slow helper", "prompt": "zinkid slow one"}, 2)
+	f.emit(f.ev("subagent.started", map[string]any{"child_session_id": "ses-c1", "call_id": "c1", "turn_id": "turn-1", "description": "Slow helper", "subagent_type": "general-purpose", "background": true, "model": "claude-opus-5-6", "depth": 1, "run": 1}))
+	toolResult(f, "turn-1", "it-3", "c1", "started", map[string]any{"child_session_id": "ses-c1", "status": "running", "background": true}, 3)
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c1", "activity": "running", "phase": "running"}))
+	completeTurn(f, "turn-1")
+	f.advance(12 * time.Second)
+	if scr := f.screen(); !strings.Contains(scr, "  ◯ general-purpose  Slow helper ") || strings.Contains(scr, "general-purpose  running") {
+		t.Fatalf("the row names the description:\n%s", scr)
+	}
+	f.typeText("/tasks")
+	f.key("enter")
+	scr := f.screen()
+	for _, want := range []string{"  Slow helper\n  general-purpose · 12s · Opus 5.6\n\n  Prompt\n  zinkid slow one\n", "  ← to go back · x to stop · f to foreground · enter/space to close · esc to close"} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("detail, missing %q:\n%s", want, scr)
+		}
+	}
+	f.key("x")
+	if p := f.lastCall("agent.cancel"); p == nil {
+		t.Fatalf("x did not stop the agent")
+	}
+	if f.m.dlg.Get(dialogs.TasksID) != nil {
+		t.Fatalf("x left the dialog open:\n%s", f.screen())
+	}
+	f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "ses-c1", "status": "cancelled"}))
+	scr = f.screen()
+	if !strings.Contains(scr, " · ↓ to resume subagent\n") || !strings.Contains(scr, "  ◯ general-purpose  Slow helper ") || !strings.Contains(scr, "stopped · 12s") {
+		t.Fatalf("after the stop:\n%s", scr)
+	}
+}

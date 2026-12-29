@@ -165,6 +165,15 @@ func init() {
 		}
 		return strconv.Itoa(len(m.panelRows()))
 	})
+	RegisterStatusValue(hub.ValPanelResume, func(m *Model) string {
+		if !m.panelShown() {
+			return ""
+		}
+		if rows := m.panelRows(); len(rows) == 1 && !hub.IsFold(rows[0]) && rows[0].Status == state.AgentCancelled {
+			return "1"
+		}
+		return ""
+	})
 	RegisterStatusValue(hub.ValPill, func(m *Model) string { return m.pillText() })
 	RegisterStatusValue(hub.ValPanelHint, func(m *Model) string {
 		f := m.focus()
