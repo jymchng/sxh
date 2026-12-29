@@ -251,8 +251,17 @@ scen("oddbash2", "Bash result fields: which commands no output is expected from,
     B("echo hi", dangerouslyDisableSandbox=True), B("echo hi", dangerouslyDisableSandbox=False), B("touch t.txt", description="Touch"),
     B("cmp a.txt b.txt"), B("git grep zzz"), B("command grep zzz notes.txt"), B("grep zzz notes.txt 2>&1"), B("grep -q zzz notes.txt"),
 ], files={"notes.txt": "alpha\n"}, args=["--allowedTools", "Bash"])
-scen("oddread2", "Read on files over the limits: which refusal the result's meta names.", [
+scen("oddread2", "Read on files over the limits: which refusal the result's meta names, and what allow_large lifts.", [
     B("seq 1 60000 > huge.txt; head -c 300000 /dev/zero | tr '\\0' x > oneline.txt; seq 1 30000 > many.txt; wc -c huge.txt oneline.txt many.txt"),
     R("huge.txt"), R("huge.txt", offset=1, limit=20000), R("huge.txt", offset=10, limit=5), R("oneline.txt"), R("oneline.txt", limit=1),
     R("many.txt", offset=2), R("many.txt", limit=30000), R("many.txt"), R("many.txt", offset=20000),
+    # allow_large: the room of the response (70% of what is left before
+    # compaction). A file within it comes whole, the next one, with that
+    # result in the context, as its first page; a range within it, then a
+    # range over it; the size limit of the room, and the hint of a read
+    # without allow_large.
+    B("echo room"), R("many.txt", allow_large=True), R("huge.txt", allow_large=True),
+    B("seq 1 400000 > big.txt; echo room"), R("big.txt", allow_large=True), R("huge.txt", offset=1, limit=40000, allow_large=True),
+    R("huge.txt", offset=1, limit=60000, allow_large=True), R("big.txt", allow_large=True), R("huge.txt", offset=1, limit=40000),
+    R("big.txt"), R("oneline.txt", allow_large=True),
 ], args=["--allowedTools", "Bash,Read"])
