@@ -417,6 +417,15 @@ type Hooks struct {
 	// wins (a deferred tool that is not loaded answers with Claude Code's
 	// "Load the tool first" text).
 	UnavailableFuncs []func(ctx context.Context, info TurnInfo, name string, input json.RawMessage) string
+	// ListingFilters narrow the tools a session lists for its clients
+	// (tools.list with a session) after ToolFilters: what no request of
+	// the session would offer whatever the model (ToolSearch with tool
+	// search switched off).
+	ListingFilters []ToolFilter
+	// NoCaseHint names the tools whose name in another case gets no
+	// "Tool names are case-sensitive" hint: the tools that tool search
+	// may defer (withCaseHint).
+	NoCaseHint map[string]bool
 	// ReadRoom gives the tokens left before the conversation is
 	// compacted when the calls of a response start (ok false: not
 	// known): the room of its reads with allow_large (tools.ReadRoom).
@@ -548,6 +557,13 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.ToolFilters = append(out.ToolFilters, x.ToolFilters...)
 		out.FinalToolFilters = append(out.FinalToolFilters, x.FinalToolFilters...)
 		out.UnavailableFuncs = append(out.UnavailableFuncs, x.UnavailableFuncs...)
+		out.ListingFilters = append(out.ListingFilters, x.ListingFilters...)
+		for name := range x.NoCaseHint {
+			if out.NoCaseHint == nil {
+				out.NoCaseHint = map[string]bool{}
+			}
+			out.NoCaseHint[name] = true
+		}
 		out.UnavailableData = append(out.UnavailableData, x.UnavailableData...)
 		out.ReadRoom = append(out.ReadRoom, x.ReadRoom...)
 		out.LateTools = append(out.LateTools, x.LateTools...)
@@ -749,6 +765,14 @@ func (h *Hooks) filterTools(ctx context.Context, info TurnInfo, defs []tools.Def
 	return defs
 }
 
+// noCaseHint is Hooks.NoCaseHint of a Hooks that may be nil.
+func (h *Hooks) noCaseHint() map[string]bool {
+	if h == nil {
+		return nil
+	}
+	return h.NoCaseHint
+}
+
 // unavailableText is the error result of a call to a filtered-out tool.
 func (h *Hooks) unavailableText(ctx context.Context, info TurnInfo, name string, input json.RawMessage) string {
 	if h != nil {
@@ -825,13 +849,31 @@ func UnavailableToolText(name string) string {
 // error when the name is an offered tool's in another case (2.1.358,
 // live: `read` gets "Error: No such tool available: read. Tool names
 // are case-sensitive: call Read instead.").
-func withCaseHint(text, name string, allowed map[string]tools.Definition) string {
+//
+// The hint follows any other case of the name (BASH, bAsh, rEAD) of a
+// tool that tool search never defers, whether tool search is on or
+// not: Bash, Read, Agent, Skill, ToolSearch get it; WebFetch,
+// WebSearch, NotebookEdit, TodoWrite, AskUserQuestion, ExitPlanMode,
+// TaskStop, CronCreate and an MCP tool do not (live, probes al, al2,
+// ca, cb and mc of round 7; quiet: the names that get none). The API's
+// own names of two tools get another one when the tool
+// is offered: "Error: No such tool available: web_fetch. Call WebFetch
+// instead." (probe al2; a deferred tool: notLoadedText of the
+// extensions module; a tool the session does not have: no hint, probe
+// al3).
+func withCaseHint(text, name string, allowed map[string]tools.Definition, quiet map[string]bool) string {
 	if text != UnavailableToolText(name) || !strings.HasSuffix(text, name+"</tool_use_error>") {
+		return text
+	}
+	if target := ServerToolNames[name]; target != "" {
+		if _, ok := allowed[target]; ok {
+			return strings.TrimSuffix(text, "</tool_use_error>") + ". Call " + target + " instead.</tool_use_error>"
+		}
 		return text
 	}
 	match := ""
 	for offered := range allowed {
-		if strings.EqualFold(offered, name) && (match == "" || offered < match) {
+		if strings.EqualFold(offered, name) && !quiet[offered] && !strings.HasPrefix(offered, "mcp__") && (match == "" || offered < match) {
 			match = offered
 		}
 	}
@@ -840,6 +882,14 @@ func withCaseHint(text, name string, allowed map[string]tools.Definition) string
 	}
 	return strings.TrimSuffix(text, "</tool_use_error>") + ". Tool names are case-sensitive: call " + match + " instead.</tool_use_error>"
 }
+
+// ServerToolNames maps the Anthropic API's names of its own tools to
+// the session's tool a model that calls one of them is pointed to
+// (Claude Code 2.1.358, live, probes al to al4 of round 7: these two
+// and no other of the names tried: code_execution, text_editor,
+// computer, memory, bash_code_execution, tool_search_tool_regex,
+// advisor, str_replace_editor, str_replace_based_edit_tool).
+var ServerToolNames = map[string]string{"web_fetch": "WebFetch", "web_search": "WebSearch"}
 
 // lateTool is the definition of a filtered-out tool that runs after all.
 func (h *Hooks) lateTool(ctx context.Context, info TurnInfo, name string, input json.RawMessage) (tools.Definition, bool) {

@@ -48,6 +48,34 @@ func TestToolResultMediaBlocks(t *testing.T) {
 	}
 }
 
+// HEAD-45: an MCP tool's failure with a picture is not marked as an
+// error, and says that it failed in a block of its own (Claude Code
+// 2.1.358, live, probe md of round 7).
+func TestMCPFailureWithPicture(t *testing.T) {
+	var got map[string]any
+	srv := serveSSE(t, okSSE, &got)
+	req := providers.Request{Messages: []providers.Message{
+		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "look"}}},
+		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{
+			providers.ToolUseBlock{CallID: "c1", Name: "mcp__odd__failimg", Input: json.RawMessage(`{}`)},
+			providers.ToolUseBlock{CallID: "c2", Name: "mcp__odd__fail", Input: json.RawMessage(`{}`)},
+		}},
+		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{
+			providers.ToolResultBlock{CallID: "c1", Content: "bad", IsError: true, Parts: []providers.ResultPart{
+				{Type: "text", Text: "bad"}, {Type: "image", MediaType: "image/png", Data: "AAAA"}, {Type: "text", Text: "[Image: source: /x.png]"},
+			}},
+			providers.ToolResultBlock{CallID: "c2", Content: "bad", IsError: true},
+		}},
+	}}
+	runStream(t, srv, req)
+	results := got["messages"].([]any)[2].(map[string]any)["content"].([]any)
+	raw, _ := json.Marshal(results)
+	want := `[{"content":[{"text":"This tool call failed.\n","type":"text"},{"text":"bad","type":"text"},{"source":{"data":"AAAA","media_type":"image/png","type":"base64"},"type":"image"},{"text":"[Image: source: /x.png]","type":"text"}],"is_error":false,"tool_use_id":"c1","type":"tool_result"},{"content":"bad","is_error":true,"tool_use_id":"c2","type":"tool_result"}]`
+	if string(raw) != want {
+		t.Fatalf("results:\n%s\nwant\n%s", raw, want)
+	}
+}
+
 // COMP-10: an image of a user message (a pasted image) is an image
 // block with a base64 source, after the prompt's text.
 func TestUserImageBlock(t *testing.T) {

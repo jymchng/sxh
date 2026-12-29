@@ -141,25 +141,47 @@ func TestCCResultMetaFields(t *testing.T) {
 	}
 }
 
-// HEAD-44: tool_use_meta of a call (parity runs sdk/mcp, mcphang/search,
-// oddtools).
+// HEAD-44, HEAD-45: tool_use_meta of a call (parity runs sdk/mcp,
+// mcphang/search, oddtools, oddmcp).
 func TestCCToolUseMeta(t *testing.T) {
-	known := map[string]bool{"Read": true, "Bash": true, "mcp__calc__add": true}
+	known := map[string]bool{"Read": true, "Bash": true, "mcp__calc__add": true, "mcp__odd__get_file_info": true, "mcp__odd__get__x": true,
+		"mcp__odd__annot": true, "mcp__odd__dot_name": true}
+	listed := map[string]ccListedTool{
+		"mcp__calc__add":          {Name: "add", ToolName: "mcp__calc__add", server: "calc"},
+		"mcp__odd__get_file_info": {Name: "get_file_info", ToolName: "mcp__odd__get_file_info", server: "odd"},
+		"mcp__odd__annot":         {Name: "annot", ToolName: "mcp__odd__annot", AnnotationTitle: "read only one", server: "odd"},
+		"mcp__odd__dot_name":      {Name: "dot.name", ToolName: "mcp__odd__dot_name", server: "odd"},
+	}
 	cases := []struct{ name, want string }{
 		{"Read", `null`},
 		{"read", `{"display_name":"Read","id":"t1"}`},
 		{"bash", `{"display_name":"Bash","id":"t1"}`},
+		{"web_fetch", `{"display_name":"Web Fetch","id":"t1"}`},
+		{"notebookedit", `{"display_name":"Notebookedit","id":"t1"}`},
+		{"readFile", `{"display_name":"ReadFile","id":"t1"}`},
 		{"Nope", `null`},
 		{"mcp__calc__add", `{"display_name":"Add","id":"t1","server_display_name":"calc","tool_name":"add"}`},
+		{"mcp__odd__get_file_info", `{"display_name":"Get File Info","id":"t1","server_display_name":"odd","tool_name":"get_file_info"}`},
+		{"mcp__odd__get__x", `{"display_name":"X","id":"t1","server_display_name":"odd","tool_name":"get__x"}`},
+		{"mcp__odd__annot", `{"display_name":"read only one","id":"t1","server_display_name":"odd","tool_name":"annot"}`},
+		{"mcp__odd__dot_name", `{"display_name":"Dot Name","id":"t1","server_display_name":"odd","tool_name":"dot.name"}`},
+		{"mcp__odd__dot.name", `{"display_name":"Dot.Name","id":"t1"}`},
 		{"mcp__hang__anything", `{"display_name":"Anything","id":"t1"}`},
+		{"mcp__nosrv__get_thing", `{"display_name":"Get Thing","id":"t1"}`},
 		{"mcp__broken", `null`},
 	}
 	for _, c := range cases {
-		if got := asJSON(t, ccToolUseMeta("t1", c.name, known)); got != c.want {
+		if got := asJSON(t, ccToolUseMeta("t1", c.name, known, listed)); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
-	if m := ccToolUseMeta("t1", "read", nil); m != nil {
+	for name, want := range map[string]string{"list-items": "List-Items", "UPPER": "UPPER", "x": "X", "snake_Case_MIX": "Snake Case MIX",
+		"a1_b2": "A1 B2", "x-y_z": "X-Y Z", "_lead": " Lead", "trail_": "Trail ", "CamelCaseTool": "CamelCaseTool"} {
+		if got := ccShownName(name); got != want {
+			t.Errorf("shown name of %q = %q, want %q", name, got, want)
+		}
+	}
+	if m := ccToolUseMeta("t1", "read", nil, nil); m != nil {
 		t.Errorf("tools not known: %v", m)
 	}
 }
@@ -212,5 +234,53 @@ func TestCCToolResultObjects(t *testing.T) {
 	}
 	if p := ccQuestionParts(`The user answered: "Which color?"="Blue" notes: x.`, q); p != nil {
 		t.Errorf("another sentence: %v", p)
+	}
+}
+
+// HEAD-45: an MCP tool's result in the stream (Claude Code 2.1.358,
+// live, probes mc, md and me of round 7; parity run oddmcp).
+func TestCCMCPResult(t *testing.T) {
+	for _, c := range []struct{ name, out, item, content, result string }{
+		{"blocks", "first\nsecond", `{"parts":[{"type":"text","text":"first"},{"type":"text","text":"second"}]}`,
+			`[{"text":"first","type":"text"},{"text":"second","type":"text"}]`, `[{"text":"first","type":"text"},{"text":"second","type":"text"}]`},
+		{"image", "x", `{"parts":[{"type":"image","media_type":"image/png","data":"AAAA"},{"type":"text","text":"[Image: source: /p.png]"}]}`,
+			`[{"source":{"data":"AAAA","media_type":"image/png","type":"base64"},"type":"image"},{"text":"[Image: source: /p.png]","type":"text"}]`,
+			`[{"source":{"data":"AAAA","media_type":"image/png","type":"base64"},"type":"image"},{"text":"[Image: source: /p.png]","type":"text"}]`},
+		{"no parts", "cut text", `{}`, `[{"text":"cut text","type":"text"}]`, `[{"text":"cut text","type":"text"}]`},
+		{"structured", `{"n":7}`, `{"structured_content":{"n":7}}`, `"{\"n\":7}"`, `{"content":"{\"n\":7}","structuredContent":{"n":7}}`},
+		{"structured with meta", `{"n":1}`, `{"structured_content":{"n":1},"mcp_meta":{"k":"v"}}`, `"{\"n\":1}"`, `{"_meta":{"k":"v"},"content":"{\"n\":1}","structuredContent":{"n":1}}`},
+		{"empty", "", `{}`, `"(mcp__odd__t completed with no output)"`, `[]`},
+		{"empty with meta", "", `{"mcp_meta":{"k":"v"}}`, `"(mcp__odd__t completed with no output)"`, `{"_meta":{"k":"v"},"content":[]}`},
+		{"links", "l", `{"parts":[{"type":"text","text":"l"}],"resource_links":[{"uri":"file:///y.txt","name":"y.txt"}],"mcp_meta":{"k":"v"}}`,
+			`[{"text":"l","type":"text"}]`, `{"_meta":{"k":"v"},"content":[{"text":"l","type":"text"}],"resourceLinks":[{"name":"y.txt","uri":"file:///y.txt"}]}`},
+	} {
+		content, result := ccMCPResult("mcp__odd__t", c.out, json.RawMessage(c.item))
+		if got := asJSON(t, content); got != c.content {
+			t.Errorf("%s: content %s, want %s", c.name, got, c.content)
+		}
+		if got := asJSON(t, result); got != c.result {
+			t.Errorf("%s: tool_use_result %s, want %s", c.name, got, c.result)
+		}
+	}
+	// A failure: where it points, the error without the note, and its
+	// blocks when it has pictures.
+	block, meta := map[string]any{"content": "bad\n\nnote"}, map[string]any{}
+	var result any = "Error: bad\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {}"
+	ccMCPError(block, meta, &result, json.RawMessage(`{"mcp_error_source":"downstream_error","parts":[{"type":"text","text":"bad\n\nnote"},{"type":"image","media_type":"image/png","data":"AAAA"}]}`))
+	if result != "Error: bad" || meta["mcp_error_source"] != "downstream_error" {
+		t.Errorf("failure: result %q, meta %v", result, meta)
+	}
+	if got, want := asJSON(t, block["content"]), `[{"text":"bad\n\nnote","type":"text"},{"source":{"data":"AAAA","media_type":"image/png","type":"base64"},"type":"image"}]`; got != want {
+		t.Errorf("failure blocks: %s, want %s", got, want)
+	}
+	block, meta, result = map[string]any{"content": "rpc went wrong"}, map[string]any{}, "Error: rpc went wrong"
+	ccMCPError(block, meta, &result, json.RawMessage(`{"mcp_error_source":"downstream_error"}`))
+	if block["content"] != "rpc went wrong" || result != "Error: rpc went wrong" {
+		t.Errorf("plain failure: %v, %v", block, result)
+	}
+	// The MCP tools of init: their names without regard to case.
+	got := ccToolNames([]string{"mcp__odd__UPPER", "mcp__odd___lead", "Read", "mcp__odd__x", "mcp__odd__titled", "mcp__odd__CamelCaseTool", "mcp__odd__blobres", "Bash"})
+	if want := "Bash,Read,mcp__odd___lead,mcp__odd__blobres,mcp__odd__CamelCaseTool,mcp__odd__titled,mcp__odd__UPPER,mcp__odd__x"; strings.Join(got, ",") != want {
+		t.Errorf("init tools: %v, want %s", got, want)
 	}
 }

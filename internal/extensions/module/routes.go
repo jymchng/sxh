@@ -221,6 +221,8 @@ var Features = []string{
 	// as Mcp-Param-* headers. mcp_event_cursor_file: subscription
 	// cursors kept in mcp-event-cursors.json across restarts.
 	"mcp_skill_versions", "skill_prompts", "mcp_event_headers", "mcp_event_cursor_file",
+	// mcp_tool_annotation_title: MCPToolInfo.annotation_title.
+	"mcp_tool_annotation_title",
 }
 
 // MethodMCPResetChoices removes the stored approvals and rejections of

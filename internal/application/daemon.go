@@ -900,6 +900,9 @@ func (s *Services) SessionToolsListing(ctx context.Context, sessionID string) []
 		for _, f := range h.ToolFilters {
 			defs = f(ctx, info, defs)
 		}
+		for _, f := range h.ListingFilters {
+			defs = f(ctx, info, defs)
+		}
 	}
 	return defs
 }

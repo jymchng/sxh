@@ -188,8 +188,9 @@ type Content struct {
 	URI      string           `json:"uri,omitempty"` // resource_link
 	Name     string           `json:"name,omitempty"`
 	Resource *ResourceContent `json:"resource,omitempty"`
-	// Description is a resource link's.
+	// Description and Title are a resource link's.
 	Description string `json:"description,omitempty"`
+	Title       string `json:"title,omitempty"`
 }
 
 // ResourceContent is the content of a resource (text or base64 blob).
