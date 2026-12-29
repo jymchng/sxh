@@ -107,6 +107,28 @@ func TestDenyTexts(t *testing.T) {
 	}
 }
 
+// OWN-122: a deny rule on Read as a whole covers a Write and an Edit of
+// any file, in Claude Code 2.1.358's words (live, parity run
+// oddsettings/deny-read).
+func TestBareReadDenyCoversEdits(t *testing.T) {
+	w, out := linkTree(t)
+	rs := linkRules(t, w, Deny, "Read")
+	for _, c := range []struct{ tool, want string }{
+		{"Edit", "<tool_use_error>File is covered by a Read deny rule in your permission settings and cannot be edited.</tool_use_error>"},
+		{"Write", "<tool_use_error>File is covered by a Read deny rule in your permission settings and cannot be written.</tool_use_error>"},
+	} {
+		for _, mode := range []Mode{ModeDefault, ModeAcceptEdits, ModeBypass} {
+			if v := Evaluate(linkFileQuery(w, out, c.tool, w+"/in.txt", mode), rs); v.Effect != Deny || v.Denial != c.want {
+				t.Errorf("%s in %s: %+v", c.tool, mode, v)
+			}
+		}
+	}
+	// Without the rule the edit is the mode's to decide.
+	if v := Evaluate(linkFileQuery(w, out, "Write", w+"/in.txt", ModeAcceptEdits), linkRules(t, w, Deny, "Read(secret/**)")); v.Effect != Allow {
+		t.Errorf("no bare rule: %+v", v)
+	}
+}
+
 // Every command the shell checks knows binds a deny rule: a new verb in
 // the lists is covered without a change here.
 func TestDenyCoversEveryKnownVerb(t *testing.T) {
