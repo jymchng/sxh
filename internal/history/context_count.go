@@ -89,6 +89,7 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	m.mu.Lock()
 	_, answered := m.calib[sessionID]
 	m.mu.Unlock()
+	requested := answered // the tools' texts were sent to the model
 	var usage int64
 	if answered {
 		usage, _, answered = m.lastRealInput(ctx, sessionID)
@@ -105,14 +106,14 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 			skill = &s
 		}
 	}
-	// Claude Code renders the loaded tools for the count without the
-	// deferred ones: with SendMessage deferred, the Agent tool's text says
-	// a spawned agent cannot be continued (parity run slash/context-json).
-	if !hasTool(loaded, "SendMessage") {
-		for i := range loaded {
-			loaded[i].Description = withoutSendMessage(loaded[i].Name, loaded[i].Description)
-		}
-	}
+	// Before its first request Claude Code renders the loaded tools for
+	// the count without the deferred ones: with SendMessage deferred, the
+	// Agent tool's text says a spawned agent cannot be continued (parity
+	// run slash/context-json). Once a request has gone out the count has
+	// the texts that request had, which it keeps for the session
+	// (2.1.358, live: parity run sdk/context.sdk, and /context after a
+	// turn on the SDK's input).
+	countTexts(loaded, requested)
 	var allTools *job
 	if len(loaded) > 0 {
 		allTools = add(countPlaceholder, loaded)
@@ -463,6 +464,18 @@ func withoutSendMessage(name, desc string) string {
 		}
 	}
 	return desc
+}
+
+// countTexts gives the loaded tools the texts of a count: without
+// SendMessage among them and before the session's first request
+// (requested false), those of withoutSendMessage; else the tools' own.
+func countTexts(loaded []providers.ToolDef, requested bool) {
+	if requested || hasTool(loaded, "SendMessage") {
+		return
+	}
+	for i := range loaded {
+		loaded[i].Description = withoutSendMessage(loaded[i].Name, loaded[i].Description)
+	}
 }
 
 func hasTool(defs []providers.ToolDef, name string) bool {
