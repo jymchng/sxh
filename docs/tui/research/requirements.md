@@ -456,6 +456,8 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | PERM-45 | The background-job question also covers bare assignments, `[ … ]` and `xargs` before `&` (OWN-122). | claude 2.1.358 live, second round (docs/cc-parity/knowledge/04-permissions-and-modes.md) | observed | applicable | P2 | daemon |
 | PERM-46 | The second answer of a Bash prompt for a compound command names the folders it reads and its commands, and saves a rule for each (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/04-permissions-and-modes.md) | observed | applicable | P2 | daemon |
 | PERM-47 | A compound command runs unasked when each part is read-only or has its own allow rule; a deny or ask rule on a part, a variable, a redirection or a cd keeps it asking (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/04-permissions-and-modes.md) | observed | applicable | P2 | daemon |
+| PERM-48 | Auto mode reviews CronCreate, ScheduleWakeup and a skill that runs in a subagent, beside the calls it reviewed before (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/04-permissions-and-modes.md) | observed | applicable | P2 | daemon |
+| PERM-49 | Plan mode's refusal of a Write or an Edit in Claude Code's words; an agent in plan mode of its own keeps ExitPlanMode in a print run and stays in plan mode (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/04-permissions-and-modes.md) | observed | applicable | P2 | daemon |
 
 ### 1.9a TOOL — model-facing tools
 
@@ -667,6 +669,8 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | BG-38 | Worktrees: a hook's folder in another working tree refused, no upstream, EnterWorktree after `git init`, the lock kept while another session is there (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/06-agents-and-background.md) | observed | applicable | P2 | daemon |
 | BG-39 | CronCreate takes an empty prompt, words one-shot schedules as Claude Code and names the one-shot tasks that wait (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/06-agents-and-background.md) | observed | applicable | P2 | daemon |
 | BG-40 | The goal check over the cap counts and its feedback stays; texts joined before a command's prompt end in a line break (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/06-agents-and-background.md) | observed | applicable | P2 | daemon |
+| BG-41 | Scheduled jobs that come due together run as one turn with one text per job (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/06-agents-and-background.md) | observed | applicable | P2 | daemon |
+| BG-42 | A `/goal clear` that cleared a goal leaves Claude Code's record for the model (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/06-agents-and-background.md) | observed | applicable | P2 | daemon |
 
 ### 1.13 AGENT — subagents (child agents are child sessions)
 
