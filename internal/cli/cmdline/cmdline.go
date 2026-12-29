@@ -183,6 +183,24 @@ type Parsed struct {
 	values map[string][]string
 	set    map[string]bool
 	order  []string
+	uses   []Use
+}
+
+// Use is one option as it was written on the command line: its key and
+// its tokens (`--model sonnet`, `--model=sonnet`, `-d api`,
+// `--allowedTools Read Write`).
+type Use struct {
+	Key    string
+	Tokens []string
+}
+
+// Uses lists the options given, each time one was given, in
+// command-line order and as written.
+func (p *Parsed) Uses() []Use {
+	if p == nil {
+		return nil
+	}
+	return p.uses
 }
 
 // Has reports whether the option was given.
@@ -279,7 +297,18 @@ func (c *Command) parse(args []string, parent *Parsed) (*Parsed, error) {
 		p.Args = args
 		return p, nil
 	}
+	// tok are the tokens of the option being read; more marks a further
+	// value of a variadic option.
+	var (
+		tok  []string
+		more bool
+	)
 	emit := func(o *Option, value string, has bool) error {
+		if n := len(p.uses); more && n > 0 && p.uses[n-1].Key == o.key {
+			p.uses[n-1].Tokens = append(p.uses[n-1].Tokens, tok...)
+		} else {
+			p.uses = append(p.uses, Use{Key: o.key, Tokens: tok})
+		}
 		if has {
 			if len(o.Choices) > 0 && !contains(o.Choices, value) && !contains(o.Accept, value) {
 				return errorf("option '%s' argument '%s' is invalid. Allowed choices are %s.", o.Flags, value, strings.Join(o.Choices, ", "))
@@ -326,7 +355,9 @@ func (c *Command) parse(args []string, parent *Parsed) (*Parsed, error) {
 			p.Args = append(p.Args, args...)
 			break
 		}
+		tok, more = []string{arg}, false
 		if variadic != nil && !maybeOption(arg) {
+			more = true
 			if err := emit(variadic, arg, true); err != nil {
 				return nil, err
 			}
@@ -350,11 +381,13 @@ func (c *Command) parse(args []string, parent *Parsed) (*Parsed, error) {
 					}
 					value := args[0]
 					args = args[1:]
+					tok = []string{arg, value}
 					if err := emit(o, value, true); err != nil {
 						return nil, err
 					}
 				case o.optional:
 					if len(args) > 0 && !maybeOption(args[0]) {
+						tok = []string{arg, args[0]}
 						if err := emit(o, args[0], true); err != nil {
 							return nil, err
 						}
@@ -384,6 +417,7 @@ func (c *Command) parse(args []string, parent *Parsed) (*Parsed, error) {
 						return nil, err
 					}
 				} else {
+					tok = []string{arg[:2]}
 					if err := emit(o, "", false); err != nil {
 						return nil, err
 					}
