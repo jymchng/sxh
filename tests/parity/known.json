@@ -1053,7 +1053,7 @@
   "id": "c-hook-async-when",
   "class": "c",
   "run": "^oddhooks/pre-async\\.",
-  "field": "^body\\.messages(\\(len\\)|\\[\\d+\\]\\.(role|content(\\[\\d+\\]\\.(id|input|name|tool_use_id|type|content|text|cache_control))?))$",
+  "field": "^body\\.messages(\\(len\\)|\\[\\d+\\]\\.(role|content(\\[\\d+\\]\\.(id|input|name|tool_use_id|type|content|text|cache_control|is_error))?))$",
   "title": "oddhooks/pre-async: which request carries what the background hook says a second later",
   "note": "The hook prints {\"async\": true}, sleeps one second and prints a systemMessage; the scenario's four calls take about as long. Which request then carries \"PreToolUse:Bash hook additional context: later\" (or none, when the run ends first) is the machine's timing in both programs: Claude Code's own runs differ. Where it goes when it is there in time is compared by oddhooks/pre-async-slow and pre-async-ctx, which sxh matches (a system message after the results; TestCommandHookSaysAsync, TestBackgroundHookAnswerWords). Replaces a-hook-async-context-order.",
   "location": "internal/hooks/run.go runWatched"
@@ -1108,5 +1108,16 @@
   "title": "init's status of an MCP server that never answers: Claude Code's wait and the server's start limit end together",
   "note": "A print run of Claude Code 2.1.358 waits for its MCP servers as long as the start limit (MCP_TIMEOUT, 30 s by default), which is also when the connection attempt gives up: the init line is written at that moment and says \"pending\" or \"failed\" by which of the two ended first. Seven runs of the same binary on 2026-12-29, same scenario files: mcphang/search (MCP_TIMEOUT=5000) pending, failed, pending, failed; mcphang/t5 (the same limit and arguments) failed, pending, failed, failed; mcphang/t60 failed, then pending. sxh writes init after the attempt ended, so it says \"failed\" every time. The request that follows is the same in both (the \"still connecting\" notice).",
   "location": "cmd/sxh/headless_cc.go ccInitServers"
+ },
+ {
+  "id": "c-shell-background-order",
+  "class": "c",
+  "run": "^oddbg\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result\\.stdout))$",
+  "cc": "^(1\\n2|2\\n1|a\\nb|b\\na)$",
+  "sxh": "^(1\\n2|2\\n1|a\\nb|b\\na)$",
+  "title": "oddbg: which of two commands the shell runs at once writes first",
+  "note": "`for i in 1 2; do echo $i & done; wait` and an `echo a` beside an `echo b` in the background: the order is the kernel's, not the client's. Of three runs of 2026-12-29 one had both in Claude Code's order.",
+  "location": "none"
  }
 ]
