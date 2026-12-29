@@ -429,7 +429,10 @@ func (m *Model) composerRule(w int) string {
 	// A background session (one the agents view started) shows the
 	// name its row has there, a generated one too: Claude Code 2.1.358
 	// (live) draws `──── done. ─` over the prompt of such a session.
-	if n := m.s.Info().Name; title == "" && n != "" && (m.s.Info().Metadata["name_source"] == "user" || m.s.Config("background") == "true") {
+	// Not the name a session is created with (its prompt): a `--bg` job
+	// the model has not labelled has a plain rule there (2.1.358, live).
+	src := m.s.Info().Metadata["name_source"]
+	if n := m.s.Info().Name; title == "" && n != "" && (src == "user" || (src == "auto" && m.s.Config("background") == "true")) {
 		title = term.Sanitize(n, term.Inline)
 	}
 	if m.comp.RuleTitle() == "" {

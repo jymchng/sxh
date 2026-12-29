@@ -124,4 +124,11 @@ func TestBackgroundSessionRuleNamesIt(t *testing.T) {
 	if scr := f.screen(); !strings.Contains(scr, "─ fix-parser ─") {
 		t.Fatalf("the rule of a background session:\n%s", scr)
 	}
+	// The name a session is created with (its prompt) is no name: the
+	// rule of a `--bg` job nobody labelled is plain (Claude Code 2.1.358,
+	// live: `hello five` opened from the agents view).
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "name": "hello five", "metadata": map[string]any{"name_source": ""}}))
+	if scr := f.screen(); strings.Contains(scr, "─ hello five ─") {
+		t.Fatalf("the prompt of an unlabelled background session on the rule:\n%s", scr)
+	}
 }

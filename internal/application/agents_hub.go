@@ -299,15 +299,23 @@ func (m *AgentsModule) turnPrompt(ctx context.Context, turnID string) string {
 	return text
 }
 
+// metaBackgroundFlag is the metadata key `sxh --bg` sets on the session
+// it starts (internal/cli MetaBackground).
+const metaBackgroundFlag = "background"
+
 // jobStarting reports a background session in its first turn that has
 // said and done nothing yet: Claude Code's job, whose state file reads
 // `detail: "starting…"` from its creation until its first report
 // (2.1.358, live: `claude --bg` on a request that does not answer; the
 // row and the peek read `starting…`, where a reply to a job that
 // already ran reads the reply's text). A turn that is past its start
-// stays so, and is remembered.
+// stays so, and is remembered. Only a session `--bg` started reads so:
+// one started from the agents view is the job of another template there
+// (`template: "claude"`, started with `--agent claude`), whose detail is
+// its prompt from the first frame (2.1.358, live: `zwait one  zwait
+// one` beside `zwait three  starting…` in one view).
 func (m *AgentsModule) jobStarting(ctx context.Context, s *session.Session, turnID string) bool {
-	if turnID == "" || !IsBackgroundSession(s) {
+	if turnID == "" || !IsBackgroundSession(s) || s.Metadata[metaBackgroundFlag] == "" {
 		return false
 	}
 	m.mu.Lock()

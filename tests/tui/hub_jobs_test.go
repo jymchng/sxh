@@ -132,9 +132,13 @@ func TestHubCurrentSessionAndGeneratedTitle(t *testing.T) {
 	term.WaitFor("/hub")
 	term.Send(harness.KeyEnter)
 	term.WaitFor(hubPlaceholder)
-	s := term.WaitFor("❯ ✻ current session")
+	term.WaitFor("❯ ✻ current session")
+	// The first frame is drawn from the overview the footer read last,
+	// which may still count the harness's readiness client (`● 1`, and
+	// no `and end it`, since that client would keep the session). The
+	// overview the view asks for on opening corrects both.
+	s := term.WaitFor("Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and end it")
 	for _, want := range []string{
-		"Your session moved to the background · enter to open · esc to return · ctrl+c twice to exit and end it",
 		"1 awaiting input", "  Needs input", "enter to return · space to reply",
 	} {
 		if !s.Contains(want) {
@@ -155,13 +159,12 @@ func TestHubCurrentSessionAndGeneratedTitle(t *testing.T) {
 		if s.Contains("e2e hello from…") {
 			sawLabel = true
 		}
-		return s.Contains("✻ greeting check")
+		// The name can come one overview before the turn's answer.
+		return s.Contains("✻ greeting check") &&
+			strings.Contains(rowWith(s, "greeting check"), "Hello from the scripted fake provider.")
 	})
 	if !sawLabel {
 		t.Logf("the turn was named before a frame showed the three-word label")
-	}
-	if row := rowWith(s, "greeting check"); !strings.Contains(row, "Hello from the scripted fake provider.") {
-		t.Fatalf("the finished row %q:\n%s", row, s.Framed())
 	}
 	if s.Contains("e2e hello from…") {
 		t.Fatalf("the three-word label stays:\n%s", s.Framed())
