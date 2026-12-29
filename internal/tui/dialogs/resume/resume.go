@@ -39,8 +39,6 @@ const (
 	ActPreview    keymap.Action  = "resume:preview"
 	ActArchive    keymap.Action  = "resume:archive"
 	ActArchived   keymap.Action  = "resume:show_archived"
-	ActExpand     keymap.Action  = "resume:expand"
-	ActCollapse   keymap.Action  = "resume:collapse"
 	ActRenameDesc                = "Rename the highlighted session"
 )
 
@@ -61,8 +59,6 @@ func init() {
 		{"space", ActPreview, "Preview the highlighted session"},
 		{"ctrl+e", ActArchive, "Archive the highlighted session"},
 		{"ctrl+s", ActArchived, "Show or hide archived sessions"},
-		{"right", ActExpand, "Expand a session's forks"},
-		{"left", ActCollapse, "Collapse a session's forks"},
 	} {
 		if b.desc != "" {
 			keymap.RegisterAction(keymap.ActionInfo{Name: b.a, Description: b.desc})
@@ -187,13 +183,12 @@ type Picker struct {
 	notice   string
 	loading  bool
 	resuming bool
-	archived bool            // archived sessions shown (Ctrl+S)
-	expanded map[string]bool // fork groups shown whole
+	archived bool // archived sessions shown (Ctrl+S)
 }
 
 // New builds the picker over session.list results.
 func New(list []Session, o Options) *Picker {
-	p := &Picker{o: o, all: list, loading: o.Loading, expanded: map[string]bool{}}
+	p := &Picker{o: o, all: list, loading: o.Loading}
 	p.search.Query = o.Query
 	p.sortAll(list)
 	return p
@@ -236,56 +231,15 @@ func (p *Picker) Resuming() bool { return p.resuming }
 
 func isArchived(s Session) bool { return strings.EqualFold(s.Status, "ARCHIVED") }
 
-// group is the fork group of a session: the session its forks come
-// from (Claude Code groups a session's forks under it).
-func (p *Picker) group(s Session) string {
-	seen := map[string]bool{}
-	for s.Kind == "fork" && s.ParentSessionID != "" && !seen[s.ID] {
-		seen[s.ID] = true
-		parent, ok := p.byID(s.ParentSessionID)
-		if !ok {
-			return s.ParentSessionID
-		}
-		s = parent
-	}
-	return s.ID
-}
-
-func (p *Picker) byID(id string) (Session, bool) {
-	for _, s := range p.all {
-		if s.ID == id {
-			return s, true
-		}
-	}
-	return Session{}, false
-}
-
 func sameDir(a, b string) bool {
 	return a != "" && b != "" && filepath.Clean(a) == filepath.Clean(b)
 }
 
-// visible lists the rows: the filtered sessions, a fork group shown as
-// its newest session unless expanded (its members follow it).
-func (p *Picker) visible() []Session {
-	list := p.filtered()
-	order, members := []string{}, map[string][]Session{}
-	for _, s := range list {
-		g := p.group(s)
-		if _, ok := members[g]; !ok {
-			order = append(order, g)
-		}
-		members[g] = append(members[g], s)
-	}
-	var out []Session
-	for _, g := range order {
-		if p.expanded[g] {
-			out = append(out, members[g]...)
-		} else {
-			out = append(out, members[g][0])
-		}
-	}
-	return out
-}
+// visible lists the rows: the filtered sessions, a fork as a row of its
+// own. Claude Code 2.1.358 (live): `/resume` in a session branched twice
+// lists `say hi (Branch)` and `say hi`, each with its own row and no
+// `→ to expand` in the hint; sxh folded a session's forks into one row.
+func (p *Picker) visible() []Session { return p.filtered() }
 
 func (p *Picker) filtered() []Session { return p.filteredWith(p.archived) }
 
@@ -437,22 +391,6 @@ func (p *Picker) HandleAction(env dialogs.Env, a keymap.Action, key string) (boo
 		}
 		p.archived = !p.archived
 		p.cur, p.offset = 0, 0
-	case ActExpand, ActCollapse:
-		on, _ := p.expandHint()
-		if on == "" || (a == ActExpand) != (on == "→") {
-			return false, nil
-		}
-		s, _ := p.focused()
-		g := p.group(s)
-		p.expanded[g] = a == ActExpand
-		if a == ActCollapse {
-			for i, v := range p.visible() {
-				if p.group(v) == g {
-					p.cur = i
-					break
-				}
-			}
-		}
 	case ActPreview:
 		s, ok := p.focused()
 		if !ok {
@@ -612,9 +550,6 @@ func (p *Picker) meta(env dialogs.Env, s Session) string {
 			parts = append(parts, strconv.Itoa(*s.Clients)+" clients attached")
 		}
 	}
-	if s.Kind == "fork" {
-		parts = append(parts, "fork")
-	}
 	if p.filter == FilterAll || (p.filter != FilterWorkspace && !sameDir(s.WorkspacePath, p.o.Workspace)) {
 		parts = append(parts, term.HomeRel(s.WorkspacePath, p.o.Home))
 	}
@@ -714,9 +649,6 @@ func (p *Picker) hint() string {
 			parts = append(parts, "ctrl+s to show archived")
 		}
 	}
-	if on, h := p.expandHint(); on != "" {
-		parts = append(parts, on+" to "+h)
-	}
 	parts = append(parts, "esc to close")
 	return strings.Join(parts, " · ")
 }
@@ -738,29 +670,6 @@ func (p *Picker) hasArchived() bool {
 		}
 	}
 	return false
-}
-
-// expandHint is Claude Code's fork hint: "→ to expand" on a collapsed
-// group's first row, "← to collapse" in an expanded one ("" outside a
-// group of several sessions).
-func (p *Picker) expandHint() (string, string) {
-	s, ok := p.focused()
-	if !ok {
-		return "", ""
-	}
-	g, n := p.group(s), 0
-	for _, v := range p.filtered() {
-		if p.group(v) == g {
-			n++
-		}
-	}
-	if n < 2 {
-		return "", ""
-	}
-	if p.expanded[g] {
-		return "←", "collapse"
-	}
-	return "→", "expand"
 }
 
 // hintLines wraps the hint as Claude Code 2.1.351 does (live): the
