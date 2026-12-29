@@ -643,13 +643,14 @@ commit stamp counts as a development build and never updates itself
   `sandbox request`, `input needed` or `worker request`. Claude Code's
   `goal proposal` and `dialog open` describe dialogs of its one terminal
   process; the daemon does not know which dialog a client has open.
-- **Monitor lines while an event waits** (owner decision, 2026-12-29;
-  BG-10). While an earlier event of a monitor still waits for the model,
+- **Monitor lines while an event waits** (kept by the integration
+  owner, 2026-12-29, not a decision of the project owner; BG-10). While an earlier event of a monitor still waits for the model,
   Claude Code 2.1.358 queues each later batch of lines as an event of
   its own. sxh holds the later lines back and gives them with the next
   event or with the notice that the monitor ended. The model reads the
   same lines, grouped differently.
-- **A large `CLAUDE.md` is cut at 64 KiB** (owner decision, 2026-12-29).
+- **A large `CLAUDE.md` is cut at 64 KiB** (kept by the integration
+  owner, 2026-12-29; the project owner is asked).
   Claude Code 2.1.358 sends an instruction file whole up to 4 MiB
   (4,194,304 bytes) and leaves a larger one out without a word. sxh
   leaves out a file over 4 MiB too, cuts a smaller one at 64 KiB with a

@@ -1,5 +1,43 @@
 # Changelog
 
+## v0.1.125 — 2026-12-29 — a full comparison with Claude Code 2.1.358
+
+- Every scenario of the comparison with Claude Code 2.1.358 was run again. The differences that remain are listed in `docs/differences-from-cc.md` and `tests/parity/known.json`.
+
+### Permissions
+
+- Fixed: the agents view could take over the permission mode of a session opened from it, and start later sessions in that mode.
+- Fixed: in auto mode, `CronCreate`, `ScheduleWakeup` and a skill that runs in a subagent were not reviewed. They are now.
+- A deny or ask rule in your settings that cannot be read is named on stderr under `-p`, with every output format. Managed settings with a rule list that cannot be read say so too.
+- A deny rule on `Read` as a whole also stops `Write` and `Edit`.
+- A typing error in the frontmatter of a skill, plugin agent or instruction rule no longer lifts the restrictions written in it. An agent whose restrictions cannot be read is not loaded.
+- Auto mode is not offered for Claude models older than Opus 4.6.
+
+### Terminal
+
+- A workflow has one row with a progress bar below the prompt, `/tasks` is grouped as in Claude Code, and scheduled jobs show their next run.
+- Esc while prompts are queued keeps the interrupted prompt in the conversation and goes on with the queue.
+- `/background` leaves sxh and frees the terminal, unless the agents view was opened in that session.
+- The line printed on exit repeats your launch flags. System prompts, inline JSON and values that need quoting are never printed.
+- `/resume` lists each branch as a row of its own. The agents view shows folders under your home as `~/…`.
+- Fixed: the key hints of the keyboard cursor could disappear after a copy.
+
+### Agents and automation
+
+- An agent or teammate in plan mode is told so after its first tool results, as in Claude Code. Plan mode holds from the start.
+- Scheduled jobs that are due together start one turn.
+
+### MCP, skills and commands
+
+- A remote MCP server that failed to connect is tried again when the model calls one of its tools or searches for it by name. Servers that are disabled, denied or not approved are never tried.
+- Tools an MCP server adds during a turn can be used in that turn. `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` and `ENABLE_TOOL_SEARCH` are read for each session.
+- The model is told which command is closest to an unknown one. Changed skills are loaded again during a session.
+
+### Print mode and SDK (`sxh -p`)
+
+- `stream-json` results of Read, Edit, Write, Grep, Glob and Bash carry Claude Code's fields, and refusals use its sentences.
+- Protocol: `tool_result` items may carry `search`, `file_change`, `data`, `skill_command`, `size_guideline` and `size_default` (features `tool_result_search`, `tool_result_file_change`).
+
 ## v0.1.124 — 2026-12-29 — closer to Claude Code 2.1.358
 
 - sxh was run side by side with Claude Code 2.1.358, and most of the differences found are fixed in this version.
