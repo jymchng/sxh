@@ -1050,6 +1050,22 @@ func (m *Module) skillSources(ctx context.Context, sessionID string) map[string]
 	return out
 }
 
+// skillWrittenNames gives, for the session's skills whose frontmatter
+// names them otherwise than their folder, that name.
+func (m *Module) skillWrittenNames(ctx context.Context, sessionID string) map[string]string {
+	snap := m.sessionView(ctx, sessionID)
+	if snap == nil || snap.off {
+		return nil
+	}
+	out := map[string]string{}
+	for _, s := range snap.skills {
+		if len(s.Aliases) > 0 {
+			out[s.Name] = s.Aliases[0]
+		}
+	}
+	return out
+}
+
 // forkRefusal is why a plugin's "context: fork" skill does not run on
 // any agent ("" when it runs). Claude Code (2.1.337 `R4o`, `dXs`, `lXs`;
 // 2.1.346 strings; live 2.1.346, captures/cc-2.1.346/skill-fork): a
