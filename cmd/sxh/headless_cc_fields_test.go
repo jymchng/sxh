@@ -119,18 +119,49 @@ func TestCCResultMetaFields(t *testing.T) {
 			t.Errorf("%s: %s", by, got)
 		}
 	}
-	// A rule on a command lets a line of several commands run command
-	// by command; a rule on the whole tool, or one command, does not.
-	for _, tc := range []struct{ rule, command, want string }{
-		{"Bash(echo *)", "echo a; echo b", "subcommandResults"},
-		{"Bash(echo *)", "echo a", "rule"},
-		{"Bash", "rm t.txt; echo x", "rule"},
-		{"Bash(*)", "rm t.txt; echo x", "rule"},
+	// Claude Code 2.1.358 (live, parity runs oddguard, oddbg3 and a
+	// probe under exact, prefix and whole-tool rules in the default,
+	// acceptEdits and dontAsk modes): "rule" for a rule on the whole
+	// tool or the command itself, "subcommandResults" for whatever else
+	// ran; bypass mode keeps "mode", the sandbox "other", a hook "hook".
+	for _, tc := range []struct{ mode, by, rule, command, want string }{
+		{"default", "rule", "Bash(echo *)", "echo a; echo b", "subcommandResults"},
+		{"default", "rule", "Bash(echo *)", "echo a", "subcommandResults"},
+		{"default", "rule", "Bash(echo:*)", "echo a", "subcommandResults"},
+		{"default", "rule", "Bash(rm:*)", "rm -rf build", "subcommandResults"},
+		{"default", "rule", "Bash(echo a)", "echo a", "rule"},
+		{"default", "rule", "Bash(echo a)", "echo a; echo b", "subcommandResults"},
+		{"default", "rule", "Bash", "rm t.txt; echo x", "rule"},
+		{"default", "rule", "Bash(*)", "rm t.txt; echo x", "rule"},
+		{"default", "rule", "", "echo a", "rule"},
+		{"default", "rule_parts", "", "echo a; ls", "subcommandResults"},
+		{"default", "read_only", "", "ls sub", "subcommandResults"},
+		{"acceptEdits", "", "", "rm -rf build", "subcommandResults"},
+		{"acceptEdits", "read_only", "", "ls sub", "subcommandResults"},
+		{"acceptEdits", "rule", "Bash", "rm -rf build", "rule"},
+		{"acceptEdits", "rule", "Bash(echo:*)", "echo a", "subcommandResults"},
+		{"dontAsk", "rule", "Bash", "ls sub", "rule"},
+		{"dontAsk", "rule", "Bash(rm:*)", "rm -rf build", "subcommandResults"},
+		{"dontAsk", "read_only", "", "ls sub", "subcommandResults"},
+		{"plan", "read_only", "", "ls sub", "subcommandResults"},
+		{"plan", "rule", "Bash", "ls sub", "subcommandResults"},
+		{"bypassPermissions", "", "", "rm -rf build", "mode"},
+		{"bypassPermissions", "rule", "Bash", "rm -rf build", "mode"},
+		{"default", "sandbox", "", "ls", "other"},
+		{"dontAsk", "sandbox", "", "ls", "other"},
+		{"dontAsk", "hook", "", "ls", "hook"},
 	} {
-		c, _ := json.Marshal(map[string]any{"allowed_by": "rule", "allowed_rule": tc.rule})
+		m := map[string]any{}
+		if tc.by != "" {
+			m["allowed_by"] = tc.by
+		}
+		if tc.rule != "" {
+			m["allowed_rule"] = tc.rule
+		}
+		c, _ := json.Marshal(m)
 		in, _ := json.Marshal(map[string]any{"command": tc.command})
-		if got := ccBashDecision("default", c, in)["reason_type"]; got != tc.want {
-			t.Errorf("%s, %q: %v, want %s", tc.rule, tc.command, got, tc.want)
+		if got := ccBashDecision(tc.mode, c, in)["reason_type"]; got != tc.want {
+			t.Errorf("%s, %s %s, %q: %v, want %s", tc.mode, tc.by, tc.rule, tc.command, got, tc.want)
 		}
 	}
 	if !ccInputChanged(json.RawMessage(`{"input_changed":true}`)) || ccInputChanged(json.RawMessage(`{}`)) {

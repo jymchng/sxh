@@ -1842,15 +1842,25 @@ func ccAcceptDecision(mode string, content json.RawMessage) map[string]any {
 	return map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
 }
 
-// ccBashDecision is ccAcceptDecision for a Bash call: a line of several
-// commands that a rule on a command let run ("Bash(echo *)", not a rule
-// on the whole tool) was checked command by command, which Claude Code
-// 2.1.358 records as subcommandResults (live, parity runs oddbg3 with
-// `echo a; echo b` under Bash(echo *), and oddbash2 with
-// `rm t.txt; echo x` under Bash: rule).
+// ccBashDecision is the permission_decision of a Bash call that ran.
+// Claude Code 2.1.358 in the default, acceptEdits and dontAsk modes
+// (live, parity runs oddguard and oddbg3, and a probe of eight commands
+// under exact, prefix and whole-tool rules in the three modes):
+//   - "rule" when a rule on the whole tool allows it (Bash, Bash(*)), or
+//     a rule that is the command itself (Bash(echo a) for `echo a`);
+//   - "subcommandResults" for every other command that ran, which was
+//     checked command by command: read-only commands, commands under a
+//     rule on a command (Bash(echo *), Bash(echo:*), one command or
+//     several), and what acceptEdits lets run without a rule.
+//
+// In plan mode every command that ran is "subcommandResults", under a
+// rule on the whole tool too (same probe). A hook's allow, the
+// sandbox's and the other modes (bypass, where "mode" was seen) keep
+// ccAcceptDecision's answer.
 func ccBashDecision(mode string, content, input json.RawMessage) map[string]any {
 	d := ccAcceptDecision(mode, content)
 	var c struct {
+		By   string `json:"allowed_by"`
 		Rule string `json:"allowed_rule"`
 	}
 	var in struct {
@@ -1858,10 +1868,31 @@ func ccBashDecision(mode string, content, input json.RawMessage) map[string]any 
 	}
 	_ = json.Unmarshal(content, &c)
 	_ = json.Unmarshal(input, &in)
-	if d["source"] == "config" && d["reason_type"] == "rule" && strings.Contains(c.Rule, "(") && !strings.HasSuffix(c.Rule, "(*)") && shellline.Count(in.Command) > 1 {
-		d["reason_type"] = "subcommandResults"
+	if d["source"] != "config" || c.By == "sandbox" {
+		return d
+	}
+	switch mode {
+	case "", "default", "acceptEdits", "dontAsk", "plan":
+	default:
+		return d
+	}
+	d["reason_type"] = "subcommandResults"
+	if c.By == "rule" && mode != "plan" && ccWholeRule(c.Rule, in.Command) {
+		d["reason_type"] = "rule"
 	}
 	return d
+}
+
+// ccWholeRule reports whether an allow rule, as written, allows a shell
+// command as a whole: a rule on the tool ("Bash", "Bash(*)"; also a
+// rule whose text is not known) or the command itself ("Bash(echo a)").
+func ccWholeRule(rule, command string) bool {
+	_, inner, ok := strings.Cut(rule, "(")
+	if !ok {
+		return true
+	}
+	inner = strings.TrimSuffix(inner, ")")
+	return inner == "*" || inner == strings.TrimSpace(command)
 }
 
 // ccItem writes one conversation item as Claude Code's message. parent

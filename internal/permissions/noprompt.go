@@ -19,8 +19,14 @@ import (
 // teammates inherit it (their settings are their parent's).
 //
 // After MaxRefusedStreak such refusals in a row in a session (no call
-// went through in between), the turn is stopped (StopTurnFunc), as
-// Claude Code ends the turn then.
+// went through in between), the turn is stopped (StopTurnFunc). The
+// limit is sxh's guard against an endless run of refused calls. Claude
+// Code 2.1.358 has the words of such a stop ("… calls in a row refused
+// under permissions.denyInsteadOfPrompting, ending the turn"), but no
+// run reached one: it went on through 130 refusals in a row under -p,
+// 260 in SDK mode with the setting on and 45 in a terminal session with
+// the setting on (live, 2026-12-29; docs/cc-parity/knowledge/04,
+// "Eighth round").
 //
 // The AskUserQuestion tool and plan mode's tools (EnterPlanMode,
 // ExitPlanMode) are not offered to the model while the setting is on
@@ -33,8 +39,10 @@ const (
 	entrypointPrint  = "sdk-cli"
 )
 
-// MaxRefusedStreak is Claude Code's limit: so many calls in a row refused
-// under the setting end the turn.
+// MaxRefusedStreak is sxh's limit: so many calls in a row refused
+// without a prompt end the turn. Claude Code's limit, if it has one, is
+// not known (see above); a call that went through starts the count
+// again.
 const MaxRefusedStreak = MaxTotalDenials
 
 // PromptHooksFunc runs the PermissionRequest hooks for a call that would

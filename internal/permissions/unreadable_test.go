@@ -473,3 +473,38 @@ func TestFindActionPromptReason(t *testing.T) {
 		t.Errorf("reason %q, want %q", d.Reason, want)
 	}
 }
+
+// Claude Code 2.1.358 (live: permission_decision reason_type "rule" for
+// `rm -rf build`, `mkdir d1` and `echo a > o.txt` in acceptEdits with
+// --allowedTools Bash, "subcommandResults" without the rule or with a
+// rule on the command): what acceptEdits lets run is put down to a rule
+// on the whole tool when there is one. Nothing else changes: the same
+// commands run, and what asks still asks.
+func TestAcceptEditsNamesTheWholeToolRule(t *testing.T) {
+	shellFx := []string{"shell"}
+	whole := RuleSet{Default: Ask, Settings: mustRules(t, "Bash")}
+	prefix := RuleSet{Default: Ask, Settings: mustRules(t, "Bash(rm:*)")}
+	for _, cmd := range []string{"rm -rf build", "mkdir d1", "echo a > o.txt"} {
+		qq := q(ModeAcceptEdits, "Bash", shellFx, cmd)
+		qq.Cwd = "/work/proj"
+		none := Evaluate(qq, RuleSet{Default: Ask})
+		if none.Effect != Allow || none.Source != SourceMode {
+			t.Fatalf("%s without a rule: %+v", cmd, none)
+		}
+		v := Evaluate(qq, whole)
+		if v.Effect != Allow || v.Source == SourceMode || !strings.Contains(v.Reason, "settings rule Bash") {
+			t.Errorf("%s under Bash: %+v", cmd, v)
+		}
+		if v := Evaluate(qq, prefix); v.Effect != Allow || v.Source != SourceMode {
+			t.Errorf("%s under Bash(rm:*): %+v", cmd, v)
+		}
+	}
+	// A floor is not lifted by the rule's name.
+	for _, cmd := range []string{"rm -rf $(echo x)", "rm -rf /", "echo $(date"} {
+		qq := q(ModeAcceptEdits, "Bash", shellFx, cmd)
+		qq.Cwd = "/work/proj"
+		if v := Evaluate(qq, whole); v.Effect == Allow {
+			t.Errorf("%s under Bash in acceptEdits: allowed (%+v)", cmd, v)
+		}
+	}
+}
