@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"unicode"
 )
@@ -526,4 +527,69 @@ func eofMessage(b []byte) string {
 		return "Expected '}'"
 	}
 	return "Unexpected EOF"
+}
+
+// JSONFileProblem is the JSON error of a file that is there and is not
+// JSON, as Claude Code words it ("JSON Parse error: …"); "" otherwise.
+func JSONFileProblem(file string) string {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return ""
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return jsonSyntaxMessage(raw, err)
+	}
+	return ""
+}
+
+// ManifestVersion is the version a plugin.json gives ("" when it gives
+// none or cannot be read).
+func ManifestVersion(file string) string {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return ""
+	}
+	var m struct {
+		Version string `json:"version"`
+	}
+	_ = json.Unmarshal(raw, &m)
+	return m.Version
+}
+
+// ListIssue is an error or a note of `plugin list` about a plugin that
+// loads in part: Type as `--json` names it, Path where it has one.
+type ListIssue struct {
+	Type, Message, Path string
+}
+
+// LoadIssues are what `plugin list` says of an installed plugin's
+// folder (Claude Code 2.1.358, live, capture extensions-cli, pl5): a
+// hooks file that is not JSON is an error and the plugin is "partly
+// loaded"; a malformed "author" is a note.
+func LoadIssues(dir string) (errs, notes []ListIssue) {
+	hf := filepath.Join(dir, "hooks", "hooks.json")
+	if msg := JSONFileProblem(hf); msg != "" {
+		errs = append(errs, ListIssue{Type: "hook-load-failed", Path: hf,
+			Message: "Hook load failed: " + strings.ReplaceAll(msg, "'", "\u2019")})
+	}
+	for _, rel := range []string{filepath.Join(".claude-plugin", "plugin.json"), "plugin.json"} {
+		raw, err := os.ReadFile(filepath.Join(dir, rel))
+		if err != nil {
+			continue
+		}
+		keys := map[string]json.RawMessage{}
+		if json.Unmarshal(raw, &keys) != nil {
+			break
+		}
+		for _, f := range schemaIssues(keys) {
+			if f.Path == "author" || strings.HasPrefix(f.Path, "author.") {
+				notes = append(notes, ListIssue{Type: "manifest-field-ignored",
+					Message: `"author" in plugin.json is malformed and ignored. Earlier versions of sxh refused this plugin`})
+				break
+			}
+		}
+		break
+	}
+	return errs, notes
 }

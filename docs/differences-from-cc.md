@@ -1641,6 +1641,15 @@ are:
   way to end a session; Claude Code 2.1.358 sends none (live, case
   mc11; knowledge/08, "SSE and WebSocket servers on localhost"; kept,
   2026-12-29);
+- `mcp add-json "" '{…}'` is refused by sxh's name rule; Claude Code
+  2.1.358 adds a server with an empty name (live, mcp2), which no
+  command can then show or remove by name (kept, 2026-12-29);
+- `plugin enable` of a plugin whose dependency is turned off at another
+  scope is refused in both directions (Claude Code was seen refusing
+  when the project's settings hold the "off" and the call writes the
+  user's; sxh also refuses when the user's settings hold it and the
+  call writes the project's): an "off" somebody wrote is not written
+  over from elsewhere (knowledge/07, `plugin` on the command line);
 - a skill whose frontmatter `name` holds a tab or another control
   character, a hidden format character (a bidi mark, a zero-width
   space) or an angle bracket is refused with a line that names it.
