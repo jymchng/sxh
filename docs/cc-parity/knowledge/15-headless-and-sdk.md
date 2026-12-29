@@ -545,7 +545,6 @@ unknown in the sixth round unless it says "matched".
 - Not checked: `tool_reference` blocks of a ToolSearch result for a provider that is not the Anthropic API (the stub speaks only that API).
 - `--include-partial-messages`: the stream_event lines of a response that is, or has, a tool call (message_start, content_block_start tool_use, input_json_delta, the stops) are the work of the stream-order round (its branch, test TestStreamJSONPartialToolCalls); nothing was added here.
 
-- Not changed in this round, for other areas: Read with `allow_large: true` returns all 60001 lines of a 349 KB file with no truncatedByTokenCap, and cuts `seq 1 30000` (169 KB) to its first page with it (sxh: the reverse); for a range of 103243 tokens the refusal still ends "To read it anyway … allow_large: true" (sxh: "Even with allow_large, this is more than fits …")<br>source: first oddread2 probe (those steps were then taken out of the scenario)<br>sxh: differs
 
 ## 2.1.358, headless and SDK runs: which lines come in which order (OWN-122, order round, 2026-12-29)
 
