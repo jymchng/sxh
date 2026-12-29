@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -221,5 +223,28 @@ func TestHiddenToolInvalidParametersRow(t *testing.T) {
 	f.runTool("T1", "c9", "MarkChapter", map[string]any{"title": "Setting up"}, "Chapter marked. Continue your current work.", false)
 	if scr := screenText(m, f.s, 120, 30, opts()); strings.Contains(scr, "MarkChapter") || strings.Contains(scr, "Chapter marked") || strings.Contains(scr, "Invalid tool") {
 		t.Errorf("a row for a call that worked:\n%s", scr)
+	}
+}
+
+// The notice of a stop blocked nine times wraps as Claude Code 2.1.358
+// draws it (live at these widths): ten cells short of the width, and a
+// row that is full to the last cell costs the next one a cell.
+func TestWarningNoticeRowsWrap(t *testing.T) {
+	const text = "A hook blocked the turn from ending 9 consecutive times\u2014overriding and ending turn. For Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."
+	for w, want := range map[int][]string{
+		76:  {"∷ A hook blocked the turn from ending 9 consecutive times\u2014overriding", "  and ending turn. For Stop/SubagentStop hooks, check", "  stop_hook_active in the input and return success while it's true.", "  Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."},
+		93:  {"∷ A hook blocked the turn from ending 9 consecutive times\u2014overriding and ending turn.", "  For Stop/SubagentStop hooks, check stop_hook_active in the input and return", "  success while it's true. Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."},
+		100: {"∷ A hook blocked the turn from ending 9 consecutive times\u2014overriding and ending turn. For", "  Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's", "  true. Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."},
+		110: {"∷ A hook blocked the turn from ending 9 consecutive times\u2014overriding and ending turn. For", "  Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. Set", "  CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."},
+		120: {"∷ A hook blocked the turn from ending 9 consecutive times\u2014overriding and ending turn. For Stop/SubagentStop", "  hooks, check stop_hook_active in the input and return success while it's true. Set", "  CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."},
+	} {
+		c := RenderCtx{W: w, O: opts()}
+		var got []string
+		for _, r := range WarningNoticeRows(text, c) {
+			got = append(got, strings.TrimRight(ansi.Strip(r), " "))
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("%d columns:\n%s", w, strings.Join(got, "\n"))
+		}
 	}
 }
