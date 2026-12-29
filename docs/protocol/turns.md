@@ -17,6 +17,7 @@ Capability strings (`runtime.capabilities.features`):
 | `tool_allowed_by` | a tool result's `allowed_by`: why the policy let the call run without a rule |
 | `tool_allowed_by_rule` | `allowed_by: "rule"` on the result of a call an allow rule let run |
 | `tool_input_issues` | `input_issues` on the result of a call whose input the tool's schema refused: the validator's list of issues |
+| `tool_allowed_rule` | `allowed_by: "rule_parts"` and `"hook"`, and `allowed_rule`, the allow rule that let a call run |
 | `tool_use_result` | a tool result's `tool_use_result`: its fields as an object, where `output` is their text; more fields of `read` and `notebook` (§2, "Results as objects") |
 | `tool_input_changed` | `input_changed: true` on the result of a call that ran with an input a PreToolUse hook changed |
 | `message_started` | ephemeral `message.started` when a response starts streaming |
@@ -458,7 +459,7 @@ mode writes these as Claude Code's `file.notText`, `file.content`,
 "too_large", bytes}` and NotebookEdit's `original_file` and
 `updated_file`.
 
-With `tool_allowed_by_rule`, `allowed_by` is also `"rule_parts"` (a shell
+With the feature `tool_allowed_rule`, `allowed_by` is also `"rule_parts"` (a shell
 line of several commands, each allowed by a rule of its own) and
 `"hook"` (a PreToolUse hook allowed the call; it comes before an allow
 rule that would let the call run too), and a result with `allowed_by:

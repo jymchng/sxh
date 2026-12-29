@@ -82,7 +82,7 @@ const DataInputChanged = "input_changed"
 
 // DataAllowedRule is the result data key of the allow rule that let a
 // call run, as written ("Bash(echo *)"; with allowed_by "rule" or
-// "rule_parts", feature tool_allowed_by_rule). Print mode reads it to
+// "rule_parts", feature tool_allowed_rule). Print mode reads it to
 // tell a rule on the whole tool from one on a command: Claude Code
 // checks a line of several commands against such a rule command by
 // command (reason_type subcommandResults).
