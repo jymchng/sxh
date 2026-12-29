@@ -1,6 +1,10 @@
 package permissions
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tools"
+)
 
 // Which calls auto mode reviews, tool by tool, as Claude Code 2.1.358
 // (live: a print run in auto mode whose response has no verdict; the
@@ -69,5 +73,22 @@ func TestAutoModeReviewsPerTool(t *testing.T) {
 	rs.Settings = append(rs.Settings, mustParse(t, "CronCreate", Allow)...)
 	if v := Evaluate(q(ModeAuto, "CronCreate", agentFx, ""), rs); v.Effect != Allow {
 		t.Fatalf("allow rule: %+v", v)
+	}
+}
+
+// Plan mode refuses a Write and an Edit in Claude Code 2.1.358's words
+// (live, auto-plan-refusals); the refusal itself is unchanged.
+func TestPlanModeWriteDenial(t *testing.T) {
+	rs := defaultRules()
+	for _, tool := range []string{"Write", "Edit"} {
+		query := q(ModePlan, tool, writeFx, "/w/a.go")
+		query.Path = &tools.PathInfo{Given: "/w/a.go", Abs: "/w/a.go", Real: "/w/a.go", Write: true}
+		v := Evaluate(query, rs)
+		if v.Effect != Deny || v.Reason != PlanDenyReason(tool) || v.Denial != "Cannot write to /w/a.go while in plan mode." {
+			t.Fatalf("%s: %s %q %q", tool, v.Effect, v.Reason, v.Denial)
+		}
+	}
+	if v := Evaluate(q(ModePlan, "Bash", shellFx, "make install"), rs); v.Effect != Deny || v.Denial != "" {
+		t.Fatalf("Bash: %s %q", v.Effect, v.Denial)
 	}
 }

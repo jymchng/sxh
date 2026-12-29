@@ -219,6 +219,9 @@ type Deps struct {
 	// Note adds text to the session's conversation, after the turn that
 	// ended, without starting a turn. May be nil.
 	Note func(ctx context.Context, sessionID, turnID, text string) error
+	// UserCleared is called after the user cleared a goal (/goal
+	// clear): the record the model reads of it. May be nil.
+	UserCleared func(ctx context.Context, sessionID, condition string) error
 	// TurnQueued reports whether a turn is still waiting in the queue.
 	// May be nil.
 	TurnQueued func(ctx context.Context, turnID string) bool
@@ -454,20 +457,39 @@ func (s *Service) Get(ctx context.Context, sessionID string) (*Goal, error) {
 // Clear removes the session's goal (durable goal.cleared with the given
 // reason, default "user"). It reports whether a goal existed.
 func (s *Service) Clear(ctx context.Context, sessionID, reason string) (bool, error) {
+	g, err := s.clearGoal(ctx, sessionID, reason)
+	if g == nil || err != nil {
+		return g != nil, err
+	}
+	// Outside the goal's lock: the record goes through the session.
+	if (reason == "" || reason == ClearedByUser) && s.deps.UserCleared != nil {
+		if err := s.deps.UserCleared(ctx, sessionID, g.Condition); err != nil {
+			s.log.Warn("goals: record the clear", "session", sessionID, "err", err)
+		}
+	}
+	return true, nil
+}
+
+// clearGoal deletes the session's goal and returns it (nil: there was none).
+func (s *Service) clearGoal(ctx context.Context, sessionID, reason string) (*Goal, error) {
 	defer s.lock(sessionID)()
 	g, err := s.deps.Store.Get(ctx, sessionID)
 	if errors.Is(err, ErrNotFound) {
-		return false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if reason == "" {
 		reason = ClearedByUser
 	}
 	s.dropDeferral(sessionID)
-	return true, s.deps.Store.Delete(ctx, sessionID, clearedEvent(g, reason, ""))
+	return g, s.deps.Store.Delete(ctx, sessionID, clearedEvent(g, reason, ""))
 }
+
+// ClearedText is the output of the user's /goal clear (Claude Code
+// 2.1.358, live).
+func ClearedText(condition string) string { return "Goal cleared: " + condition }
 
 func clearedEvent(g *Goal, reason, detail string) Event {
 	p := map[string]any{
