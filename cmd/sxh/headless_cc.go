@@ -2214,6 +2214,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				r.ccStreamCallEnd(it.ID)
 			}
 			r.ccStreamFlush(false)
+			r.sdk.noteCall(id)
 		}
 	case state.ItemToolResult:
 		id, out, isErr := it.ToolResult()

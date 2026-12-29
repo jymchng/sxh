@@ -42,6 +42,9 @@
 - Tool results carry Claude Code's fields, for refused inputs, notebooks, MCP, ToolSearch, SendMessage, CronCreate and AskUserQuestion too. An SDK host may answer only some of the questions.
 - Fixed: on a busy machine the result of a scheduled turn could lack its stop reason and times, and a request that took a queued message did not name every message.
 - Protocol: features `tool_input_issues`, `tool_allowed_rule`, `tool_use_result`, `tool_input_changed`, `tool_result_mcp`, `question_partial_answer`, `mcp_tool_annotation_title`, `usage_tool_calls`, `tool_output_process_id`, `hook_background`, `model_requesting_took`, `turn_max_turns`, `permission_prompt_tool_at_call`, `overview_background_job`.
+- SDK sessions: a `PreToolUse` callback hook could be asked about a tool
+  call before the call's own line was written; it is now always asked
+  after it, as in Claude Code.
 
 ## v0.1.125 — 2026-12-29 — a full comparison with Claude Code 2.1.358
 

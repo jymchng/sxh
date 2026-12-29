@@ -156,8 +156,11 @@ type sdkCtl struct {
 	decided    map[string]string // call id -> "allow" | "deny" (can_use_tool)
 	asked      map[string]bool   // approval ids sent as can_use_tool
 	hooks      *sdkHooks
-	mcp        *sdkMCPProxy
-	served     map[string]bool // SDK MCP servers registered with the daemon
+	// called: the main conversation's calls whose assistant line is
+	// written (closed), or that a PreToolUse callback waits for (open).
+	called map[string]chan struct{}
+	mcp    *sdkMCPProxy
+	served map[string]bool // SDK MCP servers registered with the daemon
 	// The order of an SDK server's first messages (headless_sdk_init.go
 	// serveSDKMCP): mcpInit names the servers whose initialize was
 	// answered; mcpGate, while open (not nil, not closed), holds what
@@ -496,6 +499,54 @@ func (c *sdkCtl) noteLine(id string, assistant bool) {
 		h := &c.history[n-1]
 		h.lines = append(h.lines, id)
 		h.assistant = append(h.assistant, assistant)
+	}
+}
+
+// callLine is the channel that is closed when call id's assistant line
+// has been written.
+func (c *sdkCtl) callLine(id string) chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.called == nil {
+		c.called = map[string]chan struct{}{}
+	}
+	ch := c.called[id]
+	if ch == nil {
+		ch = make(chan struct{})
+		c.called[id] = ch
+	}
+	return ch
+}
+
+// noteCall says that the assistant line of a call of the main
+// conversation has been written.
+func (c *sdkCtl) noteCall(id string) {
+	if c == nil || id == "" {
+		return
+	}
+	ch := c.callLine(id)
+	select {
+	case <-ch:
+	default:
+		close(ch) // only the run's own loop closes it
+	}
+}
+
+// callLineWait is how long a PreToolUse callback waits for its call's
+// line: the line comes with the session's events, the callback on a
+// connection of its own.
+const callLineWait = 2 * time.Second
+
+// awaitCall waits until call id's assistant line has been written, so
+// that the host reads a call before it is asked about it (Claude Code
+// 2.1.358, live, parity run sdk/hookfail).
+func (c *sdkCtl) awaitCall(ctx context.Context, id string) {
+	t := time.NewTimer(callLineWait)
+	defer t.Stop()
+	select {
+	case <-c.callLine(id):
+	case <-t.C:
+	case <-ctx.Done():
 	}
 }
 
