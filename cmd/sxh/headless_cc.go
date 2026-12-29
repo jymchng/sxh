@@ -1061,8 +1061,10 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		} else if own && iter <= 1 {
 			c.adoptedTurn = ""
 		}
-		r.sdk.requesting(iter)
-		r.ccRequesting(e)
+		if lateAdopt || e.Type != "model.requesting" || !r.sdkHoldRequest(e, iter) {
+			r.sdk.requesting(iter)
+			r.ccRequesting(e)
+		}
 	}
 	// The first request of a turn that waited in the queue can be
 	// announced before the run has taken that turn up (the daemon's live

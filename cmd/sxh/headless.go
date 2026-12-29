@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -928,6 +929,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// not read yet. The snapshot (or a later batch's state) can be ahead
 	// of the events that were read, whose lines come before the result.
 	behind := false
+	var parked []state.Event // sdkHoldRequest
 	if turn.ID == "" && adoptID != "" {
 		if r.cc != nil {
 			r.cc.adoptedTurn = adoptID
@@ -1066,7 +1068,22 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if !ok {
 				continue
 			}
-			for _, e := range ev.Events {
+			evs := ev.Events
+			for i := 0; ; i++ {
+				// The live events that came while a request's line waits
+				// for a stored event (sdkHoldRequest) follow that line.
+				if len(parked) > 0 && !r.sdk.holding() {
+					evs = slices.Insert(slices.Clone(evs), i, parked...)
+					parked = nil
+				}
+				if i >= len(evs) {
+					break
+				}
+				e := evs[i]
+				if e.Sequence <= 0 && r.sdk.holding() {
+					parked = append(parked, e)
+					continue
+				}
 				if e.Sequence > 0 && e.Sequence <= setupTo {
 					if r.cc != nil && setupHookEvent(e) {
 						r.ccHook(e)

@@ -548,3 +548,109 @@ func TestCCInitTexts(t *testing.T) {
 		t.Errorf("Plan: %+v", got)
 	}
 }
+
+// overtakenLink is a busy machine in another way: the stored event of a
+// message taken in mid-turn reaches the run only after the announcement
+// of the model request that carries it, and after the first live events
+// of that request's response (the daemon's live events are not ordered
+// against its stored ones).
+type overtakenLink struct {
+	daemonlink.Link
+	overtook atomic.Int32 // live events that passed a kept stored event
+}
+
+func (l *overtakenLink) Stream(ctx context.Context, sid string, cursor int64, out daemonlink.Sender) error {
+	// Each stream has its own reader: what one keeps back is its own.
+	var (
+		kept    []state.Event // the stored events from the delivery on
+		live    int           // live events passed while they were kept
+		holding bool
+	)
+	return l.Link.Stream(ctx, sid, cursor, daemonlink.SenderFunc(func(m tea.Msg) {
+		ev, ok := m.(daemonlink.EventsMsg)
+		if !ok {
+			out.Send(m)
+			return
+		}
+		for _, e := range ev.Events {
+			one := ev
+			one.Events = []state.Event{e}
+			switch {
+			case e.Type == "turn.queued_delivered" && live == 0:
+				holding = true
+				kept = append(kept, e)
+			case holding && e.Sequence > 0:
+				kept = append(kept, e)
+			case holding:
+				// A live event overtakes: the announcement, then two
+				// more before the stored ones are let through.
+				out.Send(one)
+				l.overtook.Add(1)
+				if live++; live >= 3 {
+					holding = false
+					for _, k := range kept {
+						one.Events = []state.Event{k}
+						out.Send(one)
+					}
+					kept = nil
+				}
+			default:
+				out.Send(one)
+			}
+		}
+	}))
+}
+
+// OWN-122 (sdk/foldint under load, system/status#2): the announcement of
+// a model request that reaches the run before the stored event of the
+// message the request takes is written once, after that message's
+// started line, and names both messages; the response's stream events
+// that overtook the stored event too come after it.
+func TestSDKRequestingWaitsForTheTakenMessage(t *testing.T) {
+	var link *overtakenLink
+	h, done, fk, queued, closeIn := foldSDKLink(t, func(_ *sdkHost, l daemonlink.Link) daemonlink.Link {
+		link = &overtakenLink{Link: l}
+		return link
+	})
+	foldSteps(fk, fake.TextStep{Chunks: []string{"both ", "done"}})
+	ctx := context.Background()
+	h.send(foldUser("start the work", foldU1, nil))
+	h.wait(lifecycleOf(foldU1, "started"))
+	if err := fk.WaitHeld(ctx, "g1"); err != nil {
+		t.Fatal(err)
+	}
+	h.send(foldUser("second thought", foldU2, nil))
+	h.wait(lifecycleOf(foldU2, "queued"))
+	foldWait(t, "the daemon's queue to hold the message", func() bool { return queued() == 1 })
+	fk.Release("g1")
+	res := h.wait(isType("result", ""))
+	if res["subtype"] != "success" || uuidsOf(res) != "6666,7777" {
+		t.Errorf("result: %v", res)
+	}
+	closeIn()
+	if code := <-done; code != exitOK {
+		t.Errorf("exit %d", code)
+	}
+	if n := link.overtook.Load(); n < 3 {
+		t.Fatalf("the link let %d live events overtake the stored one, want 3: the test did not test", n)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var order []string
+	for _, m := range h.lines {
+		switch {
+		case m["type"] == "system" && m["status"] == "requesting":
+			order = append(order, "requesting "+uuidsOf(m))
+		case m["type"] == "command_lifecycle" && m["state"] == "started":
+			order = append(order, "started")
+		case m["type"] == "stream_event":
+			if len(order) == 0 || order[len(order)-1] != "stream" {
+				order = append(order, "stream")
+			}
+		}
+	}
+	want := "started|requesting 6666|started|requesting 6666,7777|stream"
+	if got := strings.Join(order, "|"); got != want {
+		t.Errorf("lines:\n got %s\nwant %s", got, want)
+	}
+}

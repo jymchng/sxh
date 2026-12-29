@@ -599,6 +599,11 @@ func (c cmdMidTurn) run(ctx context.Context, a *sessionActor) (any, error) {
 		}, evs...); err != nil {
 			return nil, err
 		}
+		s.setPhase(agent.TurnInfo{SessionID: a.sessID, TurnID: tr.ID}, func(p *livePhase) {
+			for _, q := range ended {
+				p.took = append(p.took, q.ID)
+			}
+		})
 	}
 	for _, m := range reject {
 		if err := a.finish(ctx, m); err != nil {

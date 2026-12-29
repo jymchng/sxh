@@ -213,6 +213,9 @@ type sdkCtl struct {
 	// reqIter is the last model request the running turn announced
 	// (model.requesting's iteration).
 	reqIter int
+	// heldReq is a model request announced before the run read the
+	// stored event of a message it takes (sdkHoldRequest).
+	heldReq *sdkHeldRequest
 }
 
 // sdkReply is the host's control_response to one of sxh's requests.
@@ -429,6 +432,7 @@ func (c *sdkCtl) setTurn(id string) {
 	c.mu.Lock()
 	if id != c.turn {
 		c.reqIter = 0
+		c.heldReq = nil
 	}
 	c.turn = id
 	c.live = id != ""

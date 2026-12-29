@@ -192,8 +192,22 @@ func (r headlessRun) sdkEvent(e state.Event, turnID string) {
 		// ones (docs/protocol/turns.md §2).
 		c.mu.Lock()
 		late := p.Delivered == "mid_turn" && p.Iteration > 0 && c.reqIter >= p.Iteration
+		held := c.heldReq
+		if held != nil && c.waitsFor(held.took) {
+			held = nil // another of its messages is still to be read
+		} else if held != nil {
+			c.heldReq = nil
+		}
 		c.mu.Unlock()
-		if late {
+		switch {
+		case held != nil:
+			// The request that was announced first: its line, now that
+			// its messages are the turn's.
+			c.requesting(held.iter)
+			r.ccRequesting(held.e)
+		case late:
+			// A daemon that does not say what a request takes
+			// (model_requesting_took): the line again, with the message.
 			c.requesting(p.Iteration)
 			r.ccRequesting(e)
 		}
@@ -478,4 +492,66 @@ func (r headlessRun) sdkInit() {
 	init := r.cc.init()
 	r.cc.init = nil
 	r.emit(init)
+}
+
+// sdkHeldRequest is a model.requesting whose status line waits for the
+// messages the request takes.
+type sdkHeldRequest struct {
+	e    state.Event
+	iter int
+	took []string
+}
+
+// waitsFor reports whether one of the queued turns is a message of this
+// host that the run has not taken yet (c.mu held).
+func (c *sdkCtl) waitsFor(queued []string) bool {
+	for _, id := range queued {
+		for _, u := range c.queue {
+			if u.turnID == id && id != "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sdkHoldRequest keeps the announcement of a model request back when the
+// request takes a message of this host whose stored event
+// (turn.queued_delivered) the run has not read: the daemon's live events
+// are not ordered against its stored ones (docs/protocol/turns.md §2),
+// and on a busy machine the announcement came first, so the status line
+// named one message where Claude Code 2.1.358 names both (parity run
+// sdk/foldint, system/status#2 user_message_uuids). The line is written
+// when the last of those messages is taken (sdkEvent). It reports
+// whether the announcement is held.
+func (r headlessRun) sdkHoldRequest(e state.Event, iter int) bool {
+	c := r.sdk
+	if c == nil {
+		return false
+	}
+	var p struct {
+		Took []string `json:"took"`
+	}
+	if e.Decode(&p) != nil || len(p.Took) == 0 {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.waitsFor(p.Took) {
+		return false
+	}
+	c.heldReq = &sdkHeldRequest{e: e, iter: iter, took: p.Took}
+	return true
+}
+
+// holding reports whether a request's line waits for a stored event.
+// The live events read meanwhile (the response's first pieces can
+// overtake that stored event too) are kept for after the line.
+func (c *sdkCtl) holding() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.heldReq != nil
 }
