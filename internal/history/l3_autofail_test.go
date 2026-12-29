@@ -25,7 +25,7 @@ func claudeEnv(t *testing.T) *env {
 	}})
 }
 
-// COMPACT-28 (Claude Code 2.1.358, live): an automatic compaction whose
+// COMPACT-29 (Claude Code 2.1.358, live): an automatic compaction whose
 // summary request is answered without text fails, and the request it
 // was made for is sent all the same: the turn goes on.
 func TestL3FailedAutoCompactionSendsTheRequest(t *testing.T) {
@@ -52,7 +52,7 @@ func TestL3FailedAutoCompactionSendsTheRequest(t *testing.T) {
 	}
 }
 
-// COMPACT-28: at the blocking limit the request is not sent after a
+// COMPACT-29: at the blocking limit the request is not sent after a
 // failed compaction, and the turn ends with Claude Code's message and
 // its reason (error_api blocking_limit).
 func TestL3FailedAutoCompactionAtTheBlockingLimit(t *testing.T) {
@@ -82,7 +82,7 @@ func TestL3FailedAutoCompactionAtTheBlockingLimit(t *testing.T) {
 	}
 }
 
-// COMPACT-28: at the blocking limit with a single exchange behind the
+// COMPACT-29: at the blocking limit with a single exchange behind the
 // prompt, everything is summarized, the exchange included, instead of
 // ending the turn "Prompt is too long".
 func TestL3WholeConversationCompactedAtTheBlockingLimit(t *testing.T) {

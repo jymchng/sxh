@@ -461,6 +461,11 @@ func TestCompactionItemAndAutoFooter(t *testing.T) {
 	}
 	f.emit(f.eph("session.compacting", map[string]any{"session_id": "ses-1", "automatic": true, "phase": "failed", "error": "model overloaded"}))
 	f.mustContain("Auto-compaction failed: model overloaded")
+	// COMPACT-29: with Claude Code's word for the failure, its line.
+	f.emit(f.eph("session.compacting", map[string]any{"session_id": "ses-1", "automatic": true, "phase": "failed",
+		"error": "history: the model returned an empty summary", "error_code": "summarization produced empty response"}))
+	f.mustContain("Could not compact · summarization produced empty response")
+	f.lacks("Auto-compaction failed")
 	// S346-12: a requested compaction that got no summary text.
 	f.emit(f.eph("session.compacting", map[string]any{"session_id": "ses-1", "automatic": false, "phase": "failed", "error": "history: the model returned an empty summary"}))
 	f.mustContain("sxh didn't write a summary. Your conversation is unchanged. Try again.")

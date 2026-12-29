@@ -12,7 +12,7 @@ import (
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 )
 
-// OWN-051, COMPACT-28 (Claude Code 2.1.358, live): a window configured
+// OWN-051, COMPACT-29 (Claude Code 2.1.358, live): a window configured
 // in the user settings is not raised for load, with
 // autoCompactRaisedForLoad true in the launch settings and in a print
 // session too (up to 2.1.354 that was the one case that raised; the

@@ -10,7 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
-// COMPACT-28 (Claude Code 2.1.358, live): the blocking limit is
+// COMPACT-29 (Claude Code 2.1.358, live): the blocking limit is
 // measured with the last response's usage plus one token for four bytes
 // of what came after it; the threshold trusts the usage too, with the
 // estimate of what came after.
@@ -50,7 +50,7 @@ func TestRoughAndCurrentTokens(t *testing.T) {
 	}
 }
 
-// COMPACT-28: the error of a request not sent at the blocking limit and
+// COMPACT-29: the error of a request not sent at the blocking limit and
 // Claude Code's words for a failed compaction.
 func TestBlockedError(t *testing.T) {
 	if blockedIf(false, "x") != nil {

@@ -8179,6 +8179,12 @@
     "status": "done",
     "tests": "internal/history: TestSummaryTextKeptAfterACompactCommand, TestStartsWithIgnoresNotesAndUserContext, TestFilesReadInKeptMessages, TestForkSummaryPromptBeforeTrailingSystemMessages"
   },
+  "COMPACT-29": {
+    "impl": "internal/history/strategy.go (currentTokens, roughTokens, blockedError, compactErrorText, wholePlan, autoCompact), loadraise.go (raiseForLoad), compact.go (the usage of a failed summary); internal/providers/apierror.go (Described); internal/tui/state/compaction.go, internal/tui/app/cmd_compact.go (\"Could not compact\"); cmd/sxh/headless_cc.go (session.compacting, session.compacted), headless_output.go (blocking_limit); docs/protocol/history.md",
+    "notes": "Compaction round against Claude Code 2.1.358 (2026-12-29), live probes with the stub reporting each response's usage. Feature compacting_error_code. Not done: the background summary still starts at 80% of the window (Claude Code offline starts none before the threshold), the place of \"Today's date\" after a compaction made in the middle of a turn, compact_boundary's preserved_segment, and the terminal's row for a failed compaction is a status line.",
+    "status": "done",
+    "tests": "internal/history: TestRoughAndCurrentTokens, TestBlockedError, TestRaiseForLoad, TestL3FailedAutoCompactionSendsTheRequest, TestL3FailedAutoCompactionAtTheBlockingLimit, TestL3WholeConversationCompactedAtTheBlockingLimit, TestL3ConfiguredWindowNotRaisedForLoad, TestL3DefaultWindowCompactsAtThreshold; internal/tui/app: TestCompactionItemAndAutoFooter"
+  },
   "HEAD-39": {
     "impl": "internal/extensions/module/mcp_reconnect.go (reconnectRuns, reconnectText, reconnectForSearch, failedRemoteNote); mcp_toolsearch.go (Execute); mcp_instructions.go (failedServersText, failedMCPServerLine); internal/mcp/pool.go (TryAgain)",
     "notes": "A remote MCP server that failed is connected again by a call of one of its tools or a ToolSearch naming it, with Claude Code's waits (10, 20, 40 s) and words; the failed-servers notice has Claude Code's heading for such servers; a disabled, denied or unapproved server is never tried; OWN-122",

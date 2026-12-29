@@ -25,7 +25,7 @@ func raiseSnap(t *testing.T, user, inline string) *settings.Snapshot {
 	return st.SnapshotFor(settings.Request{Workspace: ws, Trusted: true, Inline: inline})
 }
 
-// OWN-051, COMPACT-28 (Claude Code 2.1.358, live): the 400k window of
+// OWN-051, COMPACT-29 (Claude Code 2.1.358, live): the 400k window of
 // a 1M model that nobody configured is raised to 2·load + 13000 + the
 // answer's room when the load is over half of its threshold, in any
 // session; a configured window never is, whatever
