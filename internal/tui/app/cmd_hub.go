@@ -288,6 +288,7 @@ func (m *Model) openHubWith(root, stillRunning bool) tea.Cmd {
 		Working:      m.gate(string(daemonlink.GateOverview)) && m.gate(string(daemonlink.GateOverviewWorking)),
 		Moved:        !root && !m.o.Hub && !hubUI(m).viaHub[m.s.ID()],
 		StillRunning: stillRunning,
+		Home:         m.o.Term.Home,
 	}
 	o.DefaultToAgents = m.prefs.Bool(prefs.DefaultToAgents, false)
 	o.Commands = m.hubMenuCommands

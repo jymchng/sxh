@@ -1,0 +1,12 @@
+Claude Code v2.1.358
+New sessions: Opus 5.6 · medium effort · ~/ws/proj
+nothing running
+  Needs input
+  Sessions that have a question or need your decision land
+  here
+  Working
+  Sessions at work, even after you exit. New ones default to
+  a git worktree
+  Completed
+  Finished sessions wait here for you to review
+  A different way to work with Claude: hand off a bigger

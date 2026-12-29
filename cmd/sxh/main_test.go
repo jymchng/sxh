@@ -102,6 +102,9 @@ func TestSelectSession(t *testing.T) {
 // LAUNCH-13, LAUNCH-14: the exit line names the reattach command, says
 // when a turn is still running and counts the background work.
 func TestPrintExitLine(t *testing.T) {
+	// A launch without flags (an earlier test's launch may have set them).
+	defer func(v string) { launchResumeFlags = v }(launchResumeFlags)
+	launchResumeFlags = ""
 	for _, tc := range []struct {
 		info app.ExitInfo
 		want string

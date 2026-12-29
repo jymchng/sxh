@@ -477,16 +477,15 @@ func TestResumeAsClaudeCode(t *testing.T) {
 	if strings.Contains(f.screen(), "ctrl+w") {
 		t.Fatalf("ctrl+w without worktrees:\n%s", f.screen())
 	}
-	if strings.Contains(f.screen(), "twin fork") || strings.Contains(f.screen(), "gone") {
-		t.Fatalf("fork or archived shown:\n%s", f.screen())
+	if strings.Contains(f.screen(), "gone") {
+		t.Fatalf("archived shown:\n%s", f.screen())
 	}
-	// ses-2, the fork's parent, leads: the current session is not listed.
-	f.mustContain("→ to expand", "ctrl+e to archive")
-	f.key("right")
-	f.mustContain("twin fork", "← to collapse")
-	f.key("left")
-	if strings.Contains(f.screen(), "twin fork") {
-		t.Fatal("not collapsed")
+	// A fork has a row of its own (Claude Code 2.1.358, live: a session
+	// branched twice, and one forked with --fork-session, list flat, with
+	// no key to expand). ses-2 leads: the current session is not listed.
+	f.mustContain("twin fork", "ctrl+e to archive")
+	if strings.Contains(f.screen(), "to expand") {
+		t.Fatalf("a fork group:\n%s", f.screen())
 	}
 	f.key("ctrl+s")
 	f.mustContain("gone", "ctrl+s to hide archived")

@@ -705,10 +705,15 @@ func TestHubWideColumns(t *testing.T) {
 	es[2].AttachedClients = 2
 	h.SetOverview(es, "", t0, false)
 	out := plain(h.View(e, 160, 30))
-	for _, want := range []string{"$0.42", "10k tok", "/src/api", "busy ● 2", "shared"} {
+	for _, want := range []string{"$0.42", "/src/api", "busy ● 2", "shared"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("160 columns lack %q:\n%s", want, out)
 		}
+	}
+	// No token count in a row (Claude Code 2.1.358 has none; sxh drew
+	// `10k tok` beside the cost).
+	if strings.Contains(out, " tok") {
+		t.Fatalf("a token count in a row:\n%s", out)
 	}
 	if !strings.Contains(out, "2 sessions edit the same workspace (/src/api)") {
 		t.Fatalf("no shared-workspace warning:\n%s", out)
