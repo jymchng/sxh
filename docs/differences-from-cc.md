@@ -524,6 +524,9 @@ commit stamp counts as a development build and never updates itself
     download piped into a shell) and the removal of a critical path
     carry a "High risk" line, focus `No` and can only be approved once;
     Claude Code shows such commands as ordinary prompts.
+    A removal that cannot be checked (`rm -rf $(…)`, a command that ends
+    inside `$(`) has the same prompt: Claude Code shows its warning alone
+    with the focus on Yes (kept by the integration owner, 2026-12-29).
   - **Plan mode after bypass.** As in Claude Code 2.1.339, plan mode
     does not ask while bypass mode is available in the session, and asks
     again once the model entered plan mode itself (`EnterPlanMode`).

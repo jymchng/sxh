@@ -1083,5 +1083,47 @@
   "title": "sdk/foldint, requeue, mcp, listchanged: lines whose place is the machine's timing",
   "note": "foldint and requeue run `sleep 3`: a foreground command gets task_started and task_notification lines when it has run for three seconds, so a command of just that length has them in some runs and not in others, in Claude Code (present in requeue and absent in foldint, then the reverse, harness runs of 2026-12-29) and in sxh alike. mcp and listchanged: the SDK server's tools/list request comes before or after the mcp_status response and the message's queued line in Claude Code's own runs. What is fixed and matches: the server's initialize, the initialize response, notifications/initialized, and tools/list before the message's started line (TestSDKHookAndMCP); the stream events of a tool call (TestStreamJSONPartialToolCalls); the status line of a queued turn (TestRequestingOfAnAdoptedTurn); the task lines of a rewind (TestRewindWritesTheLinesOfTheCommandsItStops). Replaces a-sdk-stream-sequence-sdk.",
   "location": "cmd/sxh/headless_fgtask.go, cmd/sxh/headless_sdk_init.go"
+ },
+ {
+  "id": "c-notebook-cell-id-text",
+  "class": "c",
+  "run": "^(oddtools)\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content)$",
+  "cc": "^Inserted cell [0-9a-f]{8} with ",
+  "sxh": "^Inserted cell [0-9a-f]{8} with ",
+  "title": "The id of a cell NotebookEdit inserts, in the result's text",
+  "note": "As c-notebook-cell-id: eight random hexadecimal digits in both programs, here in \"Inserted cell <id> with <source>\".",
+  "location": "internal/tools/builtin/notebook_edit.go"
+ },
+ {
+  "id": "c-mcp-blob-file",
+  "class": "c",
+  "run": "^oddmcp\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content\\[\\d+\\]\\.text|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)\\[\\d+\\]\\.text)$",
+  "cc": "/tool-results/mcp-odd-blob-\\d{13}-[0-9a-z]{6}\\.(png|bin|wav)",
+  "sxh": "/tool-results/mcp-odd-blob-\\d{13}-[0-9a-z]{6}\\.(png|bin|wav)",
+  "title": "The file a picture or binary content of an MCP result is saved to",
+  "note": "Both save it to <session>/tool-results/mcp-<server>-blob-<epoch ms>-<six random characters>.<ext>: the time and the random part differ in every run, and the session folder is each program's own (a uuid, sxh's session id).",
+  "location": "internal/extensions/module/mcp_images.go saveMCPBlob"
+ },
+ {
+  "id": "b-mcp-empty-text-block",
+  "class": "b",
+  "run": "^oddmcp\\.",
+  "field": "^(body\\.messages\\[(3|56|78)\\]\\.content\\[0\\]\\.content(\\(len\\)|\\[0\\]\\.text)|stdout\\[user\\(tool_result\\)#(1|26|37)\\]\\.(message\\.content\\[0\\]\\.content|tool_use_result)(\\(len\\)|\\[0\\]\\.text)|stdout\\[user\\(tool_result\\)#36\\]\\.tool_use_result\\(len\\))$",
+  "title": "A text block of an MCP result that is empty or white space alone is sent by Claude Code and left out by sxh",
+  "note": "Claude Code 2.1.358 sends the blocks of an MCP result as the server gave them, a text block with an empty text or with white space alone among them ([{\"text\":\"first\"},{\"text\":\"second\\nline\"},{\"text\":\"\"}], [{\"text\":\"\"},{\"text\":\"after empty\"}], [{\"text\":\"  \\n \"},{\"text\":\" padded \"}]; live, parity run oddmcp, tools multi, midempty, ws, allempty), and writes them so in the stream; a result whose only block is empty reads \"(… completed with no output)\" with tool_use_result [{\"type\":\"text\",\"text\":\"\"}] (sxh: []). sxh leaves such a block out of the result (internal/extensions/module/mcp_images.go contentParts; TestMCPCallResultShapes) and of the request (internal/providers/anthropic resultBlocks, as before this round), because the Anthropic API refuses a text block that says nothing and the refused message would be stored and sent again with every later request. Not an owner decision: it waits for one (send these blocks as Claude Code does, or keep leaving them out). Kept by the integration owner: the Anthropic API refuses a request with such a block.",
+  "location": "internal/extensions/module/mcp_images.go"
+ },
+ {
+  "id": "c-mcphang-init-status",
+  "class": "c",
+  "run": "^mcphang[/.]",
+  "field": "^stdout\\[system/init#1\\]\\.mcp_servers\\[hang\\]\\.status$",
+  "cc": "^(pending|failed)$",
+  "sxh": "^failed$",
+  "title": "init's status of an MCP server that never answers: Claude Code's wait and the server's start limit end together",
+  "note": "A print run of Claude Code 2.1.358 waits for its MCP servers as long as the start limit (MCP_TIMEOUT, 30 s by default), which is also when the connection attempt gives up: the init line is written at that moment and says \"pending\" or \"failed\" by which of the two ended first. Seven runs of the same binary on 2026-12-29, same scenario files: mcphang/search (MCP_TIMEOUT=5000) pending, failed, pending, failed; mcphang/t5 (the same limit and arguments) failed, pending, failed, failed; mcphang/t60 failed, then pending. sxh writes init after the attempt ended, so it says \"failed\" every time. The request that follows is the same in both (the \"still connecting\" notice).",
+  "location": "cmd/sxh/headless_cc.go ccInitServers"
  }
 ]

@@ -107,7 +107,7 @@ func (m *Module) CallSessionMCPToolWhole(ctx context.Context, sessionID, server,
 		return nil, true, ctx.Err()
 	}
 	if callErr != nil || res.IsError || hooked || (mcpHasMedia(res.Content) && mcpOverLimit(res, mt.tool)) {
-		return mcpModelCopy(mt.limited(cc, callResult(mt.server, mt.tool.Name, res, callErr))), true, nil
+		return mcpModelCopy(mt.limited(cc, callResultIn(mt.server, mt.tool.Name, mt.resultsDir(cc), res, callErr))), true, nil
 	}
 	return mcpWholeResult(res), true, nil
 }

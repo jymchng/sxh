@@ -31,6 +31,7 @@ Permission modes, including plan mode enforcement, are in
 | `question_previews` | Options carry a `preview`; a question answer takes `annotations`. |
 | `extended_questions` | Question payloads may carry extended questions (`title`, `kind`), answers may leave a question unanswered, previews may be HTML. |
 | `question_afk_timeout` | A question answer may carry `afk_timeout_ms` (the client's dialog continued by itself) and then be partial or empty. |
+| `question_partial_answer` | A question answer may carry `partial: true` and then leave questions out, or answer them with `[]`, with no annotation. |
 | `question_images` | A question answer may carry `images`, image blocks as `turn.submit`'s (inline or `image_id` from `input.image.upload`); the tool result gives them to the model after its text. |
 
 ## Lifecycle
@@ -140,6 +141,26 @@ description asks for self-contained HTML fragments, and a preview is refused
 with Claude Code's texts when it is a full document, holds `<script>` or
 `<style>`, or has no tag. The payload carries `preview_format: "html"`; the
 TUI shows such a preview as the Markdown it converts to.
+
+#### Partial answers
+
+An answer with `partial: true` (feature `question_partial_answer`) gives
+what was answered and no more: a question may be left out, or answered
+with `[]`, with no annotation saying why; `answers` may be empty or
+absent. The answers given are validated as usual. This is what the host
+of Claude Code's SDK protocol sends (a `can_use_tool` response of
+`allow` whose `updatedInput.answers` names some of the questions, or
+none), and `sxh -p --input-format stream-json` passes it on so. The tool
+result is Claude Code's: a question without an answer is not named,
+unless it has notes (`"Q"=(no option selected) notes: …`), and an answer
+to no question at all reads `The user did not answer the questions.`
+(not an error). A client with a dialog marks what the user skipped with
+`annotations[question].unanswered` instead.
+
+```json
+{"answers": {"Which database should the service use?": "Postgres"},
+ "partial": true}
+```
 
 #### Idle timeout of a question
 

@@ -74,7 +74,7 @@ func (r *reader) notebook() (tools.Result, error) {
 	// The size and token checks apply to the cells as Claude Code
 	// serializes them.
 	js := cellsJSON(rendered)
-	maxBytes, maxTokens := r.limits()
+	maxBytes, maxTokens, _ := r.limits()
 	total, first, last := len(rendered), 0, 0 // first, last: 1-based, of a partial read
 	if int64(len(js)) > maxBytes {
 		first = max(r.a.Offset, 1)
@@ -90,7 +90,7 @@ func (r *reader) notebook() (tools.Result, error) {
 				humanBytes(int64(len(js))), humanBytes(maxBytes), notebookJQHint))
 		}
 	}
-	if tokens := r.tokensOf(string(js), ".ipynb", maxTokens); tokens > maxTokens {
+	if tokens := r.tokensOf(string(js), ".ipynb", r.tokenCap()); tokens > maxTokens {
 		return r.fail(fmt.Sprintf("File content (%d tokens) exceeds maximum allowed tokens (%d). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
 			tokens, maxTokens, r.largeHint(0, tokens)))
 	}
