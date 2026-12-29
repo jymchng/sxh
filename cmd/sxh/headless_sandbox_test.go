@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -127,6 +128,37 @@ func TestReadDecisionReason(t *testing.T) {
 	} {
 		if got := ccReadReason(tc.mode, json.RawMessage(tc.data)); got != tc.want {
 			t.Errorf("%s %s: %s, want %s", tc.mode, tc.data, got, tc.want)
+		}
+	}
+}
+
+// OWN-122: the "parts" of a Grep or Glob result in tool_result_meta, as
+// Claude Code 2.1.358 writes them (live, parity run oddsearch: all 71
+// search results of that run were compared).
+func TestSearchResultParts(t *testing.T) {
+	kinds := func(parts []any) string {
+		var b strings.Builder
+		for _, p := range parts {
+			m := p.(map[string]any)
+			fmt.Fprintf(&b, "%s:%v ", m["kind"], m["length"])
+		}
+		return strings.TrimSpace(b.String())
+	}
+	for _, c := range []struct{ tool, out, want string }{
+		{"Grep", "Found 8 files\nsub/deep/z.txt\na.go", "wording:13 wording:1 files:19"},
+		{"Grep", "a.go:3:func Alpha() {}", "hits:22"},
+		{"Grep", "a.go:1\nb.md:1\n\nFound 2 total occurrences across 2 files.", "counts:13 wording:2 wording:6 total_matches:1 wording:7 wording:11 wording:8 total_files:1 wording:1 wording:5 wording:1"},
+		{"Grep", "No matches found", "empty:16"},
+		{"Grep", "No files found", "empty:14"},
+		{"Grep", "b.md:2:alpha beta\n\n[Showing results with pagination = limit: 2, offset: 2]", "hits:17 wording:36 wording:8 limit:1 wording:11 wording:1"},
+		{"Grep", "a.go:4:// alpha\n\n[Showing results with pagination = limit: 2]", "hits:15 wording:36 wording:8 limit:1 wording:1"},
+		{"Grep", "No entries at this offset. [Showing results with pagination = offset: 100]", "past_end:25 wording:36 wording:12 wording:1"},
+		{"Glob", "crlf.txt\nsp ace.txt", "files:19"},
+		{"Glob", "No files found", "empty:14"},
+		{"Grep", "Search failed — ripgrep rejected the pattern", ""},
+	} {
+		if got := kinds(ccSearchParts(c.tool, c.out)); got != c.want {
+			t.Errorf("%s %q:\n got %s\nwant %s", c.tool, c.out, got, c.want)
 		}
 	}
 }

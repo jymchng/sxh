@@ -1956,6 +1956,11 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				decision = map[string]any{"decision": "accept", "source": "user_temporary"}
 			}
 			meta["permission_decision"] = decision
+			if call.name == "Grep" || call.name == "Glob" {
+				if parts := ccSearchParts(call.name, out); parts != nil {
+					meta["parts"] = parts
+				}
+			}
 			if call.name == "Write" {
 				// Claude Code 2.1.358 (live, parity run oddedit): whether
 				// the Write made the file or replaced it.
@@ -3469,3 +3474,76 @@ func toolUseAsCalled(id, name string, args json.RawMessage, calledAs string, cal
 	}
 	return map[string]any{"type": "tool_use", "id": id, "name": name, "input": args}
 }
+
+// ccSearchParts is tool_result_meta's "parts" of a Grep or Glob result:
+// the kinds of text the result is made of, in order, with their lengths
+// in characters (Claude Code 2.1.358, live, parity run oddsearch):
+//
+//	Found 8 files\n<paths>      wording 13, wording 1, files n
+//	<lines of matches>          hits n
+//	<path:count lines>\n\nFound 8 total occurrences across 8 files.
+//	                            counts n, wording 2, wording 6,
+//	                            total_matches, wording 7, wording 11,
+//	                            wording 8, total_files, wording 1,
+//	                            wording 5, wording 1
+//	No matches found, No files found      empty n
+//	No entries at this offset. [Showing results with pagination = offset: 100]
+//	                            past_end 25, wording, wording, wording 1
+//	…\n\n[Showing results with pagination = limit: 2, offset: 2]
+//	                            …, wording, wording 8, limit, (wording), wording 1
+//
+// nil for a text that is none of these (an error has no parts).
+func ccSearchParts(tool, out string) []any {
+	n := func(s string) int { return len([]rune(s)) }
+	part := func(kind, text string) any { return map[string]any{"kind": kind, "length": n(text)} }
+	var parts []any
+	body := out
+	// The pagination note at the end.
+	var tail []any
+	if i := strings.LastIndex(body, "[Showing results with pagination ="); i >= 0 && strings.HasSuffix(body, "]") {
+		lead := i
+		for _, sep := range []string{"\n\n", ". "} {
+			if strings.HasSuffix(body[:i], sep) {
+				lead = i - len(sep)
+			}
+		}
+		head, rest := body[lead:i]+"[Showing results with pagination =", strings.TrimSuffix(body[i+len("[Showing results with pagination ="):], "]")
+		tail = append(tail, part("wording", head))
+		if l, after, ok := strings.Cut(strings.TrimPrefix(rest, " limit: "), ","); strings.HasPrefix(rest, " limit: ") {
+			tail = append(tail, part("wording", " limit: "), part("limit", l))
+			if ok {
+				tail = append(tail, part("wording", ","+after))
+			}
+		} else if rest != "" {
+			tail = append(tail, part("wording", rest))
+		}
+		tail = append(tail, part("wording", "]"))
+		body = body[:lead]
+	}
+	switch {
+	case body == "No matches found" || body == "No files found":
+		parts = append(parts, part("empty", body))
+	case body == "No entries at this offset":
+		parts = append(parts, part("past_end", body))
+	case tool == "Glob":
+		parts = append(parts, part("files", body))
+	case searchFoundRE.MatchString(body):
+		head, rest, _ := strings.Cut(body, "\n")
+		parts = append(parts, part("wording", head), part("wording", "\n"), part("files", rest))
+	case searchCountRE.MatchString(body):
+		m := searchCountRE.FindStringSubmatch(body)
+		parts = append(parts, part("counts", m[1]), part("wording", "\n\n"), part("wording", "Found "), part("total_matches", m[2]),
+			part("wording", " total "), part("wording", m[3]), part("wording", " across "), part("total_files", m[4]),
+			part("wording", " "), part("wording", m[5]), part("wording", "."))
+	case body != "" && !strings.HasPrefix(body, "Search failed") && !strings.HasPrefix(body, "<tool_use_error>"):
+		parts = append(parts, part("hits", body))
+	default:
+		return nil
+	}
+	return append(parts, tail...)
+}
+
+var (
+	searchFoundRE = regexp.MustCompile(`^Found \d+ files?\n`)
+	searchCountRE = regexp.MustCompile(`(?s)^(.*)\n\nFound (\d+) total (occurrences?) across (\d+) (files?)\.$`)
+)
