@@ -121,9 +121,12 @@ type sdkUser struct {
 type sdkCtl struct {
 	link daemonlink.Link
 	caps daemonlink.Capabilities
-	sid  string
-	out  io.Writer
-	errw io.Writer
+	// maxTurns: --max-turns, sent with each prompt the control queues
+	// (headlessRun.submitLimit).
+	maxTurns float64
+	sid      string
+	out      io.Writer
+	errw     io.Writer
 	// stdio: --permission-prompt-tool stdio; the host answers the
 	// permission prompts with can_use_tool.
 	stdio bool
@@ -213,7 +216,7 @@ func newSDKCtl(r headlessRun, stdio, bypass bool, sdkMCP []string) *sdkCtl {
 		bypassLaunched: bypass, sdkMCP: sdkMCP, wake: make(chan struct{}, 1),
 		pending: map[string]chan sdkReply{}, decided: map[string]string{}, asked: map[string]bool{},
 		served: map[string]bool{}, turns: map[string]string{}, ours: map[string]bool{}, adopted: map[string]bool{},
-		start: time.Now(), noSlash: r.noSlash}
+		start: time.Now(), noSlash: r.noSlash, maxTurns: r.submitLimit()}
 }
 
 func (c *sdkCtl) write(v any) {

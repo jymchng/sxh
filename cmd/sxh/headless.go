@@ -691,7 +691,13 @@ func (r headlessRun) runCost(ctx context.Context, before *client.SessionUsage) (
 // text-mode message and its `errors` entry when a limit stops the turn.
 // The budget counts the turn's subagents (the session's usage with its
 // children); the events' own cost is the fallback.
-func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string, calls *int, cost *float64, before *client.SessionUsage) (subtype, msg, reason string) {
+//
+// daemonLimit: the daemon ends the turn at --max-turns itself (the turn
+// was submitted with max_turns, feature turn_max_turns): no request
+// follows the last allowed one, and the run ends with the turn
+// (endedAtLimit). Without it the run stops the turn when the next
+// request is announced, which that request can outrun.
+func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string, daemonLimit bool, calls *int, cost *float64, before *client.SessionUsage) (subtype, msg, reason string) {
 	budget := func() (string, string, string) {
 		amount := strconv.FormatFloat(r.maxBudget, 'f', -1, 64)
 		return "error_max_budget_usd", "Error: Exceeded USD budget (" + amount + ")", "Reached maximum budget ($" + amount + ")"
@@ -703,7 +709,7 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 		}
 		return "", "", ""
 	}
-	if _, own := requestingOf(e, turnID); own && r.maxTurns != 0 && *calls > 0 && float64(*calls) >= r.maxTurns {
+	if _, own := requestingOf(e, turnID); own && !daemonLimit && r.maxTurns != 0 && *calls > 0 && float64(*calls) >= r.maxTurns {
 		// The request after the last allowed one: its tool calls ran
 		// and their results are written.
 		return r.maxTurnsHit()
@@ -735,10 +741,32 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 	// Code 2.1.358 (live, parity run oddcli/max-turns-1) writes the
 	// calls and their results first: with a daemon that announces its
 	// model requests the run stops at the next one (above).
-	if r.maxTurns != 0 && float64(*calls) >= r.maxTurns && u.StopReason == "tool_use" && !r.caps.Features["model_requesting"] {
+	if r.maxTurns != 0 && !daemonLimit && float64(*calls) >= r.maxTurns && u.StopReason == "tool_use" && !r.caps.Features["model_requesting"] {
 		return r.maxTurnsHit()
 	}
 	return "", "", ""
+}
+
+// metaMaxTurns is the metadata of a turn submitted with max_turns, and
+// reasonMaxTurns the error of a turn the daemon ended at that limit
+// (application.MetaMaxTurns, ReasonMaxTurns).
+const (
+	metaMaxTurns   = "max_turns"
+	reasonMaxTurns = "max_turns"
+)
+
+// submitLimit is the max_turns a prompt is submitted with: --max-turns
+// when the daemon applies it.
+func (r headlessRun) submitLimit() float64 {
+	if r.caps.Features["turn_max_turns"] {
+		return r.maxTurns
+	}
+	return 0
+}
+
+// endedAtLimit reports a turn the daemon ended at --max-turns.
+func endedAtLimit(t *state.Turn) bool {
+	return t != nil && t.Status == state.TurnCancelled && t.Error == reasonMaxTurns && t.Metadata[metaMaxTurns] != ""
 }
 
 // maxTurnsHit is the result of a run stopped by --max-turns. The number
@@ -855,7 +883,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	if turn.ID == "" {
-		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown, Images: r.images})
+		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown, Images: r.images, MaxTurns: r.submitLimit()})
 		if err != nil {
 			fmt.Fprintln(r.errw, submitFailure(err))
 			return exitError
@@ -1092,7 +1120,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						r.forwardSubagent(ctx, s, e, subCalls)
 					}
 				}
-				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, &calls, &cost, before); sub != "" && limit == nil {
+				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, turn.Metadata[metaMaxTurns] != "", &calls, &cost, before); sub != "" && limit == nil {
 					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
 					limit = &limitStop{sub: sub, msg: msg, reason: reason}
 				}
@@ -1180,6 +1208,14 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				// background; their text is written when they complete,
 				// before the result.
 				continue
+			}
+			if endedAtLimit(t) {
+				// The daemon ended the turn in place of the request after
+				// the last allowed one; the calls' results are written.
+				sub, msg, reason := r.maxTurnsHit()
+				r.limitText(msg)
+				finish(sub, nil, reason)
+				return exitError
 			}
 			if compacting {
 				return r.compactDone(ctx, s, t, compactArgs, start, before)

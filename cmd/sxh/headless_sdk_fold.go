@@ -108,7 +108,7 @@ func (c *sdkCtl) presubmit(ctx context.Context) {
 		}
 		n, text, images := c.queue[idx].n, c.queue[idx].text, c.queue[idx].images
 		c.mu.Unlock()
-		tr, err := c.link.Submit(ctx, c.sid, text, daemonlink.SubmitOptions{IdempotencyKey: newKey(), Queue: true, Images: images})
+		tr, err := c.link.Submit(ctx, c.sid, text, daemonlink.SubmitOptions{IdempotencyKey: newKey(), Queue: true, Images: images, MaxTurns: c.maxTurns})
 		c.mu.Lock()
 		for i := range c.queue {
 			if c.queue[i].n != n {

@@ -187,13 +187,13 @@ func TestPrintLimits(t *testing.T) {
 	link := daemonlink.NewFake()
 	r := headlessRun{maxTurns: 2, link: link}
 	calls, cost := 0, 0.0
-	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil); sub != "" {
+	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", false, &calls, &cost, nil); sub != "" {
 		t.Fatal("stopped after one call")
 	}
-	if sub, _, _ := r.limitHit(ctx, usageEvent("other", "tool_use", 0), "t1", &calls, &cost, nil); sub != "" || calls != 1 {
+	if sub, _, _ := r.limitHit(ctx, usageEvent("other", "tool_use", 0), "t1", false, &calls, &cost, nil); sub != "" || calls != 1 {
 		t.Fatal("another turn counted")
 	}
-	if sub, msg, reason := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil); sub != "error_max_turns" || msg != "Error: Reached max turns (2)" || reason != "Reached maximum number of turns (2)" {
+	if sub, msg, reason := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", false, &calls, &cost, nil); sub != "error_max_turns" || msg != "Error: Reached max turns (2)" || reason != "Reached maximum number of turns (2)" {
 		t.Fatalf("max turns: %q %q %q", sub, msg, reason)
 	}
 	// OWN-122: with a daemon that announces its model requests, the
@@ -205,35 +205,51 @@ func TestPrintLimits(t *testing.T) {
 	}
 	r = headlessRun{maxTurns: 1.5, link: link, caps: daemonlink.Capabilities{Features: map[string]bool{"model_requesting": true}}}
 	calls = 0
-	if sub, _, _ := r.limitHit(ctx, requesting("t1"), "t1", &calls, &cost, nil); sub != "" {
+	if sub, _, _ := r.limitHit(ctx, requesting("t1"), "t1", false, &calls, &cost, nil); sub != "" {
 		t.Fatal("stopped at the first request")
 	}
-	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil); sub != "" {
+	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", false, &calls, &cost, nil); sub != "" {
 		t.Fatal("stopped below the limit")
 	}
-	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil); sub != "" {
+	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", false, &calls, &cost, nil); sub != "" {
 		t.Fatal("stopped before the tool calls ran")
 	}
-	if sub, _, _ := r.limitHit(ctx, requesting("other"), "t1", &calls, &cost, nil); sub != "" {
+	if sub, _, _ := r.limitHit(ctx, requesting("other"), "t1", false, &calls, &cost, nil); sub != "" {
 		t.Fatal("another turn's request counted")
 	}
-	if sub, msg, reason := r.limitHit(ctx, requesting("t1"), "t1", &calls, &cost, nil); sub != "error_max_turns" || msg != "Error: Reached max turns (1.5)" || reason != "Reached maximum number of turns (1.5)" {
+	if sub, msg, reason := r.limitHit(ctx, requesting("t1"), "t1", false, &calls, &cost, nil); sub != "error_max_turns" || msg != "Error: Reached max turns (1.5)" || reason != "Reached maximum number of turns (1.5)" {
 		t.Fatalf("max turns at the next request: %q %q %q", sub, msg, reason)
 	}
-	r = headlessRun{maxTurns: -1, link: link, caps: r.caps}
+	// A daemon that applies the limit itself (turn_max_turns): the run
+	// does not stop the turn at the next request, which could outrun the
+	// stop; it ends with the turn the daemon ended.
+	r = headlessRun{maxTurns: 1, link: link, caps: daemonlink.Capabilities{Features: map[string]bool{"model_requesting": true, "turn_max_turns": true}}}
 	calls = 0
-	r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil)
-	if _, msg, _ := r.limitHit(ctx, requesting("t1"), "t1", &calls, &cost, nil); msg != "Error: Reached max turns (-1)" {
+	r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", true, &calls, &cost, nil)
+	if sub, _, _ := r.limitHit(ctx, requesting("t1"), "t1", true, &calls, &cost, nil); sub != "" {
+		t.Fatal("the client stopped a turn the daemon limits")
+	}
+	if r.submitLimit() != 1 || (headlessRun{maxTurns: 1}).submitLimit() != 0 {
+		t.Fatal("max_turns is sent to a daemon that applies it, and only to it")
+	}
+	ended := &state.Turn{Status: state.TurnCancelled, Error: "max_turns", Metadata: map[string]string{"max_turns": "1"}}
+	if !endedAtLimit(ended) || endedAtLimit(&state.Turn{Status: state.TurnCancelled, Error: "cancelled", Metadata: ended.Metadata}) || endedAtLimit(nil) {
+		t.Fatal("endedAtLimit")
+	}
+	r = headlessRun{maxTurns: -1, link: link, caps: daemonlink.Capabilities{Features: map[string]bool{"model_requesting": true}}}
+	calls = 0
+	r.limitHit(ctx, usageEvent("t1", "tool_use", 0), "t1", false, &calls, &cost, nil)
+	if _, msg, _ := r.limitHit(ctx, requesting("t1"), "t1", false, &calls, &cost, nil); msg != "Error: Reached max turns (-1)" {
 		t.Fatalf("negative max turns: %q", msg)
 	}
 	r = headlessRun{maxTurns: 2, link: link}
 	calls = 0
-	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "end_turn", 0), "t1", &calls, &cost, nil); sub != "" {
+	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "end_turn", 0), "t1", false, &calls, &cost, nil); sub != "" {
 		t.Fatal("a final answer is not stopped")
 	}
 	r = headlessRun{maxBudget: 0.5, link: link}
 	calls, cost = 0, 0
-	if sub, msg, reason := r.limitHit(ctx, usageEvent("t1", "tool_use", 600000), "t1", &calls, &cost, nil); sub != "error_max_budget_usd" || msg != "Error: Exceeded USD budget (0.5)" || reason != "Reached maximum budget ($0.5)" {
+	if sub, msg, reason := r.limitHit(ctx, usageEvent("t1", "tool_use", 600000), "t1", false, &calls, &cost, nil); sub != "error_max_budget_usd" || msg != "Error: Exceeded USD budget (0.5)" || reason != "Reached maximum budget ($0.5)" {
 		t.Fatalf("budget: %q %q %q", sub, msg, reason)
 	}
 	// HEAD-03: the budget counts the turn's subagents (session.usage
@@ -247,11 +263,11 @@ func TestPrintLimits(t *testing.T) {
 		return json.Unmarshal(b, result)
 	}
 	calls, cost = 0, 0
-	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 1000), "t1", &calls, &cost, nil); sub != "error_max_budget_usd" {
+	if sub, _, _ := r.limitHit(ctx, usageEvent("t1", "tool_use", 1000), "t1", false, &calls, &cost, nil); sub != "error_max_budget_usd" {
 		t.Fatalf("budget with children: %q", sub)
 	}
 	done := state.Event{Envelope: events.Envelope{Type: "subagent.completed", Payload: []byte(`{"child_session_id":"c1"}`)}}
-	if sub, _, _ := r.limitHit(ctx, done, "t1", &calls, &cost, nil); sub != "error_max_budget_usd" {
+	if sub, _, _ := r.limitHit(ctx, done, "t1", false, &calls, &cost, nil); sub != "error_max_budget_usd" {
 		t.Fatalf("budget at a subagent's end: %q", sub)
 	}
 }

@@ -827,6 +827,9 @@ func (l *Client) Submit(ctx context.Context, sessionID, input string, o SubmitOp
 	if o.UnknownCommand != nil {
 		params["unknown_command"] = o.UnknownCommand
 	}
+	if o.MaxTurns != 0 {
+		params["max_turns"] = o.MaxTurns
+	}
 	var t state.Turn
 	err := l.doFor(ctx, sessionID, "turn.submit", params, &t)
 	return t, err

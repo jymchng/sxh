@@ -486,6 +486,10 @@ func coreRoutes(s *Server) []RouteSpec {
 				// the client has no command for (feature
 				// unknown_command, docs/protocol/turns.md).
 				UnknownCommand *application.UnknownCommand `json:"unknown_command"`
+				// MaxTurns ends the turn in place of the model request
+				// after that many responses (print mode's --max-turns;
+				// feature turn_max_turns, docs/protocol/turns.md).
+				MaxTurns float64 `json:"max_turns"`
 			}
 			if err := json.Unmarshal(params, &p); err != nil {
 				return nil, jsonrpc.InvalidParams(err.Error())
@@ -535,6 +539,15 @@ func coreRoutes(s *Server) []RouteSpec {
 					meta = map[string]string{}
 				}
 				meta["workflow_keyword_ignored"] = "true"
+			}
+			if p.MaxTurns != 0 {
+				if !application.ValidMaxTurns(p.MaxTurns) {
+					return nil, jsonrpc.InvalidParams("max_turns must be a finite number")
+				}
+				if meta == nil {
+					meta = map[string]string{}
+				}
+				meta[application.MetaMaxTurns] = application.FormatMaxTurns(p.MaxTurns)
 			}
 			if p.Delivery == application.DeliveryTurnEnd || p.Delivery == application.DeliveryMidTurn && p.Command != nil {
 				// turn_end keeps a prompt for the turn's end; mid_turn on a
@@ -998,7 +1011,7 @@ func historyItems(rows []*sqlite.HistoryItem) []historyItem {
 func init() {
 	RegisterFeatures(application.FeatureCancelDropsPrompt, application.FeatureStopRecords, application.FeatureApprovalNotes,
 		application.FeatureCancelPutBack, application.FeatureModelRequesting, application.FeatureQueueJoinedNamed,
-		event.FeatureKeyHelperFailed)
+		event.FeatureKeyHelperFailed, application.FeatureTurnMaxTurns)
 }
 
 // otherClientAttached reports whether a client other than clientID is

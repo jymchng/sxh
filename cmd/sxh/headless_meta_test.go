@@ -132,7 +132,7 @@ func TestUnpricedBudgetWarning(t *testing.T) {
 	r := headlessRun{maxBudget: 1, link: link, errw: &errw, budgetWarned: new(bool)}
 	calls, cost := 0, 0.0
 	for i := 0; i < 2; i++ {
-		r.limitHit(context.Background(), usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil)
+		r.limitHit(context.Background(), usageEvent("t1", "tool_use", 0), "t1", false, &calls, &cost, nil)
 	}
 	if got := errw.String(); got != want+"\n" {
 		t.Errorf("stderr: %q", got)

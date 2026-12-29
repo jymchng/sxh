@@ -44,6 +44,14 @@
       }
     },
     {
+      "name": "model-unknown",
+      "prompt": "/model",
+      "args": [
+        "--model",
+        "gpt-4"
+      ]
+    },
+    {
       "name": "model-set",
       "prompt": "/model best"
     },

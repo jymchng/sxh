@@ -429,6 +429,7 @@ func (s *Services) startExecutionWith(ctx context.Context, sess *session.Session
 			Effort:        initial.Effort,
 			Resume:        resume,
 			ResumePrompt:  resumePrompt,
+			RunLimit:      runLimitOf(tr.Metadata),
 		})
 		if runErr == nil && s.conversationEnded(jobCtx, sessID) {
 			runErr = errConversationEnded // EndConversation's second call
@@ -501,6 +502,9 @@ func (s *Services) reportTurnEnd(jobCtx context.Context, sessID, turnID, final s
 		status, errMsg = turn.Interrupted, agents.InterruptedByShutdown
 	case jobCtx.Err() != nil || errors.Is(runErr, agent.ErrInterrupted):
 		status, errMsg = turn.Cancelled, "cancelled"
+	case errors.Is(runErr, agent.ErrRunLimit):
+		// The run's turn limit (runlimit.go): ended, nothing interrupted.
+		status, errMsg, result = turn.Cancelled, ReasonMaxTurns, ""
 	default:
 		status, errMsg = turn.Failed, runErr.Error()
 		code, retryable = ClassifyTurnError(runErr)

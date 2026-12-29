@@ -121,6 +121,12 @@ type TurnRequest struct {
 	// context item of source ContextSourceResume. A turn that had made
 	// none runs its prompt again, as Claude Code resubmits it.
 	ResumePrompt string
+	// RunLimit, when not 0, is print mode's --max-turns as it was given
+	// (1.5 and -1 are taken): once that many responses came (at least
+	// one), their tool calls ran and their results are recorded, the
+	// turn ends with ErrRunLimit in place of its next model request
+	// (Claude Code 2.1.358: no request follows the last allowed one).
+	RunLimit float64
 }
 
 // Loop executes agent turns.
@@ -166,6 +172,11 @@ var ErrInterrupted = errors.New("agent: interrupted")
 // after the provider refused it as too long (Claude Code 2.1.346: the
 // request, a compaction, the request, a compaction, the request).
 const maxReactiveCompactions = 2
+
+// ErrRunLimit ends a turn at TurnRequest.RunLimit. Nothing was
+// interrupted: the turn's calls ran, and no record of an interruption
+// is made.
+var ErrRunLimit = errors.New("agent: run turn limit")
 
 // ErrIterationLimit ends a turn that reached Config.MaxIterations.
 var ErrIterationLimit = errors.New("agent: iteration limit")
@@ -291,6 +302,10 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		iteration++
 		if l.cfg.MaxIterations > 0 && uint64(iteration) > l.cfg.MaxIterations {
 			return fail(fmt.Errorf("%w %d reached", ErrIterationLimit, l.cfg.MaxIterations))
+		}
+		if tr.RunLimit != 0 && iteration > 1 && float64(iteration-1) >= tr.RunLimit {
+			iteration--
+			return "", ErrRunLimit
 		}
 		if l.cfg.MaxTurns > 0 && uint64(iteration) > l.cfg.MaxTurns {
 			l.store.Ephemeral(ctx, tr.SessionID, event.AgentProgress, map[string]any{

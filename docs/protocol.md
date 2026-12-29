@@ -445,7 +445,9 @@ area: [workspace](protocol/workspace.md), [memory](protocol/memory.md),
 with `kind ∈ primary | fork | subagent`.
 
 ### turn
-- `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?, command?}` → `Turn` —
+- `turn.submit {session_id, input, idempotency_key?, queue?, effort?, delivery?, command?, max_turns?}` → `Turn` —
+  with feature `turn_max_turns`, `max_turns` ends the turn in place of the model
+  request after that many responses ([turns](protocol/turns.md));
   with feature `ide_selection`, `ide_selection {file_path, text?, line_start?, line_count?, ide_name?}`
   is the connected editor's selection sent with the prompt ([ide](protocol/ide.md));
   with feature `unknown_command`, `unknown_command {name, available[]}` says the
