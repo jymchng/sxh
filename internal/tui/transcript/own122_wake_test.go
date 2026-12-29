@@ -42,6 +42,13 @@ func TestSummaryAfterAWakeUpCountsTheWait(t *testing.T) {
 	if !strings.Contains(scr, "Waiting for 1 background agent to finish") || !strings.Contains(scr, " for 12s · done ") {
 		t.Fatalf("the row after the wake-up turn counts 2 s + 9 s + 1 s:\n%s", scr)
 	}
+	// The detailed view has the first turn's own time in place of
+	// "Waiting for …" (Claude Code 2.1.358, live, ctrl+o).
+	d := opts()
+	d.Detailed = true
+	if scr := screenText(m, f.s, 100, 40, d); strings.Contains(scr, "Waiting for 1 background agent to finish") || !strings.Contains(scr, " for 2s · done ") {
+		t.Fatalf("detailed view:\n%s", scr)
+	}
 	// A prompt typed after a turn that left an agent running counts
 	// from its own start.
 	m, f = finishedTurn(t)

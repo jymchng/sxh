@@ -1095,9 +1095,11 @@ func renderSummary(t *state.Turn, s *state.Session, c RenderCtx) []string {
 			// the session leads a team.
 			return nil
 		}
-		if n := bgAtTurnEnd(s, t); n > 0 {
+		if n := bgAtTurnEnd(s, t); n > 0 && !c.O.Detailed {
 			// Claude Code 2.1.339 keeps the row it drew when the turn
-			// ended with background agents running.
+			// ended with background agents running. Its detailed view
+			// has the turn's time there instead (2.1.358, live, ctrl+o:
+			// `✻ Baked for 0s · done 1:33 AM`).
 			txt := g.Summary + " Waiting for " + plural(n, "background agent") + " to finish"
 			return fitLines(wrapSpans([]span{{text: txt, sp: sub}}, c.W, c.W), c.W)
 		}
