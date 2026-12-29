@@ -356,9 +356,10 @@ func TestL3CompactionRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.wait(t, ct2.ID, "COMPLETED")
-	// /compact reads the whole conversation, the last answer included,
-	// and keeps nothing after the summary (Claude Code 2.1.339).
-	if full := requestText(lastRequest(t, f)); !strings.Contains(full, "third question") || !strings.Contains(full, "third answer") ||
+	// /compact reads the conversation up to its last round and keeps
+	// that one, the last answer, after the summary (Claude Code 2.1.358;
+	// 2.1.339 read everything and kept nothing).
+	if full := requestText(lastRequest(t, f)); !strings.Contains(full, "third question") || strings.Contains(full, "third answer") ||
 		!strings.Contains(full, history.ForkSummaryMarker) {
 		t.Fatalf("full summary input wrong:\n%s", full)
 	}
@@ -380,7 +381,10 @@ func TestL3CompactionRoundTrip(t *testing.T) {
 	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"after restart"}})
 	e.run(t, "fourth question")
 	text = requestText(lastRequest(t, e.d.Fake()))
-	for _, gone := range []string{"first question", "second question", "third question", "third answer"} {
+	if !strings.Contains(text, "third answer") {
+		t.Fatalf("the round /compact kept is gone after a restart:\n%s", text)
+	}
+	for _, gone := range []string{"first question", "second question", "third question"} {
 		if strings.Contains(text, gone) {
 			t.Fatalf("%q still in context after full compaction:\n%s", gone, text)
 		}

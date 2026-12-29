@@ -1,0 +1,5 @@
+## --max-budget-usd 0.000001: exit 1
+request of 2 messages: messages[1].content[0] (system): USD budget: $0/$0.000001; $0.000001 remaining
+## --max-budget-usd 5: exit 0
+request of 2 messages: messages[1].content[0] (system): USD budget: $0/$5; $5 remaining
+request of 5 messages: messages[1].content[0] (system): USD budget: $0/$5; $5 remaining; messages[4].content[0] (system): USD budget: $0.0006000000000000001/$5; $4.9994 remaining

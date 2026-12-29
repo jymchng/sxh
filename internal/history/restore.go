@@ -169,3 +169,22 @@ func keptReads(items []conversation.Item, workspace string) map[string]bool {
 	}
 	return out
 }
+
+// noteFiles are the files of a compaction's notes: those the session
+// read or changed, the most recent first, without the instruction
+// files, the memory files and the plan file (as the files restored
+// before 2.1.358), restoreCandidates at most.
+func (m *Module) noteFiles(sessionID string, used []string) []string {
+	plan, _ := m.svc.PlanFile(sessionID)
+	var out []string
+	for _, path := range used {
+		if len(out) == restoreCandidates {
+			break
+		}
+		if path == plan || instructionFiles[filepath.Base(path)] || strings.Contains(path, string(filepath.Separator)+"memory"+string(filepath.Separator)) {
+			continue
+		}
+		out = append(out, path)
+	}
+	return out
+}

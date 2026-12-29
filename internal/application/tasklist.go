@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -172,6 +173,14 @@ func (m *tasksModule) todoToolsMode(ctx context.Context, sess *session.Session) 
 	lookup := s.sessionLookup(ctx, sess)
 	on := s.cfg.Tools.TodoToolOn()
 	if !on && root.Metadata[metaBackground] != "" {
+		on = true
+	}
+	if !on && launchNamesTodoTool(root.Config) {
+		// The launch's --tools list or one of its --allowedTools rules
+		// names a task list tool: Claude Code 2.1.358 then offers them
+		// (deferred) to a model it does not offer them to by default
+		// (live, tests/parity/told/auto-tasklist), as it does for Glob
+		// and Grep (search_optin.go).
 		on = true
 	}
 	if !on {
@@ -455,7 +464,7 @@ func (m *tasksModule) reminderCounts(ctx context.Context, sessionID string) (sin
 	if !ok {
 		return 0, 0
 	}
-	return countReminder(kinds)
+	return countReminder(kinds, true)
 }
 
 // reminderWindow is how many of the newest items the reminder looks at.
@@ -468,6 +477,13 @@ const (
 	kindUse                    // a TaskCreate/TaskUpdate/TodoWrite call
 	kindReminder               // an earlier task reminder
 	kindCompaction             // a compaction
+	// kindTodoWrite is a TodoWrite call: a use of the list where
+	// TodoWrite is the session's tool. Where the task tools are, the
+	// call is refused ("No such tool available: TodoWrite") and does
+	// not count: Claude Code 2.1.358 sent its task reminder ten
+	// responses after the session's start although TodoWrite had been
+	// called in between (live, parity run oddtools).
+	kindTodoWrite
 )
 
 type reminderLog struct {
@@ -550,8 +566,10 @@ func reminderKind(typ conversation.ItemType, field string) byte {
 		return kindResponse
 	case conversation.ToolCall:
 		switch field {
-		case builtin.TaskCreateName, builtin.TaskUpdateName, "TodoWrite":
+		case builtin.TaskCreateName, builtin.TaskUpdateName:
 			return kindUse
+		case "TodoWrite":
+			return kindTodoWrite
 		}
 		return kindResponse
 	case conversation.Compaction:
@@ -566,7 +584,10 @@ func reminderKind(typ conversation.ItemType, field string) byte {
 
 // countReminder is the count of reminderCounts over item kinds, oldest
 // first: it walks them newest first and stops at a compaction.
-func countReminder(kinds []byte) (sinceUse, sinceReminder int) {
+//
+// todoWrite says that a TodoWrite call is a use of the list
+// (kindTodoWrite).
+func countReminder(kinds []byte, todoWrite bool) (sinceUse, sinceReminder int) {
 	usedSeen, reminderSeen := false, false
 	inResponse, responseUsed := false, false
 	end := func() {
@@ -584,9 +605,9 @@ func countReminder(kinds []byte) (sinceUse, sinceReminder int) {
 	}
 	for i := len(kinds) - 1; i >= 0; i-- {
 		switch k := kinds[i]; k {
-		case kindResponse, kindUse:
+		case kindResponse, kindUse, kindTodoWrite:
 			inResponse = true
-			responseUsed = responseUsed || k == kindUse
+			responseUsed = responseUsed || k == kindUse || k == kindTodoWrite && todoWrite
 			continue
 		}
 		end()
@@ -608,13 +629,24 @@ func countReminder(kinds []byte) (sinceUse, sinceReminder int) {
 // CLAUDE_CODE_TODO_REMINDER_MODE=off, only when the session has the
 // tools.
 func (m *tasksModule) reminderNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
-	sinceUse, sinceReminder := m.reminderCounts(ctx, info.SessionID)
+	kinds, ok := m.reminderKinds(ctx, info.SessionID)
+	if !ok {
+		return "", announced, nil
+	}
+	// Without TodoWrite as a use first: counting it can only shorten
+	// the time since the last use.
+	sinceUse, sinceReminder := countReminder(kinds, false)
 	if sinceUse < reminderTurnsSinceWrite || sinceReminder < reminderTurnsBetweenReminders {
 		return "", announced, nil
 	}
 	sess, err := m.s.SessionGet(ctx, info.SessionID)
 	if err != nil {
 		return "", announced, nil
+	}
+	if m.sessionMode(ctx, sess, info.WorkspacePath) == todoToolsWrite {
+		if sinceUse, _ = countReminder(kinds, true); sinceUse < reminderTurnsSinceWrite {
+			return "", announced, nil
+		}
 	}
 	if v, ok := m.s.sessionLookup(ctx, sess)("CLAUDE_CODE_TODO_REMINDER_MODE"); ok && v == "off" {
 		return "", announced, nil
@@ -647,4 +679,30 @@ func (m *tasksModule) reminderNotice(ctx context.Context, info agent.TurnInfo, a
 		return "", announced, nil
 	}
 	return text, info.TurnID + "#" + strconv.Itoa(info.Iteration), nil
+}
+
+// launchNamesTodoTool reports a session configuration whose tools list
+// (--tools) or command-line allow rules (--allowedTools) name TodoWrite
+// or a task list tool.
+func launchNamesTodoTool(cfg map[string]string) bool {
+	names := []string{"TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate"}
+	if raw := strings.TrimSpace(cfg[ConfigTools]); raw != "" && raw != "default" && raw != ToolsNone {
+		set := toolNameSet(raw)
+		for _, n := range names {
+			if set[n] {
+				return true
+			}
+		}
+	}
+	var l cliRuleLists
+	if raw := cfg[ConfigCLIPermissionRules]; raw == "" || json.Unmarshal([]byte(raw), &l) != nil {
+		return false
+	}
+	for _, r := range l.Allow {
+		name, _, _ := strings.Cut(strings.TrimSpace(r), "(")
+		if slices.Contains(names, strings.TrimSpace(name)) {
+			return true
+		}
+	}
+	return false
 }

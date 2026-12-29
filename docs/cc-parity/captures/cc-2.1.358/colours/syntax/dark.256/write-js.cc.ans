@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/clear[39m
+
+[38;5;248m❯ [38;5;231mkw-js=[39m
+
+[38;5;114m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.js)
+[38;5;248m  ⎿  [39mWrote [1m22[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.js[0m
+     [2m  1 [0m[38;5;246m// Fetch a user by id[39m
+     [2m  2 [0m[38;5;204mimport[39m { api } [38;5;204mfrom[39m [38;5;186m"./api.js"[39m;
+     [2m  3 [0m
+     [2m  4 [0m[38;5;81mconst[39m MAX_RETRIES = [38;5;141m3[39m;
+     [2m  5 [0m
+     [2m  6 [0m[38;5;204mexport[39m [38;5;204masync[39m [38;5;81mfunction[39m [38;5;148mgetUser[39m([38;5;208mid, options = {}[39m) {
+     [2m  7 [0m  [38;5;81mconst[39m url = [38;5;186m`/users/[39m${id}[38;5;186m?full=[39m${options.full ?? [38;5;141mfalse[39m}[38;5;186m`[39m;
+     [2m  8 [0m  [38;5;204mfor[39m ([38;5;81mlet[39m i = [38;5;141m0[39m; i < MAX_RETRIES; i++) {
+     [2m  9 [0m    [38;5;204mtry[39m {
+     [2m 10 [0m      [38;5;81mconst[39m res = [38;5;204mawait[39m api.[38;5;148mget[39m(url);
+     [2m 11 [0m      [38;5;204mif[39m (res.status === [38;5;141m200[39m) [38;5;204mreturn[39m res.data;
+     [2m 12 [0m    } [38;5;204mcatch[39m (err) {
+     [2m 13 [0m      console.[38;5;148merror[39m([38;5;186m"retry"[39m, i, err.message);
+     [2m 14 [0m    }
+     [2m 15 [0m  }
+     [2m 16 [0m  [38;5;204mreturn[39m [38;5;141mnull[39m;
+     [2m 17 [0m}
+     [2m 18 [0m
+     [2m 19 [0m[38;5;81mclass[39m [38;5;148mCache[39m [38;5;204mextends[39m [38;5;148mMap[39m {
+     [2m 20 [0m  [38;5;204mstatic[39m #instance = [38;5;204mnew[39m [38;5;148mCache[39m();
+     [2m 21 [0m  [38;5;204mget[39m [38;5;148msize[39m() { [38;5;204mreturn[39m super.size; }
+     [2m 22 [0m}
+
+                                                                                     [38;5;248m05:12 PM[39m [38;5;248mclaude-opus-5-6[39m
+[38;5;231m●[39m All done.
+
+[38;5;248m✻[39m [38;5;248mBaked for 1s · done 5:12 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;248mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;248mverbose

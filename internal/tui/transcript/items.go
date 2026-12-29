@@ -831,7 +831,7 @@ func renderHeader(h Header, c RenderCtx) []string {
 	if useLogo && narrow && n > len(g.Logo) {
 		logoAt = (n - len(g.Logo) + 1) / 2
 	}
-	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" && h.Channels == "" && h.MemoryOver == "" {
+	if n == 0 && h.Notice == "" && h.Announcement == "" && h.SafeMode == "" && !h.AutoModeNotice && h.CodeMode == "" && h.Channels == "" && h.MemoryOver == "" && h.ModelWarning == "" {
 		return nil
 	}
 	out := make([]sline, n)
@@ -868,6 +868,18 @@ func renderHeader(h Header, c RenderCtx) []string {
 		var sl []sline
 		for _, l := range term.WrapIndent(text, c.W, "", "  ") {
 			sl = append(sl, sline{tokSpan(th, tok, l)})
+		}
+		lines = append(lines, fitLines(sl, c.W)...)
+	}
+	if h.ModelWarning != "" {
+		// The colour was not captured: the warning colour, as the
+		// other ⚠ rows.
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		var sl []sline
+		for _, l := range term.WrapIndent("⚠ "+term.Sanitize(h.ModelWarning, term.Inline), c.W, "", "  ") {
+			sl = append(sl, sline{tokSpan(th, theme.Warning, l)})
 		}
 		lines = append(lines, fitLines(sl, c.W)...)
 	}
@@ -1332,6 +1344,32 @@ func ResultRows(c RenderCtx, rows []string) []string {
 	return fitLines(resultBlock(ls, c), c.W)
 }
 
+// ErrorResultRows is an error text as a result with no call row above
+// it: "  ⎿  Error: <text>" in the error colour, wrapped at words under
+// the result glyph, nothing cut.
+func ErrorResultRows(text string, c RenderCtx) []string {
+	avail := max(c.W-ResultIndent, 1)
+	text = term.Sanitize(strings.TrimSpace(text), term.Inline)
+	if !strings.HasPrefix(text, "Error: ") {
+		text = "Error: " + text
+	}
+	return fitLines(resultBlock(wrapSpans([]span{{text: text, sp: c.O.Theme.Spec(theme.Error)}}, avail, avail), c), c.W)
+}
+
+// bareCall reports a tool call drawn without its header row: its first
+// row is the result's "⎿". It hangs under the block before it with no
+// blank row (Claude Code 2.1.358, live: ExitPlanMode outside plan mode,
+// `❯ <prompt>` / `  ⎿  Error: You are not in plan mode. …`, the same
+// under a text of the model, and `  ⎿  Error: No such tool available:
+// <name>`; 2.1.341, captures plan-rows: `  ⎿  Rejected Claude's plan:`
+// under the call before it).
+func bareCall(it *state.Item, lines []string) bool {
+	if it == nil || it.Type != state.ItemToolCall || len(lines) == 0 {
+		return false
+	}
+	return strings.HasPrefix(strings.TrimLeft(term.StripANSI(lines[0]), " "), "⎿")
+}
+
 // interruptedRows is "  ⎿  Interrupted · What should sxh do instead?",
 // or "  ⎿  Interrupted" alone when send now cut the turn (Claude Code's
 // Fn({isBySendNow}): the queued prompt is the answer). The whole row is
@@ -1423,7 +1461,7 @@ func previewRows(lines []string, limit int, sp theme.Spec, c RenderCtx) []sline 
 			// Lines break at words (Claude Code 2.1.358, live: a
 			// command's output and an error text); a word longer
 			// than the row is cut.
-			out = append(out, wrapSpans([]span{{text: l, sp: sp}}, avail, avail)...)
+			out = append(out, wrapSpansFill([]span{{text: l, sp: sp}}, avail, avail)...)
 		} else {
 			out = append(out, truncSpans(sline{{text: l, sp: sp}}, avail, c.O.Glyphs.Ellipsis))
 		}
@@ -1481,7 +1519,13 @@ func bgAtTurnEnd(s *state.Session, t *state.Turn) int {
 	}
 	n := 0
 	for _, a := range s.Agents().All() {
-		if a.TurnID == t.ID && a.Background && !a.Teammate && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
+		// The turn a finished agent started waits for the agents of
+		// the turns before it too (Claude Code 2.1.358, live: two
+		// agents, the first one's wake-up turn ends with `Waiting for 1
+		// background agent to finish`).
+		mine := a.TurnID == t.ID ||
+			(t.Metadata["trigger"] == wakeTrigger && !a.StartedAt.IsZero() && a.StartedAt.Before(*t.CompletedAt))
+		if mine && a.Background && !a.Teammate && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
 			n++
 		}
 	}

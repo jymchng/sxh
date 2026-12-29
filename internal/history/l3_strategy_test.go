@@ -57,8 +57,8 @@ func knownWindow(window int) func(*config.Config) {
 }
 
 // An enforced threshold reached in the middle of a turn: every round but
-// the last is summarized; the summary request reads the conversation as
-// sent (the last round included); the last round (the tool call and its
+// the last is summarized; the summary request reads them only (Claude
+// Code 2.1.358; up to 2.1.354 the last round too); the last round (the tool call and its
 // result) stays verbatim (COMPACT-08, COMPACT-09).
 func TestL3ThresholdKeepsLastRound(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
@@ -85,7 +85,9 @@ func TestL3ThresholdKeepsLastRound(t *testing.T) {
 		t.Fatalf("requests = %d", len(reqs))
 	}
 	sum := requestText(reqs[2])
-	if !strings.Contains(reqs[2].System, "You are sxh") || !strings.Contains(sum, history.ForkSummaryMarker) || !hasLine(sum, "second question") || !strings.Contains(sum, "NOTES-CONTENT") {
+	if !strings.Contains(reqs[2].System, "You are sxh") || !strings.Contains(sum, history.ForkSummaryMarker) || !hasLine(sum, "second question") || strings.Contains(sum, "NOTES-CONTENT") {
+		// Claude Code 2.1.358: the summary is written without the kept
+		// round (the Read call and its result).
 		t.Fatalf("summary request:\n%s", sum)
 	}
 	after := requestText(reqs[3])
@@ -442,10 +444,9 @@ func TestL3PartialFromForksConversation(t *testing.T) {
 	}
 }
 
-// After a compaction the files read before it come back (the most
-// recent first, a large one as a note), except one whose Read call the
-// compaction kept; an attached file can be edited without a new read
-// (COMPACT-18).
+// After a compaction the files used before it are named in notes, the
+// most recently used first; their contents are not attached again
+// (Claude Code 2.1.358; COMPACT-18, COMPACT-26).
 func TestL3RestoredFiles(t *testing.T) {
 	e := setup(t, daemontest.Options{})
 	write := func(name, content string) {
@@ -474,13 +475,12 @@ func TestL3RestoredFiles(t *testing.T) {
 	reqs := f.Requests()
 	text := requestText(reqs[len(reqs)-2])
 	small := filepath.Join(e.ws, "small.txt")
-	if !strings.Contains(text, `Called the Read tool with the following input: {"file_path":"`+small+`"}`) ||
-		!strings.Contains(text, "Result of calling the Read tool:\n1\tSMALL-LINE") ||
-		!strings.Contains(text, "Note: "+filepath.Join(e.ws, "big.txt")+" was read before the last conversation was summarized, but the contents are too large to include.") {
+	big := filepath.Join(e.ws, "big.txt")
+	// Claude Code 2.1.358: each file is named in a note, the one used
+	// last first, and none is attached again.
+	nb, ns := strings.Index(text, history.FileNote(big)), strings.Index(text, history.FileNote(small))
+	if nb < 0 || ns < nb || strings.Contains(text, "Called the Read tool with the following input") || strings.Contains(text, "1\tSMALL-LINE") {
 		t.Fatalf("request after the compaction:\n%s", text)
-	}
-	if data, _ := os.ReadFile(small); string(data) != "EDITED\n" {
-		t.Fatalf("small.txt = %q: the edit needed a new read", data)
 	}
 }
 

@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;240mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;240mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;240m~/ws/proj[39m
+
+
+[38;5;240m[48;5;255m❯[39m [38;5;16m/clear[39m
+
+[38;5;240m❯ [38;5;16mkw-go=[39m
+
+[38;5;29m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-light-256/cc/ws/proj/new.go)
+[38;5;240m  ⎿  [39mWrote [1m33[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-light-256/cc/ws/proj/new.go[0m
+     [2m  1 [0m[38;5;241m// Package store keeps users.[39m
+     [2m  2 [0m[38;5;125mpackage[39m store
+     [2m  3 [0m
+     [2m  4 [0m[38;5;125mimport[39m (
+     [2m  5 [0m  [38;5;18m"context"[39m
+     [2m  6 [0m  [38;5;18m"errors"[39m
+     [2m  7 [0m  [38;5;18m"fmt"[39m
+     [2m  8 [0m)
+     [2m  9 [0m
+     [2m 10 [0m[38;5;125mconst[39m maxUsers = [38;5;25m100[39m
+     [2m 11 [0m
+     [2m 12 [0m[38;5;125mvar[39m ErrNotFound = errors.New([38;5;18m"not found"[39m)
+     [2m 13 [0m
+     [2m 14 [0m[38;5;125mtype[39m User [38;5;125mstruct[39m {
+     [2m 15 [0m  ID   [38;5;25mint64[39m  [38;5;18m`json:"id"`[39m
+     [2m 16 [0m  Name [38;5;25mstring[39m [38;5;18m`json:"name"`[39m
+     [2m 17 [0m}
+     [2m 18 [0m
+     [2m 19 [0m[38;5;125mtype[39m Store [38;5;125minterface[39m {
+     [2m 20 [0m  Get(ctx context.Context, id [38;5;25mint64[39m) (*User, [38;5;25merror[39m)
+     [2m 21 [0m}
+     [2m 22 [0m
+     [2m 23 [0m[38;5;125mfunc[39m [38;5;25m(s *memStore)[39m Get(ctx context.Context, id [38;5;25mint64[39m) (*User, [38;5;25merror[39m) {
+     [2m 24 [0m  s.mu.Lock()
+     [2m 25 [0m  [38;5;125mdefer[39m s.mu.Unlock()
+     [2m 26 [0m  [38;5;125mif[39m u, ok := s.users[id]; ok {
+     [2m 27 [0m    [38;5;125mreturn[39m u, [38;5;25mnil[39m
+     [2m 28 [0m  }
+     [2m 29 [0m  [38;5;125mfor[39m i := [38;5;125mrange[39m [38;5;25m3[39m {
+     [2m 30 [0m    [38;5;125mgo[39m [38;5;125mfunc[38;5;25m()[39m { fmt.Println(i, [38;5;25mlen[39m(s.users), [38;5;25mnil[39m, [38;5;25mtrue[39m) }()
+     [2m 31 [0m  }
+     [2m 32 [0m  [38;5;125mreturn[39m [38;5;25mnil[39m, fmt.Errorf([38;5;18m"user %d: %w"[39m, id, ErrNotFound)
+     [2m 33 [0m}
+
+                                                                                     [38;5;240m05:24 PM[39m [38;5;240mclaude-opus-5-6[39m
+[38;5;16m●[39m All done.
+
+[38;5;240m✻[39m [38;5;240mCooked for 0s · done 5:24 PM[39m
+
+
+
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;240mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;240mverbose

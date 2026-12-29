@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -191,6 +192,11 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 		return exitError
 	}
 	o.launchFlags.cliRules = caps.Features["cli_permission_rules"]
+	denyGiven := append([]string(nil), o.launchFlags.disallowedTools...)
+	defer func() {
+		lines, listed := o.launchFlags.settingsRuleLines(ctx, link, sid)
+		o.launchFlags.warnCLIRules(stderr, denyGiven, lines, listed)
+	}()
 	changes, err := o.settingsFlags.changesWith(&o.launchFlags, newSession, os.Getenv)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -225,8 +231,6 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 	if err = daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleApprover); err == nil {
 		_, err = link.Configure(ctx, sid, changes)
 		own := o.settingsFlags
-		denyGiven := append([]string(nil), o.launchFlags.disallowedTools...)
-		defer func() { o.launchFlags.warnCLIRules(stderr, denyGiven) }()
 		for tries := 0; err != nil && tries < 64; tries++ {
 			// What Claude Code 2.1.358 warns about and goes on without
 			// (live, parity runs oddcli/settings-bad-type, allowed-bad):
@@ -237,7 +241,9 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 			if rule, ok := badCLIRule(err); ok && o.launchFlags.dropCLIRule(rule) {
 			} else if own.settings != "" && invalidSettings(err) {
 				o.debug.logf("settings", "--settings ignored: %v", withDetail(err))
-				settingsNotLoaded(stderr, own.settings, err)
+				if !o.launchFlags.quietOutput() || guardsSomething(own.settings) {
+					settingsNotLoaded(stderr, own.settings, err)
+				}
 				own.settings = ""
 			} else {
 				break
@@ -290,6 +296,48 @@ func settingsKeyRank(key string) int {
 		}
 	}
 	return len(settingsKeyOrder)
+}
+
+// quietOutput reports -p with json or stream-json output: Claude Code
+// 2.1.358 prints its notes about settings and rules on the standard
+// error stream with text output only (live: a --settings file or
+// object with a wrong type gives the "These settings did not load"
+// lines with text output, nothing with json).
+func (f *launchFlags) quietOutput() bool {
+	return f.nonInteractive && f.outputFormat != formatText
+}
+
+// guardsSomething reports a --settings value (a file or an object)
+// whose loss makes the session less safe: one with sandbox settings or
+// with permission rules that deny or ask. sxh tells the user that such
+// settings did not load whatever the output format
+// (docs/differences-from-cc.md). A value that cannot be read counts.
+func guardsSomething(value string) bool {
+	text := strings.TrimSpace(value)
+	if !strings.HasPrefix(text, "{") {
+		b, err := os.ReadFile(text)
+		if err != nil {
+			return true
+		}
+		text = string(b)
+	}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal([]byte(text), &doc) != nil {
+		return true
+	}
+	if _, ok := doc["sandbox"]; ok {
+		return true
+	}
+	var perms map[string]json.RawMessage
+	if raw, ok := doc["permissions"]; ok && json.Unmarshal(raw, &perms) != nil {
+		return string(bytes.TrimSpace(raw)) != "null"
+	}
+	for _, k := range []string{"deny", "ask"} {
+		if v := string(bytes.TrimSpace(perms[k])); v != "" && v != "null" && v != "[]" {
+			return true
+		}
+	}
+	return false
 }
 
 // settingsNotLoaded writes Claude Code's lines about a --settings value
@@ -386,18 +434,45 @@ func (f *launchFlags) dropCLIRule(rule string) bool {
 // given, whose tool is not a known one (an incomplete rule never is),
 // then one line a list that had incomplete rules, naming the first and
 // counting the others. deny is --disallowedTools as given.
-func (f *launchFlags) warnCLIRules(w io.Writer, deny []string) {
-	for _, r := range deny {
-		if !knownRuleTool(r, f.droppedDeny) {
-			fmt.Fprintf(w, "Permission deny rule %q matches no known tool — check for typos.\n", r)
+//
+// settings are the lines for the rules of the settings files
+// (settingsRuleLines): they come first. All of it is for a reader: a -p
+// run with json or stream-json output prints none of these lines (live:
+// the same flags and settings with --output-format json and
+// stream-json leave stderr empty), except, in sxh, the line of the
+// --disallowedTools rules that are not applied.
+//
+// listed says that settings came from the daemon's rule list, which
+// holds the command line's rules too, in Claude Code's order (settings
+// files, then the flags): only a rule the daemon refused is then told
+// from deny (live, parity run oddcli2/deny-settings-cli).
+func (f *launchFlags) warnCLIRules(w io.Writer, deny []string, settings []string, listed bool) {
+	// quiet: json or stream-json output. One line is still written
+	// there, unlike Claude Code: the one for --disallowedTools rules
+	// sxh could not read. Such a rule is not applied (dropCLIRule took
+	// it out of the list sent to sxh-daemon), so the user lost a guard
+	// and is told in every output format (docs/differences-from-cc.md).
+	quiet := f.nonInteractive && f.outputFormat != "" && f.outputFormat != formatText
+	if !quiet {
+		for _, l := range settings {
+			fmt.Fprintln(w, l)
+		}
+		for _, r := range deny {
+			if listed && !slices.Contains(f.droppedDeny, r) {
+				continue
+			}
+			if !knownRuleTool(r, f.droppedDeny) {
+				fmt.Fprintf(w, "Permission deny rule %q matches no known tool — check for typos.\n", r)
+			}
 		}
 	}
 	for _, l := range []struct {
 		flag, risk, key string
 		dropped         []string
-	}{{"--allowedTools", "this list may allow more or less than you meant", "allow", f.droppedAllow},
-		{"--disallowedTools", "a tool you meant to block may still run", "deny", f.droppedDeny}} {
-		if len(l.dropped) == 0 {
+		guard           bool
+	}{{"--allowedTools", "this list may allow more or less than you meant", "allow", f.droppedAllow, false},
+		{"--disallowedTools", "a tool you meant to block may still run", "deny", f.droppedDeny, true}} {
+		if len(l.dropped) == 0 || quiet && !l.guard {
 			continue
 		}
 		more := ""
@@ -486,3 +561,43 @@ func discardUnsaved(link *daemonlink.Client, info app.ExitInfo) bool {
 
 // maxSettingsFile is Claude Code's size limit of a --settings file.
 const maxSettingsFile = 2 << 20
+
+// settingsRuleLines are Claude Code 2.1.358's lines for the deny and
+// ask rules of the settings files (and of --settings) whose tool is not
+// a known one: `Permission deny rule "NoSuch" matches no known tool —
+// check for typos.`, every deny rule first, then the ask rules; an
+// allow rule draws none (live, -p with text output: user settings with
+// deny NoSuch, LS, ask Zed, allow Nope). Only a -p run with text output
+// prints them.
+func (f *launchFlags) settingsRuleLines(ctx context.Context, link daemonlink.Link, sid string) (lines []string, listed bool) {
+	if !f.nonInteractive || (f.outputFormat != "" && f.outputFormat != formatText) || link == nil {
+		return nil, false
+	}
+	var l struct {
+		Rules []settingsRule `json:"rules"`
+	}
+	if link.Call(ctx, "permission.rules.list", map[string]any{"session_id": sid}, &l) != nil {
+		return nil, false
+	}
+	return unknownToolLines(l.Rules), true
+}
+
+// settingsRule is a rule of permission.rules.list: for a settings rule,
+// Rule is the rule as written.
+type settingsRule struct {
+	Source string `json:"source"`
+	Effect string `json:"effect"`
+	Rule   string `json:"rule"`
+}
+
+func unknownToolLines(rules []settingsRule) []string {
+	var out []string
+	for _, effect := range []string{"deny", "ask"} {
+		for _, r := range rules {
+			if r.Source == "settings" && r.Effect == effect && r.Rule != "" && !knownRuleTool(r.Rule, nil) {
+				out = append(out, fmt.Sprintf("Permission %s rule %q matches no known tool — check for typos.", effect, r.Rule))
+			}
+		}
+	}
+	return out
+}

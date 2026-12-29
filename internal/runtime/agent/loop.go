@@ -18,6 +18,7 @@ import (
 	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/domain/event"
 	"github.com/sxh-io/sxh/internal/netx"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -1627,6 +1628,13 @@ type assembly struct {
 	dynamic []string
 }
 
+// replacesPrompt reports settings whose System stands in place of the
+// default prompt. An empty one does too: `--system-prompt ""` leaves
+// the identity line alone (Claude Code 2.1.358, live, parity run
+// oddcli/sysprompt-empty: one system block, "You are a Claude agent,
+// built on Anthropic's Claude Agent SDK.").
+func replacesPrompt(settings ModelSettings) bool { return settings.SystemReplace }
+
 func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettings) (*assembly, error) {
 	hooks := l.cfg.Hooks
 	var defs []tools.Definition
@@ -1640,7 +1648,7 @@ func (l *Loop) assemble(ctx context.Context, info TurnInfo, settings ModelSettin
 		asm.allowed[d.Name] = d
 		names = append(names, d.Name)
 	}
-	replace := settings.SystemReplace && settings.System != ""
+	replace := replacesPrompt(settings)
 	var dyn *dynamicCollector
 	sctx := ctx
 	// A bare prompt has no section to move out.
@@ -1881,6 +1889,9 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 	prov, name := cs.Provider, cs.ProviderName
 	policy := l.retryPolicy(prov)
 	var lastErr error
+	// The tries of this call share a retry group (the Anthropic
+	// adapter's anthropic-retry-group-id header, when it is on).
+	ctx = providers.WithRetryGroup(ctx)
 	// A failed apiKeyHelper is told to the session's clients
 	// (provider.key_helper_failed): Claude Code prints "apiKeyHelper
 	// failed: …" and goes on with the environment's key.
@@ -2416,9 +2427,23 @@ func assistantMessage(text string, uses []providers.ToolUseBlock) providers.Mess
 		msg.Blocks = append(msg.Blocks, providers.TextBlock{Text: text})
 	}
 	for _, u := range uses {
-		msg.Blocks = append(msg.Blocks, u)
+		msg.Blocks = append(msg.Blocks, asCalled(u))
 	}
 	return msg
+}
+
+// asCalled is a tool use as the model made it: by the older name it
+// used, with the input it gave (Claude Code 2.1.358 sends KillShell
+// back as KillShell; live, parity run oddtools).
+func asCalled(u providers.ToolUseBlock) providers.ToolUseBlock {
+	if u.CalledAs == "" {
+		return u
+	}
+	out := providers.ToolUseBlock{CallID: u.CallID, Name: u.CalledAs, Input: u.Input}
+	if len(u.CalledInput) > 0 {
+		out.Input = u.CalledInput
+	}
+	return out
 }
 
 // concurrencySafe reports whether a call may run beside the
@@ -2443,6 +2468,7 @@ func (l *Loop) resolveAliases(uses []providers.ToolUseBlock, offered map[string]
 	for i, use := range uses {
 		name, input := l.executor.Registry().Resolve(use.Name, use.Input)
 		if name != use.Name {
+			uses[i].CalledAs, uses[i].CalledInput = use.Name, use.Input
 			uses[i].Name, uses[i].Input = name, input
 		}
 		if d, ok := offered[name]; ok && !strings.HasPrefix(name, "mcp__") {
@@ -2471,9 +2497,26 @@ func toolCallItem(tr TurnRequest, responseID string, use providers.ToolUseBlock,
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
 	}
-	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolCall, mustJSON(thinkingContent(apiIDs(map[string]any{
-		"call_id": use.CallID, "name": use.Name, "arguments": args, "response_id": responseID,
-	}, msg), msg)))
+	content := map[string]any{"call_id": use.CallID, "name": use.Name, "arguments": args, "response_id": responseID}
+	if use.CalledAs != "" {
+		// The call as the model made it (an older name of the tool):
+		// what the conversation sent back shows, as Claude Code 2.1.358
+		// keeps KillShell in its history (live, parity run oddtools).
+		content["called_as"] = use.CalledAs
+		if len(use.CalledInput) > 0 {
+			content["called_arguments"] = use.CalledInput
+		}
+	}
+	if use.Name == "Bash" {
+		// For a client's count of calls by kind (tool_calls of a -p
+		// result), never for a permission decision: feature
+		// tool_call_only_reads, docs/protocol.md.
+		var in struct {
+			Command string `json:"command"`
+		}
+		content["only_reads"] = json.Unmarshal(args, &in) == nil && permissions.ReadOnlyShellKind(in.Command)
+	}
+	return conversation.New(tr.SessionID, tr.TurnID, conversation.ToolCall, mustJSON(thinkingContent(apiIDs(content, msg), msg)))
 }
 
 // assistantItem builds an assistant_message item with the provider's

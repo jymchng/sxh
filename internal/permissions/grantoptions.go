@@ -14,7 +14,10 @@ import (
 //   - a shell command: "Yes, and don’t ask again for: <prefix> *" writes
 //     Bash(<prefix> *) to the project's local settings file; a compound
 //     command writes one rule per part ("Yes, and don't ask again for A
-//     and B commands in <cwd>"); a command with a variable offers no rule;
+//     and B commands in <cwd>"), with the directories its parts read or
+//     its pipeline writes ("Yes, and allow access to /etc and exit 3
+//     commands": compoundGrantOption); a command with a variable offers
+//     no rule;
 //   - a shell command that reads a path outside the working directories:
 //     "Yes, allow reading from <dir> from this project", a Read rule on
 //     the directory for the session;
@@ -54,6 +57,11 @@ const (
 // URL or a number.
 var subcommandRe = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
+// numberWordRe: a second word that is a number is kept in the rule of a
+// command alone (Claude Code 2.1.358, live: `kill 12345` offers "kill
+// 12345 *", `exit 3` "exit 3 *", `make 7` "make 7 *").
+var numberWordRe = regexp.MustCompile(`^[0-9]+$`)
+
 // exactOnly are the commands whose rule is the whole command: shells and
 // wrappers that run any other command ("bash *" or "sudo *" would allow
 // everything).
@@ -81,10 +89,21 @@ func shellRuleFor(text string) string {
 		return text
 	}
 	n := i + 1
-	if n < len(words) && subcommandRe.MatchString(words[n]) {
+	if n < len(words) && (subcommandRe.MatchString(words[n]) || numberWordRe.MatchString(words[n])) {
 		n++
 	}
 	return strings.Join(words[:n], " ") + " *"
+}
+
+// cmdPart is one simple command of a command line.
+type cmdPart struct {
+	// Text is the command without the redirections a rule leaves out;
+	// Raw has them.
+	Text, Raw string
+	// Piped: the command is a stage of a pipeline.
+	Piped bool
+	// Var: the command names a variable ($NAME, ${NAME}).
+	Var bool
 }
 
 // splitCommands splits a command line into the texts of its simple
@@ -93,14 +112,46 @@ func shellRuleFor(text string) string {
 // substitution, a subshell, a redirection, a background job or an
 // unbalanced quote.
 func splitCommands(cmd string) (parts []string, ok bool) {
-	var cur strings.Builder
-	flush := func() {
+	ps, ok := splitParts(cmd, false)
+	for _, p := range ps {
+		parts = append(parts, p.Text)
+	}
+	return parts, ok
+}
+
+// splitParts is splitCommands with the stages of pipelines marked. With
+// lenient it reads what Claude Code 2.1.358's prompt reads (live): the
+// redirections `2>&1`, `2>/dev/null` and `< file` are left out of the
+// command's text, and a command naming a variable is kept and marked.
+func splitParts(cmd string, lenient bool) (parts []cmdPart, ok bool) {
+	var cur, raw strings.Builder
+	piped, hasVar := false, false
+	flush := func(pipeAfter bool) {
 		if t := strings.TrimSpace(cur.String()); t != "" {
-			parts = append(parts, t)
+			parts = append(parts, cmdPart{Text: strings.Join(strings.Fields(t), " "), Raw: strings.TrimSpace(raw.String()), Piped: piped || pipeAfter, Var: hasVar})
+			if !lenient || t == strings.TrimSpace(raw.String()) {
+				parts[len(parts)-1].Text = t
+			}
 		}
 		cur.Reset()
+		raw.Reset()
+		piped, hasVar = pipeAfter, false
+	}
+	both := func(s string) {
+		cur.WriteString(s)
+		raw.WriteString(s)
 	}
 	rs := []rune(cmd)
+	isEnd := func(i int) bool {
+		return i >= len(rs) || strings.ContainsRune(" \t\n;|&", rs[i])
+	}
+	isVarStart := func(i int) bool {
+		if i >= len(rs) {
+			return false
+		}
+		c := rs[i]
+		return c == '{' || c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+	}
 	for i := 0; i < len(rs); i++ {
 		c := rs[i]
 		switch c {
@@ -112,13 +163,19 @@ func splitCommands(cmd string) (parts []string, ok bool) {
 			if j >= len(rs) {
 				return nil, false
 			}
-			cur.WriteString(string(rs[i : j+1]))
+			both(string(rs[i : j+1]))
 			i = j
 		case '"':
 			j := i + 1
 			for j < len(rs) && rs[j] != '"' {
-				if rs[j] == '$' || rs[j] == '`' {
+				if rs[j] == '`' {
 					return nil, false
+				}
+				if rs[j] == '$' {
+					if !lenient || !isVarStart(j+1) {
+						return nil, false
+					}
+					hasVar = true
 				}
 				if rs[j] == '\\' {
 					j++
@@ -128,35 +185,89 @@ func splitCommands(cmd string) (parts []string, ok bool) {
 			if j >= len(rs) {
 				return nil, false
 			}
-			cur.WriteString(string(rs[i : j+1]))
+			both(string(rs[i : j+1]))
 			i = j
 		case '\\':
-			cur.WriteRune(c)
+			both(string(c))
 			if i+1 < len(rs) {
 				i++
-				cur.WriteRune(rs[i])
+				both(string(rs[i]))
 			}
-		case '$', '`', '(', ')', '<', '>', '#':
+		case '$':
+			if !lenient || !isVarStart(i+1) {
+				return nil, false
+			}
+			hasVar = true
+			both(string(c))
+		case '>':
+			// Only `2>&1` and `2>/dev/null`.
+			s := cur.String()
+			n := len(s)
+			if !lenient || n == 0 || s[n-1] != '2' || (n > 1 && s[n-2] != ' ' && s[n-2] != '\t') {
+				return nil, false
+			}
+			j := i + 1
+			switch {
+			case j+1 < len(rs) && rs[j] == '&' && rs[j+1] == '1' && isEnd(j+2):
+				j += 2
+			default:
+				for j < len(rs) && (rs[j] == ' ' || rs[j] == '\t') {
+					j++
+				}
+				const null = "/dev/null"
+				if string(rs[j:min(j+len(null), len(rs))]) != null || !isEnd(j+len(null)) {
+					return nil, false
+				}
+				j += len(null)
+			}
+			cur.Reset()
+			cur.WriteString(s[:n-1])
+			raw.WriteString(string(rs[i:j]))
+			i = j - 1
+		case '<':
+			// Only `< file`, the file a plain word.
+			if !lenient {
+				return nil, false
+			}
+			j := i + 1
+			for j < len(rs) && (rs[j] == ' ' || rs[j] == '\t') {
+				j++
+			}
+			k := j
+			for k < len(rs) && !isEnd(k) {
+				if strings.ContainsRune("<>()$`'\"\\*?[{~", rs[k]) {
+					return nil, false
+				}
+				k++
+			}
+			if k == j {
+				return nil, false
+			}
+			raw.WriteString(string(rs[i:k]))
+			i = k - 1
+		case '`', '(', ')', '#':
 			return nil, false
 		case ';', '\n':
-			flush()
+			flush(false)
 		case '|':
-			flush()
 			if i+1 < len(rs) && rs[i+1] == '|' {
+				flush(false)
 				i++
+				break
 			}
+			flush(true)
 		case '&':
 			if i+1 < len(rs) && rs[i+1] == '&' {
-				flush()
+				flush(false)
 				i++
 				break
 			}
 			return nil, false
 		default:
-			cur.WriteRune(c)
+			both(string(c))
 		}
 	}
-	flush()
+	flush(false)
 	return parts, len(parts) > 0
 }
 
@@ -247,7 +358,7 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 			out = append(out, outsideGrantOptions(q)...)
 		case shell:
 			if o := shellGrantOption(q, rs); o != nil {
-				if cmd := strings.TrimSpace(q.Resource); q.PrintMode && o.AddDir != "" && cmd != "" {
+				if cmd := strings.TrimSpace(q.Resource); q.PrintMode && o.AddDir != "" && o.Scope == ScopeSession && o.Rule == nil && cmd != "" {
 					// Claude Code 2.1.351's permission_suggestions of a
 					// command that writes a file (print mode, captures
 					// cc-2.1.351/sdkctl probe2 and sdk3-allow): a rule
@@ -315,6 +426,43 @@ func ToolDisplayName(tool string) string {
 	return tool
 }
 
+// compoundRuleFor is the rule content of one command of a compound
+// command (Claude Code 2.1.358, live): "<cmd> <subcommand> *" when the
+// second word names a subcommand, else the command itself (`make -C sub
+// test | tail -5` offers "make -C sub test", `exit 3; exit 4` "exit 3"
+// and "exit 4"), never the "<cmd> *" a command alone gets.
+func compoundRuleFor(text string) string {
+	text = strings.TrimSpace(text)
+	words := strings.Fields(text)
+	i := 0
+	for i < len(words) && envAssignRe.MatchString(words[i]) {
+		i++
+	}
+	if i+1 < len(words) && !exactOnly[words[i]] && subcommandRe.MatchString(words[i+1]) {
+		return strings.Join(words[:i+2], " ") + " *"
+	}
+	return text
+}
+
+// joinAnd joins names as the prompt does: "A", "A and B", "A, B, and C".
+func joinAnd(names []string) string {
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	case 2:
+		return names[0] + " and " + names[1]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + ", and " + names[len(names)-1]
+}
+
+// readSettingsRule is the rule Claude Code writes to the local settings
+// for a directory a command reads: Read(//dir/**).
+func readSettingsRule(dir string) string {
+	return "Read(/" + EscapeGlob(filepath.ToSlash(dir)) + "/**)"
+}
+
 // shellGrantOption is the answer of a shell prompt that changes what is
 // asked later (nil when there is none).
 func shellGrantOption(q Query, rs RuleSet) *GrantOption {
@@ -323,6 +471,12 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 		return nil
 	}
 	dirs := workingDirs(q)
+	parts, ok := splitParts(cmd, true)
+	if ok && len(parts) > 1 {
+		if o, compound := compoundGrantOption(q, rs, parts, dirs); compound {
+			return o
+		}
+	}
 	var write *shellPath
 	for _, sp := range shellPaths(cmd, q.Home, shellCwd(q)) {
 		sp := sp
@@ -338,48 +492,45 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 		case !sp.Write && outside && !readRuleCovers(rs, q, sp.Path):
 			if write == nil {
 				dir := dirOfPath(sp.Path)
+				if dir == "/" {
+					// Claude Code 2.1.358 (live): `ls /nonexistent-dir-x`
+					// and `cat /vmlinuz-x /etc/hostname` offer "Yes" and
+					// "No" only; reading from / is never offered.
+					return nil
+				}
 				return &GrantOption{Scope: ScopeSession, Rule: readDirRule(dir),
 					Label: "Yes, allow reading from " + filepath.ToSlash(dir) + " from this project"}
 			}
 		}
 	}
-	parts, ok := splitCommands(cmd)
-	// The folder answer of a command that writes. A compound command
-	// whose writes all stay in the working directories gets the answer
-	// about its commands instead (Claude Code 2.1.358, live: `cp a.txt
-	// b.txt; touch c.txt` offers "Yes, and don't ask again for cp a.txt
-	// b.txt and touch c.txt commands in <cwd>", `mkdir -p sub/dir` alone
-	// "Yes, and always allow access to <cwd>/sub from this project").
-	var folder *GrantOption
+	// The folder answer of a command that writes.
 	if write != nil {
 		dir := dirOfPath(write.Path)
-		folder = &GrantOption{Scope: ScopeSession, AddDir: dir,
+		return &GrantOption{Scope: ScopeSession, AddDir: dir,
 			Label: "Yes, and always allow access to " + filepath.ToSlash(dir) + " from this project"}
-		if !ok || len(parts) < 2 || !inWorkingDirs(dirs, write.Path) || hasPipe(cmd) {
-			return folder // a pipeline keeps the folder answer (live: `touch p.txt | tee log.txt`)
-		}
 	}
 	if !ok {
-		return nil // a variable in the command: nothing to remember
+		return nil // a substitution or a redirection to a file: nothing to remember
 	}
 	var rules, contents []string
 	seen := map[string]bool{}
 	for _, part := range parts {
 		if len(parts) > 1 {
 			pq := q
-			pq.Resource = part
-			if ReadOnlyShellCommand(part) && !quotedDollar(parseShell(part)) {
+			pq.Resource = part.Text
+			if ReadOnlyShellCommand(part.Text) && !quotedDollar(parseShell(part.Text)) {
 				continue
 			}
 			if r := bestMatch(rs.All(), pq, func(r PolicyRule) bool { return r.Effect == Allow && r.ResourcePattern != "" }); r != nil {
 				continue // allowed already
 			}
 		}
-		content := shellRuleFor(part)
-		if folder != nil {
-			// Live: the commands themselves, "cp a.txt b.txt and touch
-			// c.txt", not their prefixes.
-			content = part
+		if part.Var {
+			return nil // a variable in the command: nothing to remember
+		}
+		content := shellRuleFor(part.Text)
+		if len(parts) > 1 {
+			content = compoundRuleFor(part.Text)
 		}
 		if seen[content] {
 			continue
@@ -388,9 +539,13 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 		contents = append(contents, content)
 		rules = append(rules, q.Tool+"("+content+")")
 	}
-	if folder != nil && len(rules) < 2 {
-		return folder
-	}
+	return commandsOption(q, rules, contents)
+}
+
+// commandsOption is the answer that saves rules for commands: one rule
+// "Yes, and don’t ask again for: <rule>", more "Yes, and don't ask again
+// for A and B commands in <cwd>".
+func commandsOption(q Query, rules, contents []string) *GrantOption {
 	switch len(rules) {
 	case 0:
 		return nil
@@ -399,6 +554,143 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 	}
 	return &GrantOption{Scope: ScopeLocal, SettingsRules: rules,
 		Label: "Yes, and don't ask again for " + commandList(contents) + " commands in " + q.WorkspaceRoot}
+}
+
+// compoundGrantOption is the answer for a command of several parts, at
+// least two of which need an answer; compound is false when fewer do
+// (the command is then answered as its one part alone). Claude Code
+// 2.1.358, measured live on some eighty commands
+// (docs/cc-parity/captures/cc-2.1.358/terminal-3/bash-second-answer.txt):
+//
+//   - a part that only reads, in the working directories or under a
+//     Read rule, needs nothing;
+//   - a part that reads elsewhere gives the directory of its first such
+//     path ("/etc"); when that directory is "/", the part's own text
+//     ("ls /nonexistent-dir-x"), as a command;
+//   - a stage of a pipeline that writes a path gives the path's
+//     directory (`… | tee out.log`);
+//   - any other part gives its command: "make test *", or the part's
+//     text when its second word names no subcommand ("touch q.txt",
+//     also for a path outside the working directories).
+//
+// Commands only: "Yes, and don't ask again for A and B commands in
+// <cwd>". Directories only: "Yes, and always allow access to <written>
+// and <read> from this project". Both: "Yes, and allow access to <dir>
+// and <A> commands" for one of each, else "Yes, and allow <dirs> access
+// and <A and B> commands"; the read directories are saved as
+// Read(//dir/**) with the commands' rules in the local settings.
+func compoundGrantOption(q Query, rs RuleSet, parts []cmdPart, dirs []string) (o *GrantOption, compound bool) {
+	var addDirs, readDirs, contents []string
+	add := func(list *[]string, v string) {
+		for _, x := range *list {
+			if x == v {
+				return
+			}
+		}
+		*list = append(*list, v)
+	}
+	n := 0
+	for _, part := range parts {
+		words := strings.Fields(part.Text)
+		if words[0] == "cd" || words[0] == "pushd" || words[0] == "popd" {
+			return nil, false // the later paths depend on it: answered as a whole
+		}
+		paths := shellPaths(part.Raw, q.Home, shellCwd(q))
+		if ReadOnlyShellCommand(part.Text) && !quotedDollar(parseShell(part.Text)) {
+			for _, sp := range paths {
+				if !filepath.IsAbs(sp.Path) || sp.Write || inWorkingDirs(dirs, sp.Path) || readRuleCovers(rs, q, sp.Path) {
+					continue
+				}
+				n++
+				if dir := dirOfPath(sp.Path); dir != "/" {
+					add(&readDirs, dir)
+				} else {
+					add(&contents, part.Text)
+				}
+				break
+			}
+			continue
+		}
+		pq := q
+		pq.Resource = part.Text
+		if r := bestMatch(rs.All(), pq, func(r PolicyRule) bool { return r.Effect == Allow && r.ResourcePattern != "" }); r != nil {
+			continue // allowed already
+		}
+		n++
+		if part.Var {
+			return nil, true // a variable in a command that is not read-only: nothing to remember
+		}
+		wrote := false
+		if part.Piped {
+			for _, sp := range paths {
+				if sp.Write && filepath.IsAbs(sp.Path) {
+					dir := dirOfPath(sp.Path)
+					if dir == "/" {
+						return nil, true // not seen in Claude Code: nothing offered
+					}
+					add(&addDirs, dir)
+					wrote = true
+					break
+				}
+			}
+		}
+		if !wrote {
+			add(&contents, compoundRuleFor(part.Text))
+		}
+	}
+	if n < 2 {
+		return nil, false
+	}
+	if len(addDirs) > 1 {
+		return nil, true // one answer adds one directory
+	}
+	rules := make([]string, 0, len(contents))
+	for _, c := range contents {
+		rules = append(rules, q.Tool+"("+c+")")
+	}
+	allDirs := append(append([]string{}, addDirs...), readDirs...)
+	for i := range allDirs {
+		allDirs[i] = filepath.ToSlash(allDirs[i])
+	}
+	switch {
+	case len(allDirs) == 0:
+		return commandsOption(q, rules, contents), true
+	case len(rules) == 0:
+		o = &GrantOption{Scope: ScopeSession}
+		switch {
+		case len(addDirs) == 1 && len(readDirs) <= 1:
+			o.AddDir = addDirs[0]
+			if len(readDirs) == 1 {
+				o.Rule = readDirRule(readDirs[0])
+			}
+			o.Label = "Yes, and always allow access to " + joinAnd(allDirs) + " from this project"
+		case len(addDirs) == 1:
+			// Several read directories with a written one were not
+			// seen in Claude Code: the written one alone.
+			o.AddDir = addDirs[0]
+			o.Label = "Yes, and always allow access to " + allDirs[0] + " from this project"
+		default:
+			// Reads of several directories and nothing else were not
+			// seen either: the first one, as for one command.
+			o.Rule = readDirRule(readDirs[0])
+			o.Label = "Yes, allow reading from " + allDirs[0] + " from this project"
+		}
+		return o, true
+	}
+	o = &GrantOption{Scope: ScopeLocal}
+	for _, d := range readDirs {
+		o.SettingsRules = append(o.SettingsRules, readSettingsRule(d))
+	}
+	o.SettingsRules = append(o.SettingsRules, rules...)
+	if len(addDirs) == 1 {
+		o.AddDir = addDirs[0]
+	}
+	if len(allDirs) == 1 && len(contents) == 1 {
+		o.Label = "Yes, and allow access to " + allDirs[0] + " and " + contents[0] + " commands"
+	} else {
+		o.Label = "Yes, and allow " + joinAnd(allDirs) + " access and " + joinAnd(contents) + " commands"
+	}
+	return o, true
 }
 
 // outsideGrantOptions offers, for a file tool call outside the working
@@ -429,31 +721,4 @@ func outsideGrantOptions(q Query) []GrantOption {
 		o.Label = thenAcceptEdits + "; " + o.Label
 	}
 	return []GrantOption{o}
-}
-
-// hasPipe reports a "|" outside quotes that is not part of "||".
-func hasPipe(cmd string) bool {
-	quote := byte(0)
-	for i := 0; i < len(cmd); i++ {
-		c := cmd[i]
-		switch {
-		case quote != 0:
-			if c == '\\' && quote == '"' {
-				i++
-			} else if c == quote {
-				quote = 0
-			}
-		case c == '\\':
-			i++
-		case c == '\'' || c == '"':
-			quote = c
-		case c == '|':
-			if i+1 < len(cmd) && cmd[i+1] == '|' {
-				i++
-				continue
-			}
-			return true
-		}
-	}
-	return false
 }

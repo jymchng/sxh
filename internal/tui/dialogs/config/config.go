@@ -984,23 +984,23 @@ func (s *Settings) rowLines(env dialogs.Env, r Setting, cursor, focused bool, w,
 		return th.Render(tok, t)
 	}
 	mw := modalW(w)
-	// value draws the value in at most room cells.
+	// value draws the value in at most room cells, always in the
+	// secondary grey: Claude Code 2.1.358 (live, captures
+	// cc-2.1.358/colours cmd-config and terminal-4) draws every value
+	// so, under the cursor too (`‹ Auto (default) ›` and `auto (400k
+	// tokens) ›` whole), and only the name in the suggestion colour.
 	value := func(room int) string {
 		v := kit.Clean(r.Shown())
-		if r.Note != "" {
-			// A fixed value is dim, as its name is.
-			return th.Render(theme.Subtle, term.Truncate(v, room))
-		}
 		switch {
+		case r.Note != "":
 		case r.Kind == Enum && cursor && focused && r.Locked == "":
-			return th.Render(theme.Subtle, "‹ ") + paint(term.Truncate(v, max(room-4, 1))) + th.Render(theme.Subtle, " ›")
+			v = "‹ " + term.Truncate(v, max(room-4, 1)) + " ›"
 		case r.Kind == Menu || r.Kind == Text || r.Kind == Open:
-			if term.Width(v)+2 > room {
-				return paint(term.Truncate(v, room))
+			if term.Width(v)+2 <= room {
+				v += " ›"
 			}
-			return paint(v) + th.Render(theme.Subtle, " ›")
 		}
-		return paint(term.Truncate(v, room))
+		return th.Render(theme.Subtle, term.Truncate(v, room))
 	}
 	label := kit.Clean(r.Label)
 	var out []string

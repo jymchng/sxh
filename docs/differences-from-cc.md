@@ -78,6 +78,8 @@ follows from that:
 | API keys from the shell (owner decisions OWN-100 and OWN-101, 2026-12-21) | the process reads `ANTHROPIC_API_KEY` from the shell that started it, for its whole life | a session takes the provider key variables of the shell that starts or resumes it (`session.keys.set`), kept in the daemon's memory for that session and its subagents only, bound to the providers' endpoints; below the settings `env`, above the daemon's own environment, which stays the fallback (sessions started from a shell without the variable, schedules). The shell's base-URL variable (`ANTHROPIC_BASE_URL`) is taken too; an endpoint the shell names gets no credential the shell did not send (the daemon's key and header variables, a stored key not stored for it). Not sent from inside a session's environment, nor with `--no-shell-env`. A planned restart hands them to the next daemon; after a crash a session's requests wait for its client to send them again, at most 10 seconds after the start. There is no "Detected a custom API key in your environment" approval (sxh has no `/login` to fall back to) |
 | A header value that cannot be sent (OWN-101) | checked before the send with the runtime's `Headers`: `Invalid API key · Fix external API key · Invalid X-Api-Key header value from ANTHROPIC_API_KEY: …` and the like | the same messages and check; sxh names its own sources (` from GATEWAY_API_KEY` for a provider's `apiKeyEnv`, ` from the key stored with sxh auth set` for Claude Code's ` from the saved /login API key`, `Invalid <customHeadersEnv> · Fix the environment variable` for a provider's custom headers variable). Go refuses every control character but tab where Bun refuses only line breaks and NUL: those values fail with Claude Code's own fallback, `it contains a character the HTTP runtime does not accept (N characters)` |
 | A refused key from a variable (OWN-101 row 6) | 401: the request ends with `Invalid API key · Fix external API key` (the variable is read again and is the same) | before failing, `apiKeyHelper` and the stored key are asked again and the request is retried once with a different key. A refused stored key also reads `Invalid API key · Fix external API key` (Claude Code: `Not logged in · Please run /login` for its `/login` key; sxh has no `/login`) |
+| A session open in several places (daemon design, 2026-12-28, OWN-122) | one process owns a conversation: `claude --continue` in a folder whose latest conversation runs in the background prints `Your most recent conversation is running in the background (session <uuid>). Use \`claude agents\` to find and attach to it, or \`claude --resume\` to pick another session.` and exits 1 (2.1.358, live) | the daemon owns the session and any number of clients may open it at once: `sxh --continue` and `--resume` open a session that runs in the background or is open in another terminal, and nothing is refused |
+| A session whose client has gone (daemon design, 2026-12-28, OWN-122) | the session ends with its process: the other sessions no longer list it, and a `SendMessage` to its name answers `No agent named '<name>' is reachable.` (2.1.358, live) | the session stays in the daemon until it is archived: it is still listed and a message to it is accepted. Of several sessions of one name, the one a client has open is the one addressed |
 | Protected-path check when `.sxh` is missing | | the sandbox mounts an empty read-only `.sxh` (and `.claude`) folder over a working directory that has none, so a sandboxed command cannot create settings or agents there; Claude Code protects only the files that exist |
 
 ## 3. Names and places
@@ -664,6 +666,32 @@ commit stamp counts as a development build and never updates itself
   costs $0 to the limit. A `-p` run then says once on stderr
   `Warning: --max-budget-usd cannot be enforced: no price is configured
   for <model>, …`; stdout is unchanged.
+- **A `--settings` value that did not load is still reported with json
+  output when it guarded something** (coordinator's instruction,
+  2026-12-28, OWN-122). Claude Code 2.1.358 prints "These settings did
+  not load, …" on stderr with text output only; with
+  `--output-format json` or `stream-json` it says nothing. sxh does the
+  same, except when the lost value holds `sandbox` settings or
+  `permissions.deny` / `permissions.ask` rules: then the lines are
+  printed whatever the output format, because the run is less
+  restricted than its caller asked for (cmd/sxh/profile.go
+  `guardsSomething`).
+- **A `--disallowedTools` rule that is not applied is told with json
+  output too** (2026-12-28, OWN-122). Claude Code 2.1.358 prints its
+  warnings about `--allowedTools` and `--disallowedTools` under `-p`
+  with text output only. sxh takes a `--disallowedTools` rule it cannot
+  read (`Edit(`) out of the list and does not apply it, so it prints
+  `--disallowedTools: "Edit(" doesn't look like a complete rule, so a
+  tool you meant to block may still run. …` on stderr with json and
+  stream-json output as well. The hints about unknown tool names and
+  the `--allowedTools` line stay for text output (cmd/sxh/profile.go
+  `warnCLIRules`).
+- **A user settings file that is not JSON stops the start** (2026-12-28,
+  OWN-122). Claude Code 2.1.358 skips a user `settings.json` that is cut
+  off or whose top level is a list and runs with the other files. sxh
+  does not start (`config: parse <file>: …`, status 1): the same file
+  holds the sandbox settings and the deny rules, and a run that drops
+  them silently is less safe than no run.
 - **The agents view's notification title** is "sxh".
 - **`/plan` writes a plan for review in the terminal** (owner decision
   OWN-044). Claude Code 2.1.346 opens such plans in a sidebar of its

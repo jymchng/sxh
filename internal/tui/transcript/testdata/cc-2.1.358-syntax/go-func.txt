@@ -1,0 +1,13 @@
+# Claude Code 2.1.358, dark theme, 256 colours: a Go function in an answer's code block
+# (docs/cc-parity/captures/cc-2.1.358/colours/screens/dark.256/markdown.cc.ans). Letters: see
+# syntax_fixture_test.go.
+file y.go
+lang go
+S // a comment
+A GG G GGGGGGG
+S func add(a, b int) int {
+A KKKK ...... . TTTF TTT .
+S 	return a + b // sum
+A  KKKKKK . . . GG GGG
+S }
+A .

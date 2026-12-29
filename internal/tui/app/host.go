@@ -122,12 +122,18 @@ func (m *Model) statusRows(x *statusExtra) [][2]string {
 		rows = append(rows, [2]string{"IDE", m.g.Cross + " " + kit.Clean(e)})
 	}
 	rows = append(rows, statusExtraRows(x)...)
-	if len(x.sources) > 0 {
+	if len(x.sources) > 0 || x.sourcesRead {
+		// Claude Code 2.1.358 (live): the row stays, with nothing after
+		// "Setting sources:", when no settings file is loaded.
 		rows = append(rows, [2]string{"Setting sources", strings.Join(x.sources, ", ")})
 	}
 	rows = append(rows, permissionRulesRow(x)...)
+	// Claude Code 2.1.358 (live, against a local endpoint): the row
+	// says whether the session is in auto mode now. "Enabled" after
+	// --permission-mode auto or a shift+tab to auto, "Disabled" in
+	// every other mode, also after leaving auto.
 	auto := "Disabled"
-	if m.gate(string(daemonlink.GateAutoMode)) {
+	if m.s.PermissionMode() == ModeAuto {
 		auto = "Enabled"
 	}
 	rows = append(rows, [2]string{"Auto mode server", auto})

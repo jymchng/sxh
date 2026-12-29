@@ -57,6 +57,9 @@ func goalRunStart(s *state.Session, t *state.Turn) *time.Time {
 	start := t.StartedAt
 	// Only a continuation the goal sent extends a run (a prompt the user
 	// typed meanwhile starts its own).
+	if s != nil && start != nil && t.Metadata["trigger"] == wakeTrigger {
+		return wakeRunStart(s, t)
+	}
 	if s == nil || start == nil || t.Metadata["trigger"] != "goal_continue" {
 		return start
 	}
@@ -71,6 +74,37 @@ func goalRunStart(s *state.Session, t *state.Turn) *time.Time {
 			break
 		}
 		start = p.StartedAt
+	}
+	return start
+}
+
+// wakeTrigger marks the turn a finished background agent starts (its
+// <task-notification> is the turn's input).
+const wakeTrigger = "task_notification"
+
+// wakeRunStart is the start of the turn that began the wait t ends: a
+// turn that ended with background agents running draws `Waiting for N
+// background agents to finish` in place of its time, and the row after
+// the turn an agent's end starts counts from that turn's start, the
+// wait included (Claude Code 2.1.358, live: an agent of 6 s gave
+// `✻ Churned for 7s`; with a first turn of 5 s before it, see the
+// knowledge file).
+func wakeRunStart(s *state.Session, t *state.Turn) *time.Time {
+	start := t.StartedAt
+	ts := s.Turns()
+	i := len(ts) - 1
+	for i >= 0 && ts[i].ID != t.ID {
+		i--
+	}
+	for j := i - 1; j >= 0; j-- {
+		p := ts[j]
+		if p.StartedAt == nil || p.Status != state.TurnCompleted || bgAtTurnEnd(s, p) == 0 {
+			break
+		}
+		start = p.StartedAt
+		if p.Metadata["trigger"] != wakeTrigger {
+			break
+		}
 	}
 	return start
 }

@@ -1,10 +1,13 @@
 package app
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/sxh-io/sxh/internal/workspace/wtlock"
 )
 
 // gitWorktree makes a repository with one commit and a worktree of it.
@@ -136,5 +139,47 @@ func TestUsesWorktree(t *testing.T) {
 		if got := usesWorktree(c.u, "/r/wt"); got != c.want {
 			t.Errorf("%+v: %v", c.u, got)
 		}
+	}
+}
+
+// The hub removes the worktree of a session that locked it (a stale
+// lock too), keeps one with work unless told to discard, and keeps one
+// that something other than sxh locked.
+func TestHubRemovesALockedWorktree(t *testing.T) {
+	ctx := context.Background()
+	stale := wtlock.Reason("wt", 999999999, 1)
+	lock := func(repo, wt, reason string) {
+		t.Helper()
+		if out, err := gitIn(repo, "worktree", "lock", "--reason", reason, wt); err != nil {
+			t.Fatalf("lock: %v %s", err, out)
+		}
+	}
+	repo, wt := gitWorktree(t)
+	lock(repo, wt, stale)
+	// Work on no remote: it stays without discard, and so does the lock.
+	if left := removeWorktrees([]sessWorktree{{id: "a", repo: repo, path: wt, unpushed: 1}}, false); len(left) != 1 {
+		t.Fatalf("left %v", left)
+	}
+	if reason, locked := wtlock.State(ctx, repo, wt); !locked || reason != stale {
+		t.Fatalf("a removal that was not made changed the lock: %q %v", reason, locked)
+	}
+	if left := removeWorktrees([]sessWorktree{{id: "a", repo: repo, path: wt, unpushed: 1}}, true); len(left) != 0 {
+		t.Fatalf("with sxh's lock: left %v", left)
+	}
+	if _, err := os.Stat(wt); err == nil {
+		t.Fatal("the worktree is still there")
+	}
+
+	repo, wt = gitWorktree(t)
+	lock(repo, wt, "kept by hand")
+	left := removeWorktrees([]sessWorktree{{id: "a", repo: repo, path: wt}}, true)
+	if len(left) != 1 || left[0] != wt+" (locked by something other than sxh)" {
+		t.Fatalf("foreign lock: left %v", left)
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Fatal("a worktree with a foreign lock was removed")
+	}
+	if reason, _ := wtlock.State(ctx, repo, wt); reason != "kept by hand" {
+		t.Fatalf("the foreign lock changed: %q", reason)
 	}
 }

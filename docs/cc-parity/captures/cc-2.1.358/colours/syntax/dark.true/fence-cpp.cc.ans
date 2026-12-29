@@ -1,0 +1,60 @@
+
+[38;2;215;119;87m ▐[48;2;0;0;0m▛███▛█[39m[49m   [1mClaude Code[0m [38;2;168;168;168mv2.1.358[39m
+[38;2;215;119;87m▝▜[48;2;0;0;0m█████[49m█▀[39m  [38;2;168;168;168mOpus 5.6 · API Usage Billing[39m
+[38;2;215;119;87m ▝▝   ▝▝ [39m  [38;2;168;168;168m~/ws/proj[39m
+
+
+[38;2;168;168;168m[48;2;50;50;50m❯ [38;2;255;255;255mkf-cpp=[39m
+
+[38;2;255;255;255m[49m●[39m [90m#[94minclude[90m [31m<iostream>[39m
+  [90m#[94minclude[90m [31m<vector>[39m
+
+  [94mnamespace[39m app {
+
+  [94mtemplate[39m <[94mtypename[39m T>
+  [94mclass[39m [94mStack[39m {
+  [94mpublic[39m:
+      [94mexplicit[33m [39mStack(std::[2m[36msize_t[0m[33m cap)[39m : cap_(cap) {}
+      [2m[36mvoid[0m[33m [39mpush([2m[36mconst[0m[33m T& v)[39m {
+          [94mif[39m (items_.[36msize[39m() >= cap_) [94mthrow[39m std::[36mruntime_error[39m([31m"full"[39m);
+          items_.[36mpush_back[39m(v);
+      }
+      [[nodiscard]] [2m[36mbool[0m[33m [39mempty() [2m[36mconst[0m[33m [94mnoexcept[33m [39m{ [94mreturn[39m items_.[36mempty[39m(); }
+
+  [94mprivate[39m:
+      std::vector<T> items_;
+      std::[2m[36msize_t[0m cap_ = [32m0[39m;
+  };
+
+  }  [32m// namespace app[39m
+
+  [2m[36mint[0m[33m [39mmain() {
+      app::Stack<[2m[36mint[0m> s{[32m4[39m};
+      [94mauto[39m f = [&]([2m[36mint[0m x) -> [2m[36mbool[0m { s.[36mpush[39m(x); [94mreturn[39m [94mtrue[39m; };
+      [94mfor[39m ([2m[36mint[0m i = [32m0[39m; i < [32m3[39m; ++i) std::cout << [36mf[39m(i) << [31m"\n"[39m;
+      [94mreturn[39m [94mnullptr[39m == [94mNULL[39m ? [32m0[39m : [32m1[39m;
+  }
+
+[38;2;168;168;168m✻[39m [38;2;168;168;168mWorked for 0s · done 6:50 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[38;2;136;136;136m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [38;2;175;135;255m⏵⏵ accept edits on[38;2;168;168;168m (shift+tab to cycle)[39m

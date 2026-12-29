@@ -267,8 +267,11 @@ func keepLast(rounds [][]conversation.Item, keep int) compactPlan {
 }
 
 // thresholdPlan is the plan of a compaction at the threshold: the rounds
-// before the last are replaced; the summary request reads them and the
-// last round too (Claude Code reads the conversation as it was sent).
+// before the last are replaced, and the summary request reads them
+// only. Claude Code 2.1.358 writes the summary without the round it
+// keeps (live, tests/parity/told/auto-compact-auto: the request ends at
+// the round before, and the summary says "The summary was written
+// without seeing them"); up to 2.1.354 it read the conversation as sent.
 func (m *Module) thresholdPlan(ctx context.Context, sessionID string) (compactPlan, error) {
 	rounds, err := m.viewRounds(ctx, sessionID)
 	if err != nil {
@@ -283,9 +286,6 @@ func (m *Module) thresholdPlan(ctx context.Context, sessionID string) (compactPl
 		// subagent-large-prompt), and the prompt goes whole with the
 		// next request too.
 		return compactPlan{}, nil
-	}
-	if len(p.items) > 0 {
-		p.seen = flatten(rounds)
 	}
 	return p, nil
 }

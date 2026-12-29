@@ -15,7 +15,11 @@ import (
 // once at start-up (Probe) and refined by bubbletea messages at runtime
 // (keyboard enhancements, background colour, focus).
 type Caps struct {
-	Profile      colorprofile.Profile
+	Profile colorprofile.Profile
+	// TrueColor: Claude Code draws 24-bit colour in this environment
+	// (ColorLevel), so the themes use their RGB tables and the renderer
+	// passes them through; otherwise the 256-colour tables are drawn.
+	TrueColor    bool
 	Glyphs       *GlyphSet
 	NoColor      bool   // NO_COLOR set: attributes only, no colour SGR
 	Linear       bool   // use linear (append-only) output instead of fullscreen
@@ -77,9 +81,28 @@ func Probe(env Env, stdoutTTY, linearFlag bool) Caps {
 		}
 	}
 	c.Profile = colorprofile.Env(environ)
-	if _, ok := env("NO_COLOR"); ok && get("NO_COLOR") != "" {
+	level := ColorLevel(env)
+	forceVal, forced := env("FORCE_COLOR")
+	switch {
+	case forced && forceOff(forceVal), get("NO_COLOR") != "" && !forced:
+		// NO_COLOR with a value, or FORCE_COLOR=0 (Claude Code
+		// 2.1.358, live: "0" and "false" turn colour off).
 		c.NoColor = true
 		c.Profile = colorprofile.ASCII
+	case get("NO_COLOR") != "":
+		// Any other FORCE_COLOR keeps colour against NO_COLOR, which
+		// colorprofile.Env read.
+		var kept []string
+		for _, kv := range environ {
+			if !strings.HasPrefix(kv, "NO_COLOR=") {
+				kept = append(kept, kv)
+			}
+		}
+		c.Profile = colorprofile.Env(kept)
+	}
+	if level == LevelTrue && stdoutTTY && !c.NoColor {
+		c.TrueColor = true
+		c.Profile = colorprofile.TrueColor
 	}
 	termName := get("TERM")
 	switch {
@@ -110,6 +133,12 @@ func Probe(env Env, stdoutTTY, linearFlag bool) Caps {
 	c.Hyperlinks = ProbeHyperlinks(env)
 	c.Progress = ProbeProgress(env)
 	return c
+}
+
+// forceOff reports a FORCE_COLOR value that turns colour off ("0",
+// "false").
+func forceOff(v string) bool {
+	return v == "false" || leadingInt(v) != "" && strings.Trim(leadingInt(v), "+-0") == ""
 }
 
 // SanitizeTitle builds a safe window title: sanitised to one line and at

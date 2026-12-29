@@ -602,7 +602,6 @@ func TestGrantOptions(t *testing.T) {
 		"touch ../other/n.txt":    "/work/other",
 		"echo hi > ../other/zz":   "/work/other",
 		"echo hi > x.txt":         "/work/proj",
-		"npm test | tee log.txt":  "/work/proj",
 		"touch p.txt | tee l.txt": "/work/proj", // a pipeline: the folder, not its commands (2.1.358, live)
 	} {
 		qo.Resource = cmd

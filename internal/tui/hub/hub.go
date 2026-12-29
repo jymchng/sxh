@@ -1738,8 +1738,8 @@ func (h *Hub) HandleAction(env dialogs.Env, a keymap.Action, key string) (bool, 
 			q = ""
 		}
 		h.in.Clear()
-		h.find.SetValue(q)
-		h.setFilter(q)
+		h.find.SetValue("n:" + q)
+		h.setFilter("n:" + q)
 		h.selectKey("")
 		return true, nil
 	case ActSessions:
@@ -1957,9 +1957,7 @@ func (h *Hub) HandleKey(env dialogs.Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 		h.unsay()
 	}
 	h.edit(msg)
-	if h.mode == "find" {
-		h.setFilter(h.find.Value())
-	}
+	h.syncFind()
 	return true, nil // modal: the input takes every other key
 }
 
@@ -1976,9 +1974,7 @@ func (h *Hub) Paste(text string) bool {
 	}
 	h.note(h.input().HandlePaste(text))
 	h.input().CloseMenu()
-	if h.mode == "find" {
-		h.setFilter(h.find.Value())
-	}
+	h.syncFind()
 	return true
 }
 
@@ -1990,9 +1986,7 @@ func (h *Hub) typeText(t string) {
 	}
 	h.input().InsertText(t)
 	h.closeMenus()
-	if h.mode == "find" {
-		h.setFilter(h.find.Value())
-	}
+	h.syncFind()
 	if !h.peekOpen && h.mode == "" {
 		h.unsay()
 	}
@@ -2054,7 +2048,7 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 	if t, ok := take(h.in); ok {
 		text = strings.TrimSpace(t)
 	}
-	in := DispatchIntent{Text: text, Attach: attach || h.def.Foreground, Shell: shell, Model: h.def.Model, Effort: h.def.Effort, Mode: h.def.Mode, Fast: h.def.Fast, Name: h.def.Title}
+	in := DispatchIntent{Text: text, Attach: attach || h.def.Foreground, Shell: shell, Model: h.def.Model, Effort: h.def.Effort, Mode: h.dispatchMode(), Fast: h.def.Fast, Name: h.def.Title}
 	if !shell && strings.HasPrefix(text, "/") {
 		name, args, _ := strings.Cut(strings.TrimPrefix(text, "/"), " ")
 		if c, ok := h.menuCommand(name); ok && c.Dispatch {
@@ -2622,6 +2616,43 @@ func (h *Hub) endFind(restore bool) {
 		h.selectKey(h.findPrev)
 	}
 	h.findPrev = ""
+}
+
+// findPrefixed reports a text that is a filter: it starts with one of
+// Claude Code's prefixes, `a:`, `n:` (name, what Ctrl+F writes) or `s:`
+// (state). Claude Code 2.1.358 (live): the agents view has one input,
+// and it is the filter (`⌕ n:…`) exactly while its text starts so.
+func findPrefixed(v string) bool {
+	return len(v) >= 2 && v[1] == ':' && (v[0] == 'a' || v[0] == 'n' || v[0] == 's')
+}
+
+// syncFind follows the text after an edit, as Claude Code does: a task
+// that now starts with a filter prefix is the filter (typing `s:` on an
+// empty input finds by state), and a filter whose prefix was edited away
+// is a task again (Backspace on `⌕ n:` leaves the filter).
+func (h *Hub) syncFind() {
+	switch {
+	case h.mode == "find":
+		v := h.find.Value()
+		if findPrefixed(v) {
+			h.setFilter(v)
+			return
+		}
+		h.endFind(true)
+		h.in.SetValue(v)
+	case h.mode == "" && !h.peekOpen && !h.in.ShellMode():
+		v := h.in.Value()
+		if !findPrefixed(v) || strings.Contains(v, "\n") {
+			return
+		}
+		h.findPrev = h.Selected()
+		h.mode = "find"
+		h.unsay()
+		h.in.Clear()
+		h.find.SetValue(v)
+		h.setFilter(v)
+		h.selectKey("")
+	}
 }
 
 // setFilter applies the find query; the selection stays on a listed row.
@@ -3717,7 +3748,8 @@ func (h *Hub) listView(env dialogs.Env, w, room int, now time.Time) ([]string, i
 	}
 	rows := h.syncSel()
 	if len(rows) == 0 {
-		return []string{"  " + th.Render(theme.Subtle, "no session matches the filter")}, 0
+		// Claude Code 2.1.358 (live): `No sessions match "s:done"`.
+		return []string{"  " + th.Render(theme.Subtle, `No sessions match "`+h.filter+`"`)}, 0
 	}
 	if one := h.loneRow(rows); one != nil {
 		h.nameW = h.nameWidth(env, rows, w)
@@ -4206,6 +4238,17 @@ func (h *Hub) rowView(env dialogs.Env, r listRow, w int, now time.Time, animate 
 	left := marker + indent + th.Render(tok, glyph) + " " + title + "  "
 	avail := w - term.Width(left) - term.Width(rightS) - 2
 	act := h.activityOf(e, grp, r.key, now)
+	if word := stateWord(e, grp, now); word != "" && r.kind == rowSession && h.prefs.GroupBy == GroupByWorkspace {
+		// The directory view has no state headers: each row says its
+		// state (Claude Code 2.1.358, live: `Working · starting…`,
+		// `Idle · OK.`, `Needs input · approve Bash: touch f.txt`,
+		// `Done · all finished`, `Stopped · stopped`, `Failed · …`).
+		if act == "" {
+			act = word
+		} else {
+			act = word + " " + g.Sep + " " + act
+		}
+	}
 	actTok := theme.Subtle
 	if arm := h.armText(env, r, now); arm != "" {
 		act, actTok = arm, theme.Error
@@ -4524,8 +4567,8 @@ func (h *Hub) findLine(env dialogs.Env, w int) ([]string, int, int) {
 	if g.ASCII {
 		glass = "/"
 	}
-	label := th.Render(theme.Subtle, glass) + " " + th.Render(theme.Suggestion, "n:")
-	lw := term.Width(glass) + 3
+	label := th.Render(theme.Subtle, glass) + " "
+	lw := term.Width(glass) + 1
 	h.find.SetTheme(th)
 	h.find.SetGlyphs(g)
 	h.find.SetPlaceholder("")
@@ -4536,7 +4579,31 @@ func (h *Hub) findLine(env dialogs.Env, w int) ([]string, int, int) {
 	if len(fl) > 0 {
 		text = ansi.Cut(fl[0], pw, fw)
 	}
+	if v := h.find.Value(); findPrefixed(v) && strings.HasPrefix(ansi.Strip(text), v[:2]) {
+		// The prefix in the selection colour, as Claude Code draws it.
+		text = th.Render(theme.Suggestion, v[:2]) + ansi.Cut(text, 2, fw)
+	}
 	return []string{term.Truncate(label+text, w)}, lw + max(cx-pw, 0), 0
+}
+
+// dispatchMode is the permission mode a new session starts in: the one
+// set here (/mode, the /new form), else the view's own. Claude Code
+// 2.1.358 (live): a session started from the agents view of a session
+// in manual mode (`--permission-mode default`) is in manual mode, from
+// one in plan mode in plan mode, from one in auto mode in auto mode.
+// sxh started them in the configured default (auto) whatever the view
+// showed. A view in "don't ask" mode hands that on too: the configured
+// default could be looser. A view in bypass mode hands nothing on (not
+// seen in Claude Code): such a session starts in the configured mode.
+func (h *Hub) dispatchMode() string {
+	if h.def.Mode != "" {
+		return h.def.Mode
+	}
+	switch h.o.Mode {
+	case "default", "plan", "acceptEdits", "auto", "dontAsk":
+		return h.o.Mode
+	}
+	return ""
 }
 
 // footer is the key hint row for the current selection (HUB-11), in
@@ -4570,7 +4637,16 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 	case h.mode == "rename":
 		parts = []string{"enter to save", "esc to cancel"}
 	case h.mode == "find":
-		parts = withModel("enter to open", "esc to clear")
+		// Claude Code 2.1.358 (live): nothing to open when no session
+		// matches; a stopped or failed one is resumed.
+		switch {
+		case r == nil || r.kind != rowSession:
+			parts = withModel("esc to clear")
+		case resumable(r.e):
+			parts = withModel("enter to resume", "esc to clear")
+		default:
+			parts = withModel("enter to open", "esc to clear")
+		}
 	case h.peekOpen && h.comment:
 		parts = []string{"enter to reject with the comment", "ctrl+enter to approve with it", "esc to drop it"}
 	case h.peekOpen:
@@ -4611,6 +4687,11 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		parts = []string{"session still running", stop + " to stop", "enter to return", "? for shortcuts"}
 	case r != nil:
 		enter := "enter to open"
+		if resumable(r.e) {
+			// Claude Code 2.1.358 (live): a stopped job (`claude stop`)
+			// and a failed one read `enter to resume`.
+			enter = "enter to resume"
+		}
 		if r.e.SessionID == h.cameFrom() {
 			enter = "enter to return" // Claude Code's word for the session you came from
 		}
@@ -4659,6 +4740,35 @@ func (h *Hub) footer(env dialogs.Env, w int) string {
 		b.WriteString(th.Render(theme.Subtle, rest))
 	}
 	return "  " + b.String()
+}
+
+// stateWord is the state a row names in the directory view, in Claude
+// Code's words: a job that waits for its user, one in a turn, one that
+// answered and has more to do (under Working, its glyph steady), one
+// that is done, stopped or failed. "" for a state Claude Code has no
+// word for (a turn the user interrupted).
+func stateWord(e *Entry, grp Group, now time.Time) string {
+	switch {
+	case grp == GroupNeedsYou:
+		return "Needs input"
+	case e.Status == StatusFailed:
+		return "Failed"
+	case stopped(e):
+		return "Stopped"
+	case e.Status == StatusInterrupted:
+		return ""
+	case grp == GroupRunning && (e.Status == StatusRunning || e.Status == StatusQueued || spinning(e, now)):
+		return "Working"
+	case grp == GroupRunning:
+		return "Idle"
+	}
+	return "Done"
+}
+
+// resumable reports a row whose work ended without finishing: stopped
+// or failed. Enter resumes it.
+func resumable(e *Entry) bool {
+	return e != nil && e.Shell == nil && (stopped(e) || e.Status == StatusFailed)
 }
 
 // modeIndicator is the window's permission mode as Claude Code 2.1.341's

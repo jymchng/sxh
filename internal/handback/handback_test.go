@@ -23,7 +23,7 @@ func TestResultText(t *testing.T) {
 		text  string
 	}{
 		{"report", Result{Tools: []string{"Bash", "Read"}, Report: "Line 1\n\n  Line 3\n", Framed: true, Trailer: tr},
-			"  <tools-used-before-summary>Bash, Read</tools-used-before-summary>\n  \n" + Frame + "\n  Line 1\n  \n    Line 3\n" + trailer, "", "Line 1\n\n  Line 3"},
+			"  <tools-used-before-summary>Bash, Read</tools-used-before-summary>\n  \n" + Frame + "\n  Line 1\n  \n    Line 3\n  \n" + trailer, "", "Line 1\n\n  Line 3\n"},
 		{"one shot", Result{Report: "found", Framed: true}, Frame + "\n  found", "", "found"},
 		{"no output", Result{Framed: true, Trailer: tr}, Frame + "\n  (Subagent completed but returned no output.)\n" + trailer, "", ""},
 		{"partial", Result{Notes: []string{"Failed: 500\n\nEverything below is PARTIAL output."}, Tools: []string{"Bash"}, Report: "First words.", Framed: true, Trailer: tr},
@@ -80,5 +80,14 @@ func TestSectionHash(t *testing.T) {
 		if got := p.NoteTexts(); strings.Join(got, "|") != strings.Join(notes, "|") {
 			t.Errorf("notes %q, want %q", got, notes)
 		}
+	}
+}
+
+// Claude Code 2.1.358 keeps the report's last line break and indents the
+// empty line after it (live, captures/cc-2.1.358/automation).
+func TestReportKeepsLastLineBreak(t *testing.T) {
+	got := Result{Framed: true, Report: "one\ntwo\n", Trailer: "agentId: a1"}.Text()
+	if want := Frame + "\n  one\n  two\n  \nagentId: a1"; got != want {
+		t.Fatalf("got %q\nwant %q", got, want)
 	}
 }

@@ -1,0 +1,36 @@
+[91m ▝▝   ▝▝ [39m  [2m[37m~/ws/proj[0m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSettings[0m [1m[30m[104m Status [0m  Config   Usage   Stats
+
+  [2m[37mVersion:[0m                    2.1.358
+  [2m[37mSession name:[0m               [2m[37m/rename to add a name[0m
+  [2m[37mSession ID:[0m                 79278bc7-988e-4e38-b64e-e5a41754769f
+  [2m[37mSession kind:[0m               interactive
+  [2m[37mPeer address:[0m               uds:/tmp/cc-socks/326040.sock
+  [2m[37mcwd:[0m                        /HOME/.cache/sxh-colours-tmp/L/t-dark-ansi-true/cc/ws/proj
+  [2m[37mAuth token:[0m                 none
+  [2m[37mAPI key:[0m                    ANTHROPIC_API_KEY
+  [2m[37mAnthropic base URL:[0m         http://127.0.0.1:36435
+  [2m[37mProxy:[0m                      http://127.0.0.1:9
+  [2m[37m [0m
+  [2m[37mModel:[0m                      Default (claude-opus-5-6)
+  [2m[37mSetting sources:[0m            User settings
+  [2m[37mManaged settings (remote):[0m  not fetched — not available with a custom ANTHROPIC_BASE_URL
+  [2m[37mOrganization policy:[0m        not fetched with a custom ANTHROPIC_BASE_URL
+  [2m[37mAuto mode server:[0m           Disabled
+  [2m[37mFeatures:[0m                   some aren't available while CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+                              is set, such as /advisor, /artifact-diagramming, /design,
+                              /design-sync, /import, /skill-doctor:
+                              ]8;id=1jwjs5m;https://code.claude.com/docs/en/env-vars\https://code.claude.com/docs/en/env-vars]8;;\
+
+  [1mSystem diagnostics[0m
+  [93m⚠[39m [93mNative installation exists but ~/.local/bin is not in your PATH. Run:[39m
+    [2m[37mecho 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc[0m
+  [93m⚠[39m [93mRunning native installation but config install method is 'not set'[39m
+    [2m[37mRun `claude install` to update configuration[0m
+  [93m⚠[39m [93mclaude command at /HOME/.cache/sxh-colours-tmp/L/t-dark-ansi-true/cc/.local/bin/claude missing[39m
+    [93mor broken (/HOME/.cache/sxh-colours-tmp/L/t-dark-ansi-true/cc/.local/bin does not exist)[39m
+    [2m[37mRun claude install to repair the installation.
+[0m
+  [2m[37m←/→ to switch · esc to close[0m

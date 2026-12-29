@@ -666,6 +666,9 @@ func toolRows(v toolView, c RenderCtx) []sline {
 		out, note := v.fullOutput(c)
 		out, notes := v.shellNotes(out, c)
 		body := outputRows(out, false, c)
+		if blocks := v.imageBlocks(c); blocks != nil {
+			body = blocks
+		}
 		if en := v.exitNote(); en != "" && strings.TrimSpace(out) == "" {
 			// Claude Code: a quiet command whose exit code is no failure
 			// (grep without a match) shows what the code means in place
@@ -702,6 +705,25 @@ func toolRows(v toolView, c RenderCtx) []sline {
 	default:
 		return one(span{text: "(No result)", sp: sub})
 	}
+}
+
+// imageBlocks are the result rows of an MCP tool whose result holds an
+// image, in the detailed view: Claude Code 2.1.358 (live) draws each
+// part as a result of its own, `⎿  a picture`, `⎿  [Image]`, `⎿  [Image:
+// source: <file>]`. nil otherwise.
+func (v *toolView) imageBlocks(c RenderCtx) []sline {
+	if !c.O.Detailed || v.result == nil || !strings.HasPrefix(v.name, "mcp__") {
+		return nil
+	}
+	blocks := resultOf(v.result).Blocks
+	if len(blocks) < 2 {
+		return nil
+	}
+	var rows []sline
+	for _, b := range blocks {
+		rows = append(rows, outputRows(b, false, c)...)
+	}
+	return rows
 }
 
 // largeMCPTokens is Claude Code's hl: an MCP result estimated above it

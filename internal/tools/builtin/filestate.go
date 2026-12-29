@@ -480,6 +480,20 @@ func RecentFileReads(sessionID string) []string {
 	return out
 }
 
+// RecentFileUses returns the files the session has read or written, the
+// most recently used first (Claude Code 2.1.358 names them so after a
+// compaction: live, a file read last comes before one written before
+// it, whatever their modification times).
+func RecentFileUses(sessionID string) []string {
+	var out []string
+	withSessionFiles(sessionID, func(s *sessionFiles) {
+		for el := s.order.Front(); el != nil; el = el.Next() {
+			out = append(out, el.Value.(string))
+		}
+	})
+	return out
+}
+
 // RestoreFileRead records that the session saw the whole of data, the
 // file at path, again: a file Claude Code attaches after a compaction
 // can be edited without a new read.

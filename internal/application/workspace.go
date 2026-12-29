@@ -585,8 +585,12 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 	spec := s.worktreeSpecFor(ctx, snap, workspace.WorktreeSpec{
 		Repo: opts.WorkspacePath, Name: opts.WorktreeName, Branch: opts.Branch, Path: opts.Path,
 		BaseDir: filepath.Join(s.cfg.DataDir, "worktrees"),
+		// A worktree asked for by name is used again when it exists
+		// (Claude Code 2.1.358, live: a second `-w feat`).
+		Reuse: strings.TrimSpace(opts.WorktreeName) != "" && opts.Branch == "" && opts.Path == "",
 	})
 	if n, ok := workspace.PullRequestNumber(opts.WorktreeName); ok {
+		spec.Reuse = false
 		// `--worktree "#123"` or a pull request URL: the worktree pr-123
 		// starts from the pull request's head (Claude Code).
 		sha, ferr := workspace.FetchPullRequest(ctx, opts.WorkspacePath, n)
@@ -612,6 +616,10 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 			}
 		}
 	}
+	base := wt.Base // a reused worktree: the earlier sessions' commits are work too
+	if base == "" {
+		base = workspace.HeadCommit(ctx, wt.Path)
+	}
 	sess, err = s.SessionCreateWith(ctx, CreateOptions{
 		Name: opts.Name, WorkspacePath: wsPath, IdempotencyKey: opts.IdempotencyKey,
 		AllowUntrusted: opts.AllowUntrusted,
@@ -620,9 +628,13 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 			MetaWorktreeRepo: wt.RepoRoot, MetaWorktreeName: wt.Name,
 			// What the worktree started from: ExitWorktree counts the
 			// commits after it as work.
-			MetaWorktreeBase: workspace.HeadCommit(ctx, wt.Path),
+			MetaWorktreeBase: base,
 		},
 	})
+	if err != nil && wt.Reused {
+		// It was there before this call: it is left alone.
+		return nil, wt, false, err
+	}
 	if err != nil {
 		// Do not leave an orphan worktree behind a rejected session.
 		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)

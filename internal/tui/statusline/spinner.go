@@ -87,6 +87,10 @@ func (r SpinnerRow) Render(w int) string {
 		mid := ansi.Cut(verb, f.ShimmerLo, f.ShimmerHi)
 		post := ansi.TruncateLeft(verb, f.ShimmerHi, "")
 		b.WriteString(base.Render(pre) + hi.Render(mid) + base.Render(post))
+	} else if f.Flash > 0 {
+		// A tool runs: the verb swells towards the shimmer colour
+		// (Claude Code 2.1.358, live; anim.FlashLevel).
+		b.WriteString(mixSpec(base, hi, f.Flash).Render(verb))
 	} else {
 		b.WriteString(base.Render(verb))
 	}
@@ -148,8 +152,9 @@ func (r SpinnerRow) Render(w int) string {
 	return row
 }
 
-// mixSpec blends a's foreground towards b's by t (0…1) in RGB; the result
-// is a true colour the renderer downsamples for the terminal.
+// mixSpec blends a's foreground towards b's by t (0…1) in RGB. Between two
+// palette colours the result is a palette colour; otherwise it is a true
+// colour.
 func mixSpec(a, b theme.Spec, t float64) theme.Spec {
 	if t >= 1 {
 		out := a
@@ -161,9 +166,19 @@ func mixSpec(a, b theme.Spec, t float64) theme.Spec {
 	}
 	ar, ag, ab := rgb(a.FG)
 	br, bg, bb := rgb(b.FG)
-	lerp := func(x, y uint32) uint32 { return uint32(float64(x) + (float64(y)-float64(x))*t) }
+	lerp := func(x, y uint32) uint32 { return uint32(float64(x) + (float64(y)-float64(x))*t + 0.5) } // rounded, as Claude Code does
 	out := a
-	out.FG = ansi.TrueColor(lerp(ar, br)<<16 | lerp(ag, bg)<<8 | lerp(ab, bb))
+	r, g, bl := lerp(ar, br), lerp(ag, bg), lerp(ab, bb)
+	_, ai := a.FG.(ansi.IndexedColor)
+	_, bi := b.FG.(ansi.IndexedColor)
+	if ai && bi {
+		// A 256-colour theme stays in the palette: the index Claude
+		// Code makes of a blended value (theme.Ansi256), not a true
+		// colour left to the renderer's nearest match.
+		out.FG = ansi.IndexedColor(theme.Ansi256(uint8(r), uint8(g), uint8(bl)))
+		return out
+	}
+	out.FG = ansi.TrueColor(r<<16 | g<<8 | bl)
 	return out
 }
 

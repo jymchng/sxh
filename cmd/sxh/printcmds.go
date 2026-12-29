@@ -539,18 +539,29 @@ func (r headlessRun) printCompact(ctx context.Context, args string) slashOutcome
 	if err := r.link.Call(ctx, "session.compact", p, &t); err != nil {
 		var re *daemonlink.RPCError
 		if errors.As(err, &re) && re.Message == "nothing_to_compact" {
-			return slashOutcome{handled: true, text: "Error: No messages to compact"}
+			return r.nothingToCompact(ctx, args)
 		}
 		return slashOutcome{handled: true, text: "Error during compaction: " + err.Error()}
 	}
 	if t.ID == "" {
-		return slashOutcome{handled: true, text: "Error: No messages to compact"}
+		return r.nothingToCompact(ctx, args)
 	}
 	if r.structured() {
 		r.emit(map[string]any{"type": "system", "subtype": "status", "status": "compacting", "session_id": r.sid,
 			"uuid": ccUUID(r.sid, "compacting", ccTime(time.Now())), "written_at": ccTime(time.Now())})
 	}
 	return slashOutcome{turn: &t, compact: true}
+}
+
+// nothingToCompact is /compact with no conversation: the message, and
+// the command's record with it as stderr, which Claude Code 2.1.358
+// sends with the next request of the session (live,
+// tests/parity/told/auto-compact, variant empty).
+func (r headlessRun) nothingToCompact(ctx context.Context, args string) slashOutcome {
+	const text = "Error: No messages to compact"
+	_ = r.link.Call(ctx, "session.record_local_command", map[string]any{"session_id": r.sid, "command": "compact",
+		"args": strings.TrimSpace(args), "stderr": text, "plain": true, "idempotency_key": newKey()}, nil)
+	return slashOutcome{handled: true, text: text}
 }
 
 // goalClearWords are Claude Code's words that clear the goal.
@@ -670,6 +681,13 @@ func (r headlessRun) compactDone(ctx context.Context, s *state.Session, t *state
 		res := r.result(ctx, s, t.ID, "error_during_execution", start, before)
 		r.finishCC(res)
 		return exitError
+	}
+	// The command's record, as the terminal UI and linear mode keep it:
+	// Claude Code 2.1.358 sends it with the next request of a resumed
+	// print session (live, tests/parity/told/auto-compact).
+	if text, stderr, keep := app.CompactRecord(t.Status, ""); keep && !stderr {
+		_ = r.link.Call(ctx, "session.record_local_command", map[string]any{"session_id": r.sid, "command": "compact",
+			"args": strings.TrimSpace(args), "stdout": text, "plain": true, "idempotency_key": newKey()}, nil)
 	}
 	if !r.structured() {
 		fmt.Fprintln(r.out)

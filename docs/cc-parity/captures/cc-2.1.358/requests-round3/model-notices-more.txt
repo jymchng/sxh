@@ -1,0 +1,28 @@
+## --model claude-opus-4-8
+## --model claude-haiku-5-5
+## --model claude-sonnet-5-5
+## --model claude-fable-5-1
+## --model claude-3-opus
+⚠ Claude 3 Opus was retired on January 5, 2026. Consider switching to a newer model.
+## --model claude-3-haiku
+## --model claude-opus-4-1-20250805
+⚠ claude-opus-4-1-20250805 is automatically remapped to Opus 5.6 (the latest Opus). Set CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP=1 to keep the requested model.
+## --model claude-sonnet-4-5-20250929
+⚠ Claude Sonnet 4.5 was retired on November 30, 2026. Consider switching to a newer model.
+## --model claude-opus-4-5-20251101
+⚠ Claude Opus 4.5 will be retired on January 22, 2027. Consider switching to a newer model.
+## --model claude-3-5-sonnet-20240620
+⚠ Claude 3.5 Sonnet was retired on October 28, 2025. Consider switching to a newer model.
+## --model CLAUDE-3-5-SONNET-20241022
+⚠ Claude 3.5 Sonnet was retired on October 28, 2025. Consider switching to a newer model.
+## --model opus
+## --model sonnet
+## --model haiku
+## --model claude-3-5-sonnet --output-format json
+## --model claude-3-5-sonnet --output-format stream-json --verbose
+## --model gpt-4 --output-format stream-json --verbose
+[claude-code:unrecognized_model] {"model":"gpt-4","query_source":"sdk"}
+## --model gpt-4 --output-format json
+[claude-code:unrecognized_model] {"model":"gpt-4","query_source":"sdk"}
+## --model claude-opus-4-1 --output-format json
+## --model claude-opus-4-1

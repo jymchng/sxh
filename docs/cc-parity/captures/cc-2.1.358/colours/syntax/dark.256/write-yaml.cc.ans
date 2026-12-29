@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;248mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;248mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;248m~/ws/proj[39m
+
+
+[38;5;248m[48;5;236m❯[39m [38;5;231m/clear[39m
+
+[38;5;248m❯ [38;5;231mkw-yaml=[39m
+
+[38;5;114m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.yaml)
+[38;5;248m  ⎿  [39mWrote [1m19[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-dark-256/cc/ws/proj/new.yaml[0m
+     [2m  1 [0m[38;5;246m# Service definition[39m
+     [2m  2 [0m[38;5;148mversion:[39m [38;5;186m"3.9"[39m
+     [2m  3 [0m[38;5;148mservices:[39m
+     [2m  4 [0m  [38;5;148mweb:[39m
+     [2m  5 [0m    [38;5;148mimage:[39m [38;5;186mnginx:1.27[39m
+     [2m  6 [0m    [38;5;148mports:[39m
+     [2m  7 [0m      - [38;5;186m"8080:80"[39m
+     [2m  8 [0m    [38;5;148menvironment:[39m
+     [2m  9 [0m      [38;5;148mDEBUG:[39m [38;5;141mtrue[39m
+     [2m 10 [0m      [38;5;148mRETRIES:[39m [38;5;141m3[39m
+     [2m 11 [0m      [38;5;148mNAME:[39m [38;5;186msample[39m [38;5;186mapp[39m
+     [2m 12 [0m    [38;5;148mdepends_on:[39m [[38;5;186mdb[39m]
+     [2m 13 [0m  [38;5;148mdb:[39m [38;5;246m&db[39m
+     [2m 14 [0m    [38;5;148mimage:[39m [38;5;186mpostgres:17[39m
+     [2m 15 [0m    [38;5;148mcommand:[39m [38;5;186m>[39m
+     [2m 16 [0m      [38;5;186mpostgres[39m [38;5;186m-c[39m [38;5;186mmax_connections=200[39m
+     [2m 17 [0m[38;5;148manchors:[39m
+     [2m 18 [0m  [38;5;148mcopy:[39m [38;5;246m*db[39m
+     [2m 19 [0m  [38;5;148mempty:[39m [38;5;141mnull[39m
+
+                                                                                     [38;5;248m05:22 PM[39m [38;5;248mclaude-opus-5-6[39m
+[38;5;231m●[39m All done.
+
+[38;5;248m✻[39m [38;5;248mSautéed for 0s · done 5:22 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;248mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;248mverbose

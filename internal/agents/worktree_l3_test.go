@@ -13,6 +13,7 @@ import (
 	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/workspace"
+	"github.com/sxh-io/sxh/internal/workspace/wtlock"
 )
 
 // gitRepo makes dir a git repository with one commit.
@@ -141,6 +142,11 @@ func TestEnterExitWorktreeMovesSession(t *testing.T) {
 		t.Fatalf("workspace.moved: %+v", ev)
 	}
 
+	// The session's lock: Claude Code 2.1.358's form, with sxh's name.
+	if reason, locked := wtlock.State(h.ctx, root, wt); !locked || !strings.HasPrefix(reason, "sxh session feat (pid ") {
+		t.Fatalf("the worktree's lock after EnterWorktree: %q %v", reason, locked)
+	}
+
 	// The next turn runs in the worktree too.
 	h.waitTurn(sid, h.submit(sid, "again"), "COMPLETED")
 	if n := strings.Count(allToolResults(h.d.Fake()), wt+"\n"); n < 2 {
@@ -148,6 +154,14 @@ func TestEnterExitWorktreeMovesSession(t *testing.T) {
 	}
 
 	h.waitTurn(sid, h.submit(sid, "go out"), "COMPLETED")
+	// ExitWorktree with action remove took the locked worktree away
+	// (git refuses a locked one: the lock was released first).
+	if _, err := os.Stat(wt); err == nil {
+		t.Fatal("ExitWorktree remove left the locked worktree")
+	}
+	if out, _ := exec.Command("git", "-C", root, "worktree", "list", "--porcelain").CombinedOutput(); strings.Contains(string(out), wt) {
+		t.Fatalf("the worktree is still registered:\n%s", out)
+	}
 	res = allToolResults(h.d.Fake())
 	for _, want := range []string{
 		"Worktree has 1 uncommitted file. Removing will discard this work permanently. Confirm with the user, then re-invoke with discard_changes: true",
@@ -233,7 +247,7 @@ func TestEnterExistingWorktreeByPath(t *testing.T) {
 	res := allToolResults(h.d.Fake())
 	for _, want := range []string{
 		"Provide at most one of `name` or `path`, not both.",
-		`Invalid worktree name "bad/../x": must not contain "." or ".." path segments`,
+		`Invalid worktree name \"bad/../x\": must not contain \".\" or \"..\" path segments`, // a validation issue (2.1.358)
 		"is not a registered worktree of " + root,
 		"Cannot enter worktree: " + link + " is not under " + filepath.Dir(link) + ". Switching from this session is limited to worktrees managed by sxh (created under .sxh-worktrees/ of this repository).",
 		"Cannot enter worktree: " + other + "2 is not under " + filepath.Dir(link) + ".",

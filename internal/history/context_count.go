@@ -1,7 +1,10 @@
 package history
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"sort"
 	"strings"
@@ -67,6 +70,8 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		tools []providers.ToolDef
 		n     int
 		err   error
+		key   string
+		known bool // counted by an earlier /context
 	}
 	var jobs []*job
 	add := func(text string, tools []providers.ToolDef) *job {
@@ -74,7 +79,20 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		jobs = append(jobs, j)
 		return j
 	}
-	add(countPlaceholder, nil) // Claude Code's baseline
+	// Claude Code's baseline. After a response 2.1.358 sends it for the
+	// SDK's get_context_usage (parity run sdk/context.sdk) and not for a
+	// terminal's /context; sxh asks it once in both, and keeps it.
+	add(countPlaceholder, nil)
+	// Once a response has come (and until the next compaction) the
+	// conversation is not counted: its size follows that response's
+	// usage (below; 2.1.358 sends no count for it then).
+	m.mu.Lock()
+	_, answered := m.calib[sessionID]
+	m.mu.Unlock()
+	var usage int64
+	if answered {
+		usage, _, answered = m.lastRealInput(ctx, sessionID)
+	}
 	var loaded []providers.ToolDef
 	var skill *providers.ToolDef
 	for _, d := range p.Tools {
@@ -117,7 +135,24 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		add(countPlaceholder, []providers.ToolDef{*skill})
 	}
 	conversation := conversationText(p.Messages)
-	messages := add(conversation, nil)
+	var messages *job
+	if !answered {
+		messages = add(conversation, nil)
+	}
+	// The MCP servers' instructions as one text (2.1.358, live: the
+	// message "## labsrv\nUse echo to repeat text.").
+	var instructions *job
+	if text := mcpInstructionBlocks(p.Items); text != "" {
+		instructions = add(text, nil)
+	}
+	// The MCP tools, loaded or not, declared together in name order
+	// (2.1.358, live).
+	var mcpDefs []providers.ToolDef
+	for _, d := range p.Tools {
+		if strings.HasPrefix(d.Name, mcpToolPrefix) {
+			mcpDefs = append(mcpDefs, providers.ToolDef{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema})
+		}
+	}
 	isLoaded := map[string]bool{}
 	for _, d := range p.Tools {
 		isLoaded[d.Name] = true
@@ -130,9 +165,15 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		}
 		deferredNames = append(deferredNames, d.Name)
 		if strings.HasPrefix(d.Name, mcpToolPrefix) {
+			mcpDefs = append(mcpDefs, providers.ToolDef{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema})
 			continue
 		}
 		deferredJobs = append(deferredJobs, add(countPlaceholder, []providers.ToolDef{{Name: d.Name, Description: withoutSendMessage(d.Name, d.Description), InputSchema: d.InputSchema}}))
+	}
+	var mcpAll *job
+	if len(mcpDefs) > 0 {
+		sort.SliceStable(mcpDefs, func(i, j int) bool { return mcpDefs[i].Name < mcpDefs[j].Name })
+		mcpAll = add(countPlaceholder, mcpDefs)
 	}
 	// What the first message will announce (2.1.353), last as Claude
 	// Code sends it. A conversation that began holds the announcements.
@@ -152,12 +193,27 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	sem := make(chan struct{}, countParallel)
 	var wg sync.WaitGroup
 	for _, j := range jobs {
+		// What an earlier /context counted is not asked again: Claude
+		// Code 2.1.358 sends no count request for a second /context,
+		// nor for a third after another turn (live: 28 requests for
+		// the first, none later). Within one /context every count is
+		// asked, two of the same text too (the baseline and an empty
+		// conversation).
+		j.key = countKey(p.Model, j.text, j.tools)
+		j.n, j.known = m.cachedCount(j.key)
+	}
+	for _, j := range jobs {
+		if j.known {
+			continue
+		}
 		wg.Add(1)
 		go func(j *job) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			j.n, j.err = rc.CountRequestTokens(ctx, p.Model, j.text, j.tools)
+			if j.n, j.err = rc.CountRequestTokens(ctx, p.Model, j.text, j.tools); j.err == nil {
+				m.storeCount(j.key, j.n)
+			}
 		}(j)
 	}
 	wg.Wait()
@@ -185,10 +241,35 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	}
 	// The notices categorize took out of the conversation stay out.
 	taken := b.MCPInstructions + b.CustomAgents
+	if instructions != nil {
+		// The count as it is (live on the stub: 1028 reads "1k").
+		b.MCPInstructions = int64(instructions.n)
+	}
+	mcpTools := rep.MCPTools
+	if mcpAll != nil {
+		// Each MCP tool's share of the one count, less the overhead of
+		// a request that declares tools, by the size of its definition
+		// (live on the stub: a count of 1147 for four tools read
+		// "mcp__labsrv__picture: 154 tokens" and, with echo called
+		// too, "MCP tools: 354").
+		shares := toolShares(mcpDefs, max(int64(mcpAll.n)-toolCountOverhead, 0))
+		mcpTools = append([]ContextTool(nil), rep.MCPTools...)
+		b.MCPTools, b.MCPToolsDeferred = 0, 0
+		for i := range mcpTools {
+			mcpTools[i].Tokens = shares[mcpTools[i].Name]
+			if mcpTools[i].Loaded {
+				b.MCPTools += mcpTools[i].Tokens
+			} else {
+				b.MCPToolsDeferred += mcpTools[i].Tokens
+			}
+		}
+	}
 	if listed := skillsInConversation(p.Items); listed {
 		taken += b.Skills
 	}
-	b.Messages = max(int64(messages.n)-taken, 0)
+	if messages != nil {
+		b.Messages = max(int64(messages.n)-taken, 0)
+	}
 	if listing != nil {
 		b.Messages += int64(listing.n)
 	}
@@ -199,20 +280,106 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	// 2026-12-28: a response with input_tokens 40000 gave "40k/400k"
 	// and "Messages: 16.2k" over 23.8k of prompt, tools and skills;
 	// with the stub's usual 100, no Messages row and 23.8k).
-	m.mu.Lock()
-	_, answered := m.calib[sessionID]
-	m.mu.Unlock()
 	if answered {
-		if n, _, ok := m.lastRealInput(ctx, sessionID); ok {
-			b.Messages = max(n-(b.Total()-b.Messages), 0)
-		}
+		// What came after that response is estimated and added (live:
+		// with the stub's usual 100 a second /context reads "Messages:
+		// 685", the first one's output, and a third "1.4k"; after the
+		// next response the row is gone again).
+		b.Messages = max(usage-(b.Total()-b.Messages), 0) + EstimateText(sinceLastResponse(p.Messages))
 	}
 	cp := *rep
+	cp.MCPTools = mcpTools
 	cp.Breakdown = b
 	cp.EstimatedTokens = b.Total()
 	cp.Estimated = false
 	cp.Counted = true
 	return &cp, nil
+}
+
+// countKey names one count: the model, the text and the tools.
+func countKey(model, text string, tools []providers.ToolDef) string {
+	h := sha256.New()
+	h.Write([]byte(model))
+	h.Write([]byte{0})
+	h.Write([]byte(text))
+	for _, d := range tools {
+		h.Write([]byte{0})
+		h.Write([]byte(d.Name))
+		h.Write([]byte{0})
+		h.Write([]byte(d.Description))
+		h.Write([]byte{0})
+		h.Write(d.InputSchema)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// countCacheMax bounds the kept counts.
+const countCacheMax = 4096
+
+func (m *Module) cachedCount(key string) (int, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n, ok := m.counts[key]
+	return n, ok
+}
+
+func (m *Module) storeCount(key string, n int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.counts == nil || len(m.counts) >= countCacheMax {
+		m.counts = map[string]int{}
+	}
+	m.counts[key] = n
+}
+
+// toolShares splits total among the tools by the size of each one's
+// definition as the request declares it (a quarter of its JSON's
+// length, rounded), each share rounded down.
+func toolShares(defs []providers.ToolDef, total int64) map[string]int64 {
+	weights := make([]int64, len(defs))
+	var sum int64
+	for i, d := range defs {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		schema := d.InputSchema
+		var compact bytes.Buffer
+		if json.Compact(&compact, schema) == nil {
+			schema = compact.Bytes()
+		}
+		_ = enc.Encode(struct {
+			Name        string          `json:"name"`
+			Description string          `json:"description"`
+			InputSchema json.RawMessage `json:"input_schema"`
+		}{d.Name, d.Description, schema})
+		weights[i] = (int64(utf16Len(strings.TrimRight(buf.String(), "\n"))) + 2) / 4
+		sum += weights[i]
+	}
+	out := make(map[string]int64, len(defs))
+	for i, d := range defs {
+		if sum > 0 {
+			out[d.Name] = total * weights[i] / sum
+		}
+	}
+	return out
+}
+
+// sinceLastResponse is the text of the messages after the last one of
+// the assistant ("" when it is the last, or there is none).
+func sinceLastResponse(msgs []providers.Message) string {
+	last := -1
+	for i, m := range msgs {
+		if m.Role == providers.RoleAssistant {
+			last = i
+		}
+	}
+	if last < 0 || last+1 >= len(msgs) {
+		return ""
+	}
+	if text := conversationText(msgs[last+1:]); text != countPlaceholder {
+		return text
+	}
+	return ""
 }
 
 // listingText is the text Claude Code 2.1.353's /context counts for the

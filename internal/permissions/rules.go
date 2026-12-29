@@ -532,6 +532,77 @@ func ruleMatches(r PolicyRule, q Query) bool {
 	return true
 }
 
+// partsAllowed is the allow answer for a compound shell command that no
+// single rule covers: each of its commands is either a read-only command
+// that runs without asking or one an allow rule on a command matches.
+// Claude Code 2.1.358 (live): after "Yes, and allow access to /etc and
+// exit 3 commands" saved Read(//etc/**) and Bash(exit 3), `ls /etc; exit
+// 3` and `cat /etc/hostname; exit 3` run without asking; after "Yes, and
+// don't ask again for make test * and make install * commands", `make
+// test && make install` does. It returns a rule that matched a command.
+// A command line with a variable, a substitution, a redirection, a
+// background job or a `cd` is not read this way: it asks.
+func partsAllowed(q Query, rs RuleSet, floor string) *PolicyRule {
+	if !isShellTool(q.Effects) {
+		return nil
+	}
+	p := parseShell(strings.TrimSpace(q.Resource))
+	if p.Opaque || p.Background || len(p.Redirects) > 0 || len(p.Inputs) > 0 || len(p.Segments) < 2 {
+		return nil
+	}
+	var last *PolicyRule
+	for _, seg := range p.Segments {
+		if len(seg) == 0 || seg[0] == "cd" || seg[0] == "pushd" || seg[0] == "popd" {
+			return nil
+		}
+		pq := q
+		pq.Resource = strings.Join(seg, " ")
+		if pp := parseShell(pq.Resource); pp.Opaque || pp.Background || len(pp.Redirects) > 0 || len(pp.Inputs) > 0 || len(pp.Segments) != 1 {
+			return nil // quoted text that reads as more than one command
+		}
+		// A deny or ask rule that names this command alone ("Bash(exit
+		// 3)" does not match the whole line) leaves the line asking.
+		for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace, rs.Settings} {
+			if bestMatch(layer, pq, func(r PolicyRule) bool { return r.Effect != Allow }) != nil {
+				return nil
+			}
+		}
+		// The daemon configuration's rules too: a deny rule, or an ask
+		// rule that names a command. Its ask rule on the whole tool is
+		// the default an allow rule on a command answers, as it does
+		// for that command alone.
+		if bestMatch(rs.Config, pq, func(r PolicyRule) bool {
+			return r.Effect == Deny || (r.Effect != Allow && r.ResourcePattern != "" && r.ResourcePattern != "*")
+		}) != nil {
+			return nil
+		}
+		if readOnlyShellCall(pq, rs, floor) {
+			continue
+		}
+		r := commandAllowRule(pq, rs)
+		if r == nil {
+			return nil
+		}
+		last = r
+	}
+	return last
+}
+
+// commandAllowRule returns an allow rule on a command ("Bash(make test
+// *)", not a rule on the whole tool) of a grant or of the settings that
+// matches the one command of q.
+func commandAllowRule(q Query, rs RuleSet) *PolicyRule {
+	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace, rs.Settings} {
+		for i := range layer {
+			r := &layer[i]
+			if r.Effect == Allow && r.Match == "" && r.ResourcePattern != "" && r.ResourcePattern != "*" && ruleMatches(*r, q) {
+				return r
+			}
+		}
+	}
+	return nil
+}
+
 // matchSpellings applies match to the spellings of a path: an allow
 // rule must match all of them, an ask or deny rule one.
 func matchSpellings(r PolicyRule, spellings []string, match func(string) bool) bool {
@@ -1015,6 +1086,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	}
 	if r := unionAllow(q, rs); r != nil {
 		return decide(Allow, r.Source, r, "matched "+ruleLabel(r))
+	}
+	if r := partsAllowed(q, rs, floor); r != nil {
+		return decide(Allow, r.Source, r, "matched "+ruleLabel(r)+" and the rules of the other commands")
 	}
 	if r := bestMatch(rs.Config, q, notDeny); r != nil {
 		return decide(r.Effect, r.Source, r, "matched "+ruleLabel(r))

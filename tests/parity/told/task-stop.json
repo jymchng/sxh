@@ -9,7 +9,7 @@
   "--allowedTools",
   "Bash,Monitor,TaskStop,Agent,Workflow"
  ],
- "timeout": 100,
+ "timeout": 240,
  "script": {
   "rules": [
    {

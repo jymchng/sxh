@@ -109,7 +109,7 @@ func TestTaskToolErrors(t *testing.T) {
 		{"TaskCreate", `{"subject":"  "}`, "InputValidationError: TaskCreate failed due to the following issue:\nThe required parameter `description` is missing"},
 		{"TaskGet", `{"taskId":1}`, "InputValidationError: TaskGet failed due to the following issue:\nThe parameter `taskId` type is expected as `string` but provided as `number`"},
 		{"TaskList", `{"x":1}`, "InputValidationError: TaskList failed due to the following issue:\nAn unexpected parameter `x` was provided"},
-		{"TaskUpdate", `{"taskId":"1","status":"done"}`, "InputValidationError: TaskUpdate failed due to the following issue:\nThe parameter `status` matches none of the accepted forms"},
+		{"TaskUpdate", `{"taskId":"1","status":"done"}`, taskStatusIssue},
 	}
 	for _, c := range cases {
 		res := runTask(t, tt[c.tool], c.in)
@@ -144,10 +144,12 @@ func TestTaskHooksBlock(t *testing.T) {
 }
 
 // Claude Code 2.1.341 (captured live): a blank subject with a
-// description creates the task; the result line ends at the colon.
+// description creates the task. 2.1.358 (request log,
+// tests/parity/told/auto-tasklist): the line carries the subject as
+// given, so an empty one leaves "successfully: " with its space.
 func TestTaskCreateBlankSubject(t *testing.T) {
 	tt, _ := taskTools(t, nil)
-	if res := runTask(t, tt["TaskCreate"], `{"subject":"   ","description":"blank one"}`); res.IsError || res.Output != "Task #1 created successfully:" {
+	if res := runTask(t, tt["TaskCreate"], `{"subject":"   ","description":"blank one"}`); res.IsError || res.Output != "Task #1 created successfully:    " {
 		t.Fatalf("%+v", res)
 	}
 	if res := runTask(t, tt["TaskCreate"], `{"description":"only desc"}`); res.IsError || res.Output != "Task #2 created successfully: only desc" {

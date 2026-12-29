@@ -1,0 +1,5 @@
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────────────────────────
+  ctrl+f to find            ctrl+j to add a line    esc to quit
+  alt+↑/↓ to jump groups    @ to mention            ? to close
+  ctrl+s to switch views    alt+1-4 to open

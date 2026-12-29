@@ -546,6 +546,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 	// thinking, forgotten if the endpoint refuses it.
 	var replayed []string
 	toolNames := providers.ToolNames(msgs)
+	apart := map[int]bool{} // the wire messages nothing joins
 	for _, m := range msgs {
 		am := anthropicMessage{Role: string(m.Role)}
 		if replayThinking && m.Role == providers.RoleAssistant {
@@ -639,7 +640,7 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		if len(am.Content) == 0 {
 			continue
 		}
-		if n := len(body.Messages); am.Role == "user" && n > 0 && (holdsToolResult(body.Messages[n-1]) || body.Messages[n-1].Role == "user") {
+		if n := len(body.Messages); am.Role == "user" && n > 0 && !apart[n-1] && (holdsToolResult(body.Messages[n-1]) || body.Messages[n-1].Role == "user") {
 			// Input taken at a tool round (a prompt or a command sent
 			// mid-turn, a hook's context) joins the user message of
 			// the tool results, as Claude Code sends it.
@@ -667,6 +668,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			}
 			prev.Content = append(prev.Content, am.Content...)
 			continue
+		}
+		if m.Apart && am.Role == "user" {
+			// The first reminder of a prompt's mentions stays a message
+			// of its own (providers.Message.Apart).
+			apart[len(body.Messages)] = true
 		}
 		body.Messages = append(body.Messages, am)
 	}
@@ -753,6 +759,12 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		heal.preset(&body)
 		noTokenCount = true
 	}
+	// CLAUDE_CODE_RETRY_GROUP_HEADER: one id for this request and its
+	// retries (the caller's, when it retries: providers.WithRetryGroup).
+	retryGroup := ""
+	if providers.EnvTruthy(lookup, providers.EnvRetryGroupHeader) {
+		retryGroup = providers.RetryGroup(ctx)
+	}
 	send := func() (*http.Response, error) {
 		f := facts
 		f.safeguards = a.sendsSafeguards(req, experimental)
@@ -777,7 +789,11 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 		}
 		f.scopeBeta = !a.betaRefused.Load()
 		f.contextManagement = facts.contextManagement && !a.contextRefused.Load() && !heal.noContext
-		f.toolSearch = undoDefer != nil
+		// The beta goes with the ToolSearch tool itself: a tool list
+		// without it (--tools Bash,Read) still marks the placeholder as
+		// deferred, without the beta (Claude Code 2.1.358, live, parity
+		// run oddcli/tools-list).
+		f.toolSearch = undoDefer != nil && offersToolSearch(body.Tools)
 		f.effort = body.OutputConfig != nil && body.OutputConfig.Effort != ""
 		f.thinkingDisplayed = body.Thinking != nil && body.Thinking.Display != ""
 		f.updates = body.Thinking != nil && body.Thinking.Display == "updates"
@@ -798,6 +814,9 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 			httpReq.Header.Set("anthropic-version", a.version)
 			setAuth(httpReq, header, lookup, apiKey, *keySrc)
 			a.setBetas(httpReq.Header, names)
+			if retryGroup != "" {
+				httpReq.Header.Set(providers.RetryGroupHeader, retryGroup)
+			}
 			return httpReq, nil
 		})
 		if err != nil {

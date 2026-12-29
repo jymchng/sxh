@@ -1,0 +1,511 @@
+{
+ "name": "auto-agent-files-b",
+ "description": "Custom agents from files, one field each (b)",
+ "prompt": "zac go",
+ "modes": [
+  "text"
+ ],
+ "files": {
+  ".git/HEAD": "ref: refs/heads/main\n",
+  ".git/config": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n",
+  ".git/objects/.keep": "",
+  ".git/refs/.keep": "",
+  ".claude/agents/ztools.md": "---\nname: ztools\ndescription: The ztools agent\ntools: Read, Grep, Bash\n---\nYou are the ztools agent.\n",
+  ".sxh/agents/ztools.md": "---\nname: ztools\ndescription: The ztools agent\ntools: Read, Grep, Bash\n---\nYou are the ztools agent.\n",
+  ".claude/agents/ztoolslist.md": "---\nname: ztoolslist\ndescription: The ztoolslist agent\ntools:\n  - Read\n  - Bash(echo *)\n  - NoSuchTool\n---\nYou are the ztoolslist agent.\n",
+  ".sxh/agents/ztoolslist.md": "---\nname: ztoolslist\ndescription: The ztoolslist agent\ntools:\n  - Read\n  - Bash(echo *)\n  - NoSuchTool\n---\nYou are the ztoolslist agent.\n",
+  ".claude/agents/zdis.md": "---\nname: zdis\ndescription: The zdis agent\ndisallowedTools: Bash, Write, Edit\n---\nYou are the zdis agent.\n",
+  ".sxh/agents/zdis.md": "---\nname: zdis\ndescription: The zdis agent\ndisallowedTools: Bash, Write, Edit\n---\nYou are the zdis agent.\n",
+  ".claude/agents/zboth.md": "---\nname: zboth\ndescription: The zboth agent\ntools: Read, Bash, Write\ndisallowedTools: Bash\n---\nYou are the zboth agent.\n",
+  ".sxh/agents/zboth.md": "---\nname: zboth\ndescription: The zboth agent\ntools: Read, Bash, Write\ndisallowedTools: Bash\n---\nYou are the zboth agent.\n",
+  ".claude/agents/zstar.md": "---\nname: zstar\ndescription: The zstar agent\ntools: \"*\"\n---\nYou are the zstar agent.\n",
+  ".sxh/agents/zstar.md": "---\nname: zstar\ndescription: The zstar agent\ntools: \"*\"\n---\nYou are the zstar agent.\n",
+  ".claude/agents/zagent.md": "---\nname: zagent\ndescription: The zagent agent\ntools: Read, Agent, Agent(ztools)\n---\nYou are the zagent agent.\n",
+  ".sxh/agents/zagent.md": "---\nname: zagent\ndescription: The zagent agent\ntools: Read, Agent, Agent(ztools)\n---\nYou are the zagent agent.\n",
+  ".claude/agents/zhaiku.md": "---\nname: zhaiku\ndescription: The zhaiku agent\nmodel: haiku\n---\nYou are the zhaiku agent.\n",
+  ".sxh/agents/zhaiku.md": "---\nname: zhaiku\ndescription: The zhaiku agent\nmodel: haiku\n---\nYou are the zhaiku agent.\n",
+  ".claude/agents/zinherit.md": "---\nname: zinherit\ndescription: The zinherit agent\nmodel: inherit\n---\nYou are the zinherit agent.\n",
+  ".sxh/agents/zinherit.md": "---\nname: zinherit\ndescription: The zinherit agent\nmodel: inherit\n---\nYou are the zinherit agent.\n",
+  ".claude/agents/zfull.md": "---\nname: zfull\ndescription: The zfull agent\nmodel: claude-opus-4-8\n---\nYou are the zfull agent.\n",
+  ".sxh/agents/zfull.md": "---\nname: zfull\ndescription: The zfull agent\nmodel: claude-opus-4-8\n---\nYou are the zfull agent.\n",
+  ".claude/agents/zbadmodel.md": "---\nname: zbadmodel\ndescription: The zbadmodel agent\nmodel: nonsense-model\n---\nYou are the zbadmodel agent.\n",
+  ".sxh/agents/zbadmodel.md": "---\nname: zbadmodel\ndescription: The zbadmodel agent\nmodel: nonsense-model\n---\nYou are the zbadmodel agent.\n",
+  ".claude/agents/zaccept.md": "---\nname: zaccept\ndescription: The zaccept agent\npermissionMode: acceptEdits\n---\nYou are the zaccept agent.\n",
+  ".sxh/agents/zaccept.md": "---\nname: zaccept\ndescription: The zaccept agent\npermissionMode: acceptEdits\n---\nYou are the zaccept agent.\n",
+  ".claude/agents/zbypass.md": "---\nname: zbypass\ndescription: The zbypass agent\npermissionMode: bypassPermissions\n---\nYou are the zbypass agent.\n",
+  ".sxh/agents/zbypass.md": "---\nname: zbypass\ndescription: The zbypass agent\npermissionMode: bypassPermissions\n---\nYou are the zbypass agent.\n",
+  ".claude/agents/zbadmode.md": "---\nname: zbadmode\ndescription: The zbadmode agent\npermissionMode: whatever\n---\nYou are the zbadmode agent.\n",
+  ".sxh/agents/zbadmode.md": "---\nname: zbadmode\ndescription: The zbadmode agent\npermissionMode: whatever\n---\nYou are the zbadmode agent.\n",
+  ".claude/agents/zmemuser.md": "---\nname: zmemuser\ndescription: The zmemuser agent\nmemory: user\n---\nYou are the zmemuser agent.\n",
+  ".sxh/agents/zmemuser.md": "---\nname: zmemuser\ndescription: The zmemuser agent\nmemory: user\n---\nYou are the zmemuser agent.\n",
+  ".claude/agents/zmemproject.md": "---\nname: zmemproject\ndescription: The zmemproject agent\nmemory: project\n---\nYou are the zmemproject agent.\n",
+  ".sxh/agents/zmemproject.md": "---\nname: zmemproject\ndescription: The zmemproject agent\nmemory: project\n---\nYou are the zmemproject agent.\n",
+  ".claude/agents/zmemlocal.md": "---\nname: zmemlocal\ndescription: The zmemlocal agent\nmemory: local\n---\nYou are the zmemlocal agent.\n",
+  ".sxh/agents/zmemlocal.md": "---\nname: zmemlocal\ndescription: The zmemlocal agent\nmemory: local\n---\nYou are the zmemlocal agent.\n",
+  ".claude/agents/zmembad.md": "---\nname: zmembad\ndescription: The zmembad agent\nmemory: nowhere\n---\nYou are the zmembad agent.\n",
+  ".sxh/agents/zmembad.md": "---\nname: zmembad\ndescription: The zmembad agent\nmemory: nowhere\n---\nYou are the zmembad agent.\n",
+  ".claude/agents/zwt.md": "---\nname: zwt\ndescription: The zwt agent\nisolation: worktree\n---\nYou are the zwt agent.\n",
+  ".sxh/agents/zwt.md": "---\nname: zwt\ndescription: The zwt agent\nisolation: worktree\n---\nYou are the zwt agent.\n",
+  ".claude/agents/zturns.md": "---\nname: zturns\ndescription: The zturns agent\nmaxTurns: 1\n---\nYou are the zturns agent.\n",
+  ".sxh/agents/zturns.md": "---\nname: zturns\ndescription: The zturns agent\nmaxTurns: 1\n---\nYou are the zturns agent.\n",
+  ".claude/agents/zeffort.md": "---\nname: zeffort\ndescription: The zeffort agent\neffort: low\n---\nYou are the zeffort agent.\n",
+  ".sxh/agents/zeffort.md": "---\nname: zeffort\ndescription: The zeffort agent\neffort: low\n---\nYou are the zeffort agent.\n",
+  ".claude/agents/zcolor.md": "---\nname: zcolor\ndescription: The zcolor agent\ncolor: purple\n---\nYou are the zcolor agent.\n",
+  ".sxh/agents/zcolor.md": "---\nname: zcolor\ndescription: The zcolor agent\ncolor: purple\n---\nYou are the zcolor agent.\n",
+  ".claude/agents/zbg.md": "---\nname: zbg\ndescription: The zbg agent\nbackground: true\n---\nYou are the zbg agent.\n",
+  ".sxh/agents/zbg.md": "---\nname: zbg\ndescription: The zbg agent\nbackground: true\n---\nYou are the zbg agent.\n",
+  ".claude/agents/zinit.md": "---\nname: zinit\ndescription: The zinit agent\ninitialPrompt: Start by saying hello.\n---\nYou are the zinit agent.\n",
+  ".sxh/agents/zinit.md": "---\nname: zinit\ndescription: The zinit agent\ninitialPrompt: Start by saying hello.\n---\nYou are the zinit agent.\n",
+  ".claude/agents/zskills.md": "---\nname: zskills\ndescription: The zskills agent\nskills:\n  - zsk\n  - nosuchskill\n---\nYou are the zskills agent.\n",
+  ".sxh/agents/zskills.md": "---\nname: zskills\ndescription: The zskills agent\nskills:\n  - zsk\n  - nosuchskill\n---\nYou are the zskills agent.\n",
+  ".claude/agents/zmcp.md": "---\nname: zmcp\ndescription: The zmcp agent\nmcpServers:\n  - nosuchserver\n---\nYou are the zmcp agent.\n",
+  ".sxh/agents/zmcp.md": "---\nname: zmcp\ndescription: The zmcp agent\nmcpServers:\n  - nosuchserver\n---\nYou are the zmcp agent.\n",
+  ".claude/agents/zempty.md": "---\nname: zempty\ndescription: The zempty agent\n---\n",
+  ".sxh/agents/zempty.md": "---\nname: zempty\ndescription: The zempty agent\n---\n",
+  ".claude/agents/zlong.md": "---\nname: zlong\ndescription: The zlong agent\n---\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\n",
+  ".sxh/agents/zlong.md": "---\nname: zlong\ndescription: The zlong agent\n---\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\nLine of the long agent prompt.\n",
+  ".claude/agents/zwhen.md": "---\nname: zwhen\ndescription: \"Use when: things happen.\\nSecond line <example>x</example>\"\nwhenToUse: never mind\n---\nBody of zwhen.\n",
+  ".sxh/agents/zwhen.md": "---\nname: zwhen\ndescription: \"Use when: things happen.\\nSecond line <example>x</example>\"\nwhenToUse: never mind\n---\nBody of zwhen.\n",
+  ".claude/skills/zsk/SKILL.md": "---\nname: zsk\ndescription: The zsk skill\n---\nDo the zsk thing.\n",
+  ".sxh/skills/zsk/SKILL.md": "---\nname: zsk\ndescription: The zsk skill\n---\nDo the zsk thing.\n",
+  "CLAUDE.md": "# Rules\n- Rule one\n"
+ },
+ "timeout": 240,
+ "args": [
+  "--allowedTools",
+  "Bash,Read,Agent"
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "kid-zackid-zturns",
+    "match": {
+     "prompt": "zackid zturns",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo turn one",
+        "description": "e"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid-zackid-zturns",
+    "match": {
+     "prompt": "zackid zturns",
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo turn two",
+        "description": "e"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid-zackid-zdis",
+    "match": {
+     "prompt": "zackid zdis",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo denied?",
+        "description": "e"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid-zackid-zplan",
+    "match": {
+     "prompt": "zackid zplan",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Write",
+       "input": {
+        "file_path": "{{ws}}/plan-out.txt",
+        "content": "x\n"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid-zackid-zhooks",
+    "match": {
+     "prompt": "zackid zhooks",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "echo from zhooks",
+        "description": "e"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "kid-zackid",
+    "match": {
+     "prompt": "zackid"
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "kid report"
+      }
+     ]
+    }
+   },
+   {
+    "name": "s00",
+    "match": {
+     "prompt": "zac go",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zinit",
+        "prompt": "zackid zinit: say hi",
+        "subagent_type": "zinit"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s01",
+    "match": {
+     "prompt": "zac go",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zlong",
+        "prompt": "zackid zlong: say hi",
+        "subagent_type": "zlong"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s02",
+    "match": {
+     "prompt": "zac go",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zmcp",
+        "prompt": "zackid zmcp: say hi",
+        "subagent_type": "zmcp"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s03",
+    "match": {
+     "prompt": "zac go",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zmembad",
+        "prompt": "zackid zmembad: say hi",
+        "subagent_type": "zmembad"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s04",
+    "match": {
+     "prompt": "zac go",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zmemlocal",
+        "prompt": "zackid zmemlocal: say hi",
+        "subagent_type": "zmemlocal"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s05",
+    "match": {
+     "prompt": "zac go",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zmemproject",
+        "prompt": "zackid zmemproject: say hi",
+        "subagent_type": "zmemproject"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s06",
+    "match": {
+     "prompt": "zac go",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zmemuser",
+        "prompt": "zackid zmemuser: say hi",
+        "subagent_type": "zmemuser"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s07",
+    "match": {
+     "prompt": "zac go",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zskills",
+        "prompt": "zackid zskills: say hi",
+        "subagent_type": "zskills"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s08",
+    "match": {
+     "prompt": "zac go",
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zstar",
+        "prompt": "zackid zstar: say hi",
+        "subagent_type": "zstar"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s09",
+    "match": {
+     "prompt": "zac go",
+     "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run ztools",
+        "prompt": "zackid ztools: say hi",
+        "subagent_type": "ztools"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s10",
+    "match": {
+     "prompt": "zac go",
+     "step": 10,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run ztoolslist",
+        "prompt": "zackid ztoolslist: say hi",
+        "subagent_type": "ztoolslist"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s11",
+    "match": {
+     "prompt": "zac go",
+     "step": 11,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zturns",
+        "prompt": "zackid zturns: say hi",
+        "subagent_type": "zturns"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s12",
+    "match": {
+     "prompt": "zac go",
+     "step": 12,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zwhen",
+        "prompt": "zackid zwhen: say hi",
+        "subagent_type": "zwhen"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "s13",
+    "match": {
+     "prompt": "zac go",
+     "step": 13,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Agent",
+       "input": {
+        "run_in_background": false,
+        "description": "run zwt",
+        "prompt": "zackid zwt: say hi",
+        "subagent_type": "zwt"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "any",
+    "match": {},
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok done"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -979,8 +979,8 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, mode dialMod
 	}
 	if err != nil {
 		ms := time.Since(began).Milliseconds()
-		log.debug(fmt.Sprintf("Connection failed after %dms: %v", ms, err))
-		log.error(fmt.Sprintf("Connection failed: %v", err))
+		log.debug(RedactURLs(fmt.Sprintf("Connection failed after %dms: %v", ms, err)))
+		log.error(RedactURLs(fmt.Sprintf("Connection failed: %v", err)))
 		p.failLocked(e, gen, err)
 		e.lost = false
 		e.mu.Unlock()
@@ -1041,7 +1041,7 @@ func (p *Pool) failLocked(e *entry, gen int, err error) {
 		}
 		e.failures = 0
 		e.state.Status = StatusNeedsAuth
-		e.state.Error = challenge.Error()
+		e.state.Error = RedactURLs(challenge.Error())
 		e.state.Challenge = challenge
 		e.state.Tools, e.state.Prompts, e.state.Resources, e.state.Skills = nil, nil, nil, nil
 		e.state.NextRetry = time.Time{}
@@ -1054,7 +1054,7 @@ func (p *Pool) failLocked(e *entry, gen int, err error) {
 	e.client = nil
 	e.failures++
 	e.state.Status = StatusFailed
-	e.state.Error = err.Error()
+	e.state.Error = RedactURLs(err.Error())
 	e.state.Tools, e.state.Prompts, e.state.Resources, e.state.Skills = nil, nil, nil, nil
 	delay := p.backoff(e.failures)
 	e.state.NextRetry = time.Now().Add(delay)
@@ -1108,7 +1108,7 @@ func (p *Pool) lostLocked(e *entry, gen int, c *Client) {
 	if err == nil {
 		err = ErrClosed
 	}
-	e.log.error(fmt.Sprintf("Connection closed: %v", err))
+	e.log.error(RedactURLs(fmt.Sprintf("Connection closed: %v", err)))
 	p.failLocked(e, gen, err)
 	e.lost = true
 }

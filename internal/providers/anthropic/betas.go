@@ -125,6 +125,20 @@ func interleavedThinking(model string) bool {
 	return !strings.Contains(strings.ToLower(model), "claude-3-")
 }
 
+// thinkingModel reports a model that thinks: every model but claude-3-*
+// (the rule of interleavedThinking, whatever the environment says).
+func thinkingModel(model string) bool { return interleavedThinking(model) }
+
+// offersToolSearch reports a tool list that holds ToolSearch.
+func offersToolSearch(ts []anthropicTool) bool {
+	for _, t := range ts {
+		if t.Name == "ToolSearch" {
+			return true
+		}
+	}
+	return false
+}
+
 // envFalse reports whether name is set to a false value.
 func envFalse(lookup func(string) (string, bool), name string) bool {
 	if lookup == nil {
@@ -228,7 +242,13 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 				head = append(head, betaInlineTools)
 			}
 		}
-		head = append(head, betaThinkingTokenCount)
+		// Not for a model without thinking (2.1.358, live, parity runs
+		// oddcli/model-odd3 and oddcli2/model-retired, model-claude3:
+		// claude-3-5-sonnet, claude-3-5-haiku and claude-3-haiku get
+		// claude-code-20250219 alone).
+		if thinkingModel(f.model) {
+			head = append(head, betaThinkingTokenCount)
+		}
 		if f.toolSearch {
 			head = append(head, betaAdvancedToolUse)
 		}

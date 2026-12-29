@@ -108,7 +108,20 @@ func (m *workspaceModule) modelNotice(ctx context.Context, info agent.TurnInfo, 
 	if m.envSwitch(ctx, info.SessionID, envDisableEnvironmentInfo) {
 		return "", announced, nil
 	}
-	return modelNotice(ctx, info, announced)
+	text, state, err := modelNotice(ctx, info, announced)
+	if text != "" && err == nil && m.s.repos != nil {
+		// A Claude id typed in another case is called in lower case and
+		// told as typed (Claude Code 2.1.358, live, parity run
+		// oddcli/model-odd9: --model CLAUDE-OPUS-5-6 sends
+		// claude-opus-5-6 and says "The exact model ID is
+		// CLAUDE-OPUS-5-6").
+		if sess, serr := m.s.SessionGet(ctx, info.SessionID); serr == nil {
+			if _, typed := m.s.ModelSelection(sess); typed != info.Model && strings.EqualFold(strings.TrimSpace(typed), info.Model) {
+				text = ccprompt.ModelNotice(strings.TrimSpace(typed))
+			}
+		}
+	}
+	return text, state, err
 }
 
 // dateNotice is the date notice, unless the date is off.
@@ -130,6 +143,7 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 	if r, err := m.s.WorkspaceRoots(ctx, info.SessionID); err == nil {
 		roots = r.Roots
 	}
+	roots = withSettingsDirs(roots, m.s.settingsDirs(info.SessionID, info.WorkspacePath))
 	sh := shellenv.Detect(m.s.cfg.Tools.Shell, os.Getenv("SHELL"))
 	shell := sh.EnvironmentName(os.Getenv("SHELL"))
 	cwd := info.WorkspacePath
@@ -142,14 +156,15 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 			worktree = worktree || worktreeSessionOf(sess) != nil || launchWorktreeOf(sess) != nil
 		}
 	}
-	body := environmentBody(worktree, isGitRepo(info.WorkspacePath), cwd, roots, shell)
+	repo := announcedRepo(announced, cwd, isGitRepo(info.WorkspacePath))
+	body := environmentBody(worktree, repo, cwd, roots, shell)
 	if len(m.s.sessionToolsDefinitions(ctx, info)) == 0 {
 		body += "\n - " + EnvNoTools
 	}
 	if body == announced {
 		return "", announced, nil
 	}
-	if delta, ok := environmentDelta(worktree, isGitRepo(info.WorkspacePath), cwd, shell, announced, roots); ok {
+	if delta, ok := environmentDelta(worktree, repo, cwd, shell, announced, roots); ok {
 		return delta, body, nil
 	}
 	head := "# Environment"
@@ -157,6 +172,26 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 		head = "# Environment update"
 	}
 	return head + "\nYou have been invoked in the following environment: \n" + body, body, nil
+}
+
+// announcedRepo is whether the environment says the directory is a git
+// repository: what was announced for cwd stays said while the session
+// is in it. Claude Code 2.1.358 looks once (live,
+// tests/parity/told/auto-worktree: after `git init` in the working
+// directory the next request has no "# Environment update", and
+// EnterWorktree still answers "not in a git repository").
+func announcedRepo(announced, cwd string, now bool) bool {
+	first, rest, _ := strings.Cut(announced, "\n")
+	if old, ok := strings.CutPrefix(first, primaryDirLine); !ok || old != cwd {
+		return now
+	}
+	switch {
+	case strings.HasPrefix(rest, " - Is a git repository: true\n"), strings.Contains(rest, "\n - Is a git repository: true\n"):
+		return true
+	case strings.HasPrefix(rest, " - Is a git repository: false\n"), strings.Contains(rest, "\n - Is a git repository: false\n"):
+		return false
+	}
+	return now
 }
 
 // environmentDelta is Claude Code's "# Environment update" when only the
@@ -422,4 +457,28 @@ func dateNotice(_ context.Context, _ agent.TurnInfo, announced string) (string, 
 		return "Today's date is " + date + ".", date, nil
 	}
 	return "The date has changed. Today's date is now " + date + ". No need to announce the new date — the user's own clock shows it.", date, nil
+}
+
+// settingsDirs are permissions.additionalDirectories of the session's
+// settings, as absolute paths (nil without the settings module).
+func (s *Services) settingsDirs(sessionID, workspacePath string) []string {
+	if m := s.settingsMod(); m != nil && sessionID != "" && workspacePath != "" {
+		return m.dirs(sessionID, workspacePath)
+	}
+	return nil
+}
+
+// withSettingsDirs is roots with the directories of the settings'
+// permissions.additionalDirectories that exist and are not listed yet:
+// Claude Code 2.1.358 names them under "Additional working directories"
+// as it names those of --add-dir (live, parity run oddsettings/add-dirs:
+// ["/tmp", "/nonexistent/x"] lists /tmp alone).
+func withSettingsDirs(roots, dirs []string) []string {
+	for _, d := range dirs {
+		if st, err := os.Stat(d); err != nil || !st.IsDir() || slices.Contains(roots, d) {
+			continue
+		}
+		roots = append(roots[:len(roots):len(roots)], d)
+	}
+	return roots
 }

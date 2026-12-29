@@ -1,0 +1,46 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [2m[37mv2.1.358[0m
+[91m▝▜[40m█████[49m█▀[39m  [2m[37mOpus 5.6 · API Usage Billing[0m
+[91m ▝▝   ▝▝ [39m  [2m[37m~/ws/proj[0m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSelect model[0m
+  [2m[37mYour pick is the default for new sessions. For other models, use --model.[0m
+
+  [94m❯[39m [2m[37m1. [0m[92mDefault (recommended)[39m [92m✔[39m  [2m[37mUse the default model (currently [0m[91mOpus 5.6[2m[37m) · $4/$20 per Mtok[0m
+    [2m[37m2. [0mOpus                     [91mOpus 5.6[2m[37m · For complex work and everyday tasks · $4/$20 per Mtok[0m
+    [2m[37m3. [0mFable                    [2m[37mFable 5.2 · For your toughest challenges · $8/$40 per Mtok[0m
+    [2m[37m4. [0mSonnet                   [2m[37mSonnet 5.6 · Most efficient for simpler tasks · $2/$10 per Mtok[0m
+    [2m[37m5. [0mHaiku                    [2m[37mHaiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok [0m
+                                [2m[37m($0.50/$2.50 for prompts over 100k)[0m
+
+  [91m◐[2m[37m Medium effort (default) ←/→ to adjust[0m
+
+  [2m[37m↑/↓ to navigate · s to use this session only · enter to save · esc to cancel[0m

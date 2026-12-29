@@ -426,7 +426,10 @@ func (m *Model) composerRule(w int) string {
 		return m.renderRule(lead + strings.Repeat(m.g.Rule, w-term.Width(lead)))
 	}
 	title := m.comp.RuleTitle()
-	if n := m.s.Info().Name; title == "" && n != "" && m.s.Info().Metadata["name_source"] == "user" {
+	// A background session (one the agents view started) shows the
+	// name its row has there, a generated one too: Claude Code 2.1.358
+	// (live) draws `──── done. ─` over the prompt of such a session.
+	if n := m.s.Info().Name; title == "" && n != "" && (m.s.Info().Metadata["name_source"] == "user" || m.s.Config("background") == "true") {
 		title = term.Sanitize(n, term.Inline)
 	}
 	if m.comp.RuleTitle() == "" {

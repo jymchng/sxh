@@ -279,13 +279,22 @@ func renderPlanItem(it *state.Item, c transcript.RenderCtx) []string {
 
 // planCallRows replaces the ExitPlanMode call and its model-facing
 // result ("User has approved your plan. …") with Claude Code's rows
-// (REND-24); a call that raised no plan keeps the usual header and
-// result ("You are not in plan mode. …").
+// (REND-24); a call that raised no plan and failed ("You are not in
+// plan mode. …") shows its error alone.
 func planCallRows(call, result *state.Item, c transcript.RenderCtx) []string {
 	callID, _, _ := call.ToolCall()
 	in := planOfCall(c.S, callID)
 	if in == nil {
-		return planSubmittedRows(result, c)
+		if rows := planSubmittedRows(result, c); rows != nil || result == nil || c.O.Detailed {
+			return rows
+		}
+		// Claude Code 2.1.358 (live): a call outside plan mode has no
+		// row of its own; its error hangs under the row before it,
+		// whole, on as many rows as it takes.
+		if r := result.ResultInfo(); r.IsError && strings.TrimSpace(r.Shown) != "" {
+			return transcript.ErrorResultRows(r.Shown, c)
+		}
+		return nil
 	}
 	if in.Pending() {
 		return nil

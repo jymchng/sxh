@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -37,6 +38,10 @@ const (
 	MetaWorktreeBase = "worktree_base"
 )
 
+// noAgentWorktree is Claude Code 2.1.358's answer to isolation
+// "worktree" outside a repository (live, told/auto-agent-inputs).
+const noAgentWorktree = "Cannot create agent worktree: not in a git repository and no WorktreeCreate hooks are configured. Configure WorktreeCreate/WorktreeRemove hooks in settings.json to use worktree isolation with other VCS systems. A mod that hooks vcs.isolate can also work, if mods can run here and it loads."
+
 // isolationWorktree makes the worktree of an isolated subagent of a
 // session whose workspace is dir, and returns the metadata to record.
 // prepare fills the settings-driven fields of the spec (nil = none).
@@ -46,7 +51,7 @@ func isolationWorktree(ctx context.Context, dir string, prepare func(workspace.W
 		top, err = dir, nil // another version control system's hook
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf(`Cannot create a worktree for the agent: %s is not in a git repository. Leave isolation out to run the agent in the current directory.`, dir)
+		return "", nil, errors.New(noAgentWorktree)
 	}
 	var b [4]byte
 	_, _ = rand.Read(b[:])

@@ -1,0 +1,60 @@
+
+[38;5;174m ▐[48;5;16m▛███▛█[39m[49m   [1mClaude Code[0m [38;5;240mv2.1.358[39m
+[38;5;174m▝▜[48;5;16m█████[49m█▀[39m  [38;5;240mOpus 5.6 · API Usage Billing[39m
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;240m~/ws/proj[39m
+
+
+[38;5;240m[48;5;255m❯[39m [38;5;16m/clear[39m
+
+[38;5;240m❯ [38;5;16mkw-sql=[39m
+
+[38;5;29m[49m●[39m [1mWrite[0m(/HOME/.cache/sxh-colours-tmp/L/s-light-256/cc/ws/proj/new.sql)
+[38;5;240m  ⎿  [39mWrote [1m19[0m lines to [1m/HOME/.cache/sxh-colours-tmp/L/s-light-256/cc/ws/proj/new.sql[0m
+     [2m  1 [0m[38;5;241m-- Orders per customer[39m
+     [2m  2 [0m[38;5;125mCREATE TABLE[39m IF [38;5;125mNOT[39m [38;5;125mEXISTS[39m orders (
+     [2m  3 [0m    id          [38;5;25mBIGINT[39m [38;5;125mPRIMARY KEY[39m,
+     [2m  4 [0m    customer_id [38;5;25mINTEGER[39m [38;5;125mNOT NULL[39m [38;5;125mREFERENCES[39m customers(id),
+     [2m  5 [0m    total       [38;5;25mNUMERIC[39m([38;5;25m10[39m, [38;5;25m2[39m) [38;5;125mDEFAULT[39m [38;5;25m0.00[39m,
+     [2m  6 [0m    created_at  [38;5;25mTIMESTAMP[39m [38;5;125mDEFAULT[39m [38;5;25mCURRENT_TIMESTAMP[39m
+     [2m  7 [0m);
+     [2m  8 [0m
+     [2m  9 [0m[38;5;125mSELECT[39m c.name, [38;5;25mCOUNT[39m(o.id) [38;5;125mAS[39m orders, [38;5;25mSUM[39m(o.total) [38;5;125mAS[39m spent
+     [2m 10 [0m[38;5;125mFROM[39m customers [38;5;125mAS[39m c
+     [2m 11 [0m[38;5;125mLEFT[39m [38;5;125mJOIN[39m orders o [38;5;125mON[39m o.customer_id [38;5;125m=[39m c.id
+     [2m 12 [0m[38;5;125mWHERE[39m o.created_at [38;5;125m>=[39m [38;5;18m'2026-01-01'[39m [38;5;125mAND[39m c.active [38;5;125m=[39m [38;5;25mTRUE[39m
+     [2m 13 [0m[38;5;125mGROUP[39m [38;5;125mBY[39m c.name
+     [2m 14 [0m[38;5;125mHAVING[39m [38;5;25mSUM[39m(o.total) [38;5;125m>[39m [38;5;25m100[39m
+     [2m 15 [0m[38;5;125mORDER[39m [38;5;125mBY[39m spent [38;5;125mDESC[39m
+     [2m 16 [0mLIMIT [38;5;25m10[39m;
+     [2m 17 [0m
+     [2m 18 [0m[38;5;125mUPDATE[39m orders [38;5;125mSET[39m total [38;5;125m=[39m total [38;5;125m*[39m [38;5;25m1.1[39m [38;5;125mWHERE[39m id [38;5;125mIN[39m ([38;5;25m1[39m, [38;5;25m2[39m, [38;5;25m3[39m);
+     [2m 19 [0m[38;5;241m/* done */[39m
+
+                                                                                     [38;5;240m05:29 PM[39m [38;5;240mclaude-opus-5-6[39m
+[38;5;16m●[39m All done.
+
+[38;5;240m✻[39m [38;5;240mBaked for 0s · done 5:29 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[2m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+[0m  [38;5;240mShowing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts[39m  [38;5;240mverbose

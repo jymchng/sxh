@@ -179,3 +179,13 @@ func TestDaemonStartLineBesideAWarning(t *testing.T) {
 		}
 	}
 }
+
+// The tag of the unrecognized-model signal line names the program.
+func TestSignalTagNormalized(t *testing.T) {
+	n := &normalizer{}
+	a := n.text(`[claude-code:unrecognized_model] {"model":"gpt-4","query_source":"sdk"}`)
+	b := n.text(`[sxh:unrecognized_model] {"model":"gpt-4","query_source":"sdk"}`)
+	if a != b || !strings.HasPrefix(a, "[<product>:unrecognized_model]") {
+		t.Fatalf("%q / %q", a, b)
+	}
+}

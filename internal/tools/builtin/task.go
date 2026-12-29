@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -180,6 +181,17 @@ var agentSchemaEdits = []string{}
 // agentModelEnum is the schema's model enum.
 var agentModelEnum = []string{"sonnet", "opus", "haiku", "fable"}
 
+// EmptyPrompt is what a child is sent when the call's prompt is empty
+// (Claude Code 2.1.358, live).
+const EmptyPrompt = "(no content)"
+
+// agentNameRE is the pattern of the Agent tool's name parameter in Claude
+// Code 2.1.358, and agentNameError what a name outside it answers (live,
+// told/auto-agent-inputs).
+var agentNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
+
+const agentNameError = "InputValidationError: [\n  {\n    \"origin\": \"string\",\n    \"code\": \"invalid_format\",\n    \"format\": \"regex\",\n    \"pattern\": \"/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/\",\n    \"path\": [\n      \"name\"\n    ],\n    \"message\": \"name must start with a letter or digit and contain only letters, digits, underscores, or hyphens (max 64 chars)\"\n  }\n]"
+
 // enumError is the input validation error of a value outside an enum.
 func enumError(param, got string, values []string) string {
 	q := make([]string, len(values))
@@ -245,12 +257,13 @@ func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	if err := arg(input, &in); err != nil {
 		return tools.Result{Output: "invalid input: " + err.Error(), IsError: true}, nil
 	}
+	// Claude Code 2.1.358 takes an empty description and an empty prompt
+	// (live, told/auto-agent-inputs): the schema only asks that both are
+	// there, the notice then reads `Agent "" finished` and the child is
+	// sent "(no content)".
 	in.Description = strings.Join(strings.Fields(in.Description), " ")
-	if in.Description == "" {
-		return tools.Result{Output: "description is required", IsError: true}, nil
-	}
 	if strings.TrimSpace(in.Prompt) == "" {
-		return tools.Result{Output: "prompt is required", IsError: true}, nil
+		in.Prompt = EmptyPrompt
 	}
 	if len(in.Description) > 200 {
 		in.Description = in.Description[:200]
@@ -263,9 +276,8 @@ func (t *taskTool) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	if in.Model = strings.TrimSpace(in.Model); in.Model != "" && !slices.Contains(agentModelEnum, in.Model) {
 		return tools.Result{Output: enumError("model", in.Model, agentModelEnum), IsError: true}, nil
 	}
-	in.Name = strings.Join(strings.Fields(in.Name), " ")
-	if len(in.Name) > 200 {
-		in.Name = in.Name[:200]
+	if in.Name != "" && !agentNameRE.MatchString(in.Name) {
+		return tools.Result{Output: agentNameError, IsError: true}, nil
 	}
 	if t.run == nil {
 		return tools.Result{Output: "subagents are not available in this daemon", IsError: true}, nil

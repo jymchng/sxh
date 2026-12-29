@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -310,8 +311,13 @@ func (r *realm) replaySummary() string {
 // guard runs f on the VM under the sync-timeout watchdog.
 func (r *realm) guard(f func() error) error { return r.loop.Guard(r.syncTO, f) }
 
+// timeoutMessage is Claude Code 2.1.358's failure of a script that runs
+// on without returning to the host (live, `while(true){}`,
+// tests/parity/told/auto-workflow-runs). Its bundle also holds
+// "… ms without yielding" for a script that keeps queueing promise jobs;
+// sxh's watchdog does not tell the two apart and gives this text for both.
 func (r *realm) timeoutMessage() string {
-	return fmt.Sprintf("Error: Script execution timed out after %dms without yielding", r.syncTO.Milliseconds())
+	return fmt.Sprintf("Error: Script execution timed out after %dms", r.syncTO.Milliseconds())
 }
 
 func (r *realm) run(body string) Result {
@@ -335,7 +341,7 @@ func (r *realm) run(body string) Result {
 	for _, p := range r.opts.SeedPhases {
 		r.announce(p, "")
 	}
-	prg, err := goja.Compile("workflow.js", wrapBody(body), true)
+	prg, err := goja.Compile(scriptFile, wrapBody(body), true)
 	if err != nil {
 		return Result{Error: "SyntaxError: " + syntaxMessage(err)}
 	}
@@ -394,7 +400,67 @@ func (r *realm) failed(err error) Result {
 
 // errorText is Claude Code's ir: "Name: message" and up to five stack
 // lines.
-func (r *realm) errorText(v goja.Value) string { return jsrt.ErrorText(v) }
+func (r *realm) errorText(v goja.Value) string { return stackAsClaudeCode(jsrt.ErrorText(v)) }
+
+// scriptFile is the name a workflow's script runs under.
+const scriptFile = "workflow.js"
+
+var (
+	stackFrameRE = regexp.MustCompile(`^\s*at (?:(\S+) \()?(\S+?):(\d+):(\d+)\(\d+\)\)?$`)
+	// wrapperColumn is where Claude Code 2.1.358's wrapper calls the
+	// script's body, and wrapperCaller the frame under it (live).
+	wrapperColumn = "1271"
+	wrapperCaller = "    at runInContext (native)"
+)
+
+// stackAsClaudeCode writes the stack lines of an error text the way
+// Claude Code 2.1.358's engine does (live,
+// tests/parity/told/auto-workflow-runs: `throw new Error('zwr boom')` on
+// line 2 reads "    at <anonymous> (workflow.js:2:7)", "    at
+// workflow.js:4:1271", "    at runInContext (native)"). An error the
+// harness raised (parallel('nope'), an unknown agent type) has no stack
+// lines there, so the lines are dropped when the first frame is not the
+// script's. Columns inside a line are the engine's and can differ.
+func stackAsClaudeCode(text string) string {
+	lines := strings.Split(text, "\n")
+	out := []string{lines[0]}
+	type frame struct{ fn, file, line, col string }
+	var frames []frame
+	for _, l := range lines[1:] {
+		m := stackFrameRE.FindStringSubmatch(l)
+		if m == nil {
+			if strings.HasPrefix(strings.TrimLeft(l, " \t"), "at ") {
+				frames = append(frames, frame{file: "?"})
+				continue
+			}
+			out = append(out, l) // a message of several lines
+			continue
+		}
+		frames = append(frames, frame{m[1], m[2], m[3], m[4]})
+	}
+	if len(frames) == 0 || frames[0].file != scriptFile {
+		return strings.Join(out, "\n")
+	}
+	last := -1
+	for i, f := range frames {
+		if f.file == scriptFile {
+			last = i
+		}
+	}
+	for i, f := range frames {
+		switch {
+		case f.file != scriptFile:
+			continue
+		case i == last && i > 0 && f.fn == "":
+			out = append(out, "    at "+scriptFile+":"+f.line+":"+wrapperColumn, wrapperCaller)
+		case f.fn == "":
+			out = append(out, "    at <anonymous> ("+scriptFile+":"+f.line+":"+f.col+")")
+		default:
+			out = append(out, "    at "+f.fn+" ("+scriptFile+":"+f.line+":"+f.col+")")
+		}
+	}
+	return strings.Join(out, "\n")
+}
 
 func syntaxMessage(err error) string { return jsrt.SyntaxMessage(err) }
 

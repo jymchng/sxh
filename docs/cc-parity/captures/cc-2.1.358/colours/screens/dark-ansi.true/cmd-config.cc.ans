@@ -1,0 +1,46 @@
+[91m ▝▝   ▝▝ [39m  [2m[37m~/ws/proj[0m
+
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  [1mSettings[0m  Status  [1;7m Config [0m  Usage   Stats
+
+  [94m⌕[39m [7mS[0;2m[37mearch settings…[0m
+
+  [2m[37m❯[0m Auto-compact                                [2m[37mon[0m
+    Auto-compact window                         [2m[37mauto (400k tokens) ›[0m
+    Idle compaction                             [2m[37mon[0m
+    Continue automatically at usage limit       [2m[37mon[0m
+    Switch models when a message is flagged     [2m[37mSwitch automatically ›[0m
+    Show tips                                   [2m[37mon
+[0m    Reduce motion                               [2m[37moff[0m
+    [2m[37mThinking mode[0m                               [2m[37mon
+[0m    Session recap                               [2m[37mon[0m
+    Rewind code (checkpoints)                   [2m[37mon[0m
+    Dynamic workflows                           [2m[37mon
+[0m    Ultracode keyword trigger                   [2m[37mon[0m
+    Dynamic workflow size                       [2m[37mmedium (default)[0m
+    Verbose output                              [2m[37moff[0m
+    Terminal progress bar                       [2m[37mon[0m
+    Show turn duration                          [2m[37mon[0m
+    Time format                                 [2m[37mauto ›[0m
+    Default permission mode                     [2m[37mAuto (default)[0m
+    Worktree base ref                           [2m[37mfresh[0m
+    Use auto mode during plan                   [2m[37mon
+[0m    Respect .gitignore in file picker           [2m[37mon[0m
+    Skip the /copy picker                       [2m[37moff[0m
+    Copy on select                              [2m[37mon[0m
+    Auto-scroll                                 [2m[37mon
+[0m    Open agents view by default                 [2m[37moff[0m
+    ← opens agents                              [2m[37mon[0m
+    Auto-update channel                         [2m[37mdisabled (set by env: DISABLE_AUTOUPDATER) ›[0m
+    Theme                                       [2m[37mDark mode (ANSI colors only) ›[0m
+    Local notifications                         [2m[37mAuto[0m
+    Output style                                [2m[37mdefault ›[0m
+    Language                                    [2m[37mDefault (English) ›[0m
+    Editor mode                                 [2m[37mnormal[0m
+    Question auto-continue timeout              [2m[37mnever[0m
+    Show last response in external editor       [2m[37moff[0m
+    Show PR status footer                       [2m[37mon[0m
+    Model                                       [2m[37mDefault (recommended) ›[0m
+    [2m[37m↓ 6 more[0m
+
+  [2m[37m↓ to navigate · ↑ to switch tabs · esc to go back[0m

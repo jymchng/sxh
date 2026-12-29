@@ -277,7 +277,9 @@ func (r *mdRenderer) quote(n *ast.Blockquote, w int) []sline {
 	bw := term.Width(bar) + 1
 	inner := r.blocks(n, w-bw, false)
 	qs := r.th.Spec(theme.Quote)
-	barSpan := tokSpan(r.th, theme.Subtle, bar)
+	// The bar is the text's colour, dim (Claude Code 2.1.358, live in
+	// every theme), not the grey of secondary text.
+	barSpan := span{text: bar, sp: theme.Spec{Faint: true}}
 	out := make([]sline, 0, len(inner))
 	for _, l := range inner {
 		nl := make(sline, 0, len(l)+2)
@@ -1022,7 +1024,7 @@ func CommandOutputLines(src string, w int, o Options) []string {
 		case marker == ">":
 			// A quote: the dim bar, the text in the quote style ("> To
 			// use a different editor, …" under /memory's "Opened …").
-			spans = []span{plainSpan(clean(pre[:strings.Index(pre, ">")])), tokSpan(r.th, theme.Subtle, r.g.Quote), plainSpan(" ")}
+			spans = []span{plainSpan(clean(pre[:strings.Index(pre, ">")])), {text: r.g.Quote, sp: theme.Spec{Faint: true}}, plainSpan(" ")}
 			qs := r.th.Spec(theme.Quote)
 			for _, sp := range r.inlineLine(rest) {
 				sp.sp = qs.Merge(sp.sp)

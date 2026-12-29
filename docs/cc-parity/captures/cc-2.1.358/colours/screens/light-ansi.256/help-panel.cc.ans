@@ -1,0 +1,46 @@
+
+[91m ▐[40m▛███▛█[39m[49m   [1mClaude Code[0m [90mv2.1.358[39m
+[91m▝▜[40m█████[49m█▀[39m  [90mOpus 5.6 · API Usage Billing[39m
+[91m ▝▝   ▝▝ [39m  [90m~/ws/proj[39m
+
+
+[35m[107m! [30mls[39m
+[90m[49m  ⎿  [39ma.txt
+     m.go
+     new.py
+
+[30m●[39m All done.
+
+[90m✻[39m [90mBrewed for 0s · done 5:21 PM[39m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m❯ [7m [0m
+[37m────────────────────────────────────────────────────────────────────────────────────────────────────
+[39m  [90m! for shell mode[39m        [90mesc twice to clear input[39m           [90mctrl+shift+_ to undo[39m
+  [90m/ for commands[39m          [90mshift+tab to cycle modes[39m           [90mctrl+z to suspend[39m
+  [90m@ for file paths[39m        [90mctrl+o to see full transcript[39m      [90mctrl+v to paste images[39m
+  [90m/btw for side question[39m  [90mctrl+t to toggle tasks[39m             [90malt+p to switch model[39m
+  [90mshift+← to select text[39m  [90mbackslash (\) then enter to add a[39m  [90mctrl+s to stash prompt[39m
+  [90mctrl+] to open the [39m     [90mline[39m                               [90mctrl+g to edit in $EDITOR[39m
+  [90mlink at the cursor[39m                                         [90m/keybindings to customize[39m
