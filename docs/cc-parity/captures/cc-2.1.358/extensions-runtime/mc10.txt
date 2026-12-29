@@ -1,0 +1,14 @@
+$ claude mcp add srv -- python3 /home/user/tmp/parity-ext-area1/srv/srv.py
+Added stdio MCP server srv with command: python3 /home/user/tmp/parity-ext-area1/srv/srv.py to local config
+File modified: /home/user/tmp/parity-ext-area1/rt/mc10/h/.claude/.claude.json [project: /home/user/tmp/parity-ext-area1/rt/mc10/w]
+[exit 0]
+$ claude -p 'do T_LATE' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}]
+tools 17
+result "finished T_LATE" success []
+[exit 0]
+$ claude -p 'do T_LATE' 
+mcp_servers [{"name": "srv", "source": "local", "status": "connected"}]
+tools 17
+result "finished T_LATE" success []
+[exit 0]

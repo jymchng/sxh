@@ -793,6 +793,9 @@ func (m *Module) viewFor(ctx context.Context, sessionID, workspace string, sessi
 		c := *snap
 		c.key = mcp.SessionKey(snap.key, owner)
 		snap = &c
+		// MCP_TIMEOUT and MCP_TOOL_TIMEOUT of the shell the session was
+		// started from (mcp_session_env.go).
+		m.applySessionMCPEnv(ctx, owner, c.key)
 	}
 	if sessionID != "" {
 		m.announceApprovals(ctx, sessionID, snap)

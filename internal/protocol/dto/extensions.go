@@ -57,6 +57,9 @@ type CommandInfo struct {
 	// list or menu (a user or project skill or command in bare mode, as
 	// Claude Code's --bare: "Skills still resolve via /skill-name").
 	Unlisted bool `json:"unlisted,omitempty"`
+	// Undescribed: a skill whose frontmatter gives no description
+	// (Description is its body's first line).
+	Undescribed bool `json:"undescribed,omitempty"`
 }
 
 // CommandsListResult is the result of commands.list.
@@ -69,6 +72,11 @@ type CommandsListResult struct {
 	// lists them, and typed as /name they get Claude Code's "This skill
 	// can only be invoked by …" answer, not "Unknown command".
 	ModelOnly []CommandInfo `json:"model_only,omitempty"`
+	// Disabled names the skills that skillOverrides turns off ("off"),
+	// with their other names: typed as /name they get Claude Code's
+	// 'Skill "<name>" is disabled via skillOverrides. …' answer and no
+	// turn (feature disabled_skills).
+	Disabled []CommandInfo `json:"disabled,omitempty"`
 	// CommandRunHooked: a hooks module of the session hooks command.run,
 	// so a built-in command the client runs asks first (commands.render
 	// {builtin}; feature mods_command_run).
@@ -182,7 +190,11 @@ type SkillRun struct {
 
 // SkillInfo is one skill.
 type SkillInfo struct {
-	Name        string `json:"name"`
+	Name string `json:"name"`
+	// DisplayName is the frontmatter's name when it differs from the
+	// folder's (Name): /plugin's Installed tab lists the skill by it,
+	// /skills by Name (Claude Code 2.1.358, live).
+	DisplayName string `json:"display_name,omitempty"`
 	Description string `json:"description"`
 	WhenToUse   string `json:"when_to_use,omitempty"`
 	// Compatibility is the frontmatter's "compatibility" (what the skill
@@ -378,6 +390,14 @@ type MCPResourceInfo struct {
 // MCPServerInfo is one MCP server of a session's workspace.
 type MCPServerInfo struct {
 	Name string `json:"name"`
+	// Order is the server's place in Claude Code's order of the list
+	// (the scopes user, project, local, dynamic, each as its file is
+	// written; the other scopes after them). The list itself is by name.
+	Order int `json:"order"`
+	// Issue is Claude Code's wording of Error where it has one
+	// ("CONNECTION_CLOSED: Connection closed" for a stdio server whose
+	// process ended); the /mcp view shows it in place of Error.
+	Issue string `json:"issue,omitempty"`
 	// Scope is "user", "project", "local", "managed" or "plugin".
 	Scope     string `json:"scope"`
 	Source    string `json:"source"`

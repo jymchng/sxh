@@ -272,7 +272,7 @@ func CheckDynamic(enterprisePresent, strict bool, dynamic int) error {
 }
 
 func toConfig(d Definition, scope, source string) ServerConfig {
-	c := ServerConfig{Name: d.Name, Scope: scope, Source: source, Raw: d.Raw, Missing: d.Missing}
+	c := ServerConfig{Name: d.Name, Scope: scope, Source: source, Raw: d.Raw, Missing: d.Missing, Seq: d.Seq}
 	if d.Entry != nil {
 		c.MCPServer = expandServer(d.Entry.Server)
 		c.Unexpanded = d.Entry.Server

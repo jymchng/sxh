@@ -1,0 +1,15 @@
+$ claude -p hi: local servers that answer initialize after 0 to 3 s
+init: d0=connected d0_3=connected d0_6=connected d1=connected d1_5=pending d2=pending d3=pending
+result success
+$ claude -p hi: again
+init: d0=connected d0_3=connected d0_6=connected d1=connected d1_5=pending d2=pending d3=pending
+result success
+$ claude -p hi: again
+init: d0=connected d0_3=connected d0_6=connected d1=connected d1_5=connected d2=pending d3=pending
+result success
+$ claude -p hi: MCP_CONNECTION_NONBLOCKING=false
+init: d0=connected d0_3=connected d0_6=connected d1=connected d1_5=connected d2=connected d3=connected
+result success
+$ claude -p hi: MCP_CONNECT_TIMEOUT_MS=10000
+init: d0=connected d0_3=connected d0_6=connected d1=connected d1_5=connected d2=pending d3=pending
+result success

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -1269,6 +1270,7 @@ func keysOf(m map[string]any) []string {
 // (live): the other servers load.
 func mergeMCPConfigs(values []string) (string, []mcpSkip, error) {
 	servers := map[string]json.RawMessage{}
+	var order []string
 	// As Claude Code, every value is checked and the errors of all of
 	// them are listed, one per line.
 	var problems []string
@@ -1305,6 +1307,13 @@ func mergeMCPConfigs(values []string) (string, []mcpSkip, error) {
 			problems = append(problems, "mcpServers: Invalid input: expected record, received "+jsonKind(raw))
 			continue
 		}
+		// The servers keep the order they are written in (Claude Code's
+		// init lists them so; 2.1.358, live, case in1).
+		for _, name := range jsonObjectKeys(raw) {
+			if _, seen := servers[name]; !seen {
+				order = append(order, name)
+			}
+		}
 		for name, srv := range m {
 			servers[name] = srv
 		}
@@ -1324,8 +1333,48 @@ func mergeMCPConfigs(values []string) (string, []mcpSkip, error) {
 			delete(servers, name)
 		}
 	}
-	b, err := json.Marshal(map[string]any{"mcpServers": servers})
-	return string(b), skipped, err
+	var b strings.Builder
+	b.WriteString(`{"mcpServers":{`)
+	n := 0
+	for _, name := range order {
+		srv, ok := servers[name]
+		if !ok {
+			continue
+		}
+		delete(servers, name) // a name is written once
+		if n++; n > 1 {
+			b.WriteByte(',')
+		}
+		k, _ := json.Marshal(name)
+		b.Write(k)
+		b.WriteByte(':')
+		b.Write(srv)
+	}
+	b.WriteString(`}}`)
+	return b.String(), skipped, nil
+}
+
+// jsonObjectKeys lists the keys of a JSON object in the order they are
+// written (a key written twice is listed twice).
+func jsonObjectKeys(raw json.RawMessage) []string {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	var keys []string
+	for dec.More() {
+		t, err := dec.Token()
+		k, ok := t.(string)
+		if err != nil || !ok {
+			return keys
+		}
+		keys = append(keys, k)
+		var v json.RawMessage
+		if dec.Decode(&v) != nil {
+			return keys
+		}
+	}
+	return keys
 }
 
 // mcpSkip is one --mcp-config entry that was left out: an entry of

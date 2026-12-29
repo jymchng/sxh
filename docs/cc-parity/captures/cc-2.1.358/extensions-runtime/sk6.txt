@@ -1,0 +1,5 @@
+hi f-default total 27624 bulk whole 45 fixed chars 4318 ulong [1545] uwhen [1520]
+hi f-0005 total 12834 bulk whole 11 fixed chars 4318 ulong [1545] uwhen [1520]
+hi f-002 total 38499 bulk whole 70 fixed chars 4318 ulong [1545] uwhen [1520]
+hi f-0001 total 4980 bulk whole 0 fixed chars 4318 ulong [7] uwhen [7]
+hi max-200 total 16792 bulk whole 70 fixed chars 1568 ulong [209] uwhen [209]

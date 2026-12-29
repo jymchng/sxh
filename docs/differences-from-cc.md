@@ -1574,11 +1574,14 @@ are:
 - the list of commands after an unknown one names each command once, and
   names a skill whose frontmatter name has a space; Claude Code lists a
   shadowed name twice and leaves that skill out;
-- a tool an MCP server adds under a call can be called from the next
-  turn on, not within the same turn: a turn's tools are fixed when it
-  starts;
-- `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` and `ENABLE_TOOL_SEARCH` are read by
-  the daemon when it starts, not from each `sxh -p`;
+- a print run gives the MCP servers of the configuration files up to
+  `MCP_CONNECT_TIMEOUT_MS` (5 s) to connect before its first request,
+  then goes on without those still `pending`. Claude Code has no such
+  wait: a server is there when it connected while the program started
+  (about 1 s, measured). sxh's daemon is already running and has no
+  start-up time to give, so the wait stands in for it; a server that
+  needs between 1 and 5 s is there for sxh's first request and not for
+  Claude Code's (2026-12-29; knowledge/08);
 - `default.md` in an output-styles folder does not replace the default
   style (the name is reserved and the file is reported), and a style
   file without text is refused; Claude Code sends the first one's text

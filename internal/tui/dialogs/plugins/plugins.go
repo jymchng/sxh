@@ -520,6 +520,12 @@ func (d *Dialog) rows(env dialogs.Env) []kit.Row {
 	// The Built-in tab indents its headings and keeps the focused
 	// row's description bright (capture 29-plugin-menu-tab2).
 	d.GroupIndent, d.FocusDetail, d.GroupBold = 0, false, false
+	// Discover and Marketplaces put the detail three cells after the
+	// longest name, the other tabs two (Claude Code 2.1.358, live).
+	d.DetailGap = 0
+	if d.Tabs.Index == tabDiscover || d.Tabs.Index == tabMarkets {
+		d.DetailGap = 3
+	}
 	if d.Tabs.Index == tabInstalled {
 		// Its headings sit at four columns, bold (capture 29-tab1).
 		d.GroupIndent, d.GroupBold = 2, true

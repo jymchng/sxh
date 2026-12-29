@@ -731,3 +731,82 @@ func TestModStderrLine(t *testing.T) {
 		t.Fatalf("no item: %q", got)
 	}
 }
+
+// TestPrintDisabledSkill: `sxh -p /name` of a skill that skillOverrides
+// turns off is answered by its folder's name, whichever name was typed
+// (Claude Code 2.1.358, live, capture cc-2.1.358/extensions-runtime,
+// case sk4).
+func TestPrintDisabledSkill(t *testing.T) {
+	link := &daemonlink.FakeLink{CallFn: func(method string, _, result any) error {
+		if method != "commands.list" {
+			t.Fatalf("called %s", method)
+		}
+		return json.Unmarshal([]byte(`{"commands":[{"name":"other"}],"disabled":[{"name":"dp","aliases":["deploy-prod"]}]}`), result)
+	}}
+	r := headlessRun{link: link, sid: "ses_1"}
+	for typed, want := range map[string]string{"dp": "dp", "deploy-prod": "dp", "other": "", "nosuch": ""} {
+		if _, _, got := r.customCommand(context.Background(), typed); got != want {
+			t.Errorf("%s: disabled %q, want %q", typed, got, want)
+		}
+	}
+}
+
+// TestInitServers: the init's mcp_servers in Claude Code 2.1.358's order
+// (by scope, each as written) with "pending" for a server that has not
+// answered (live, capture cc-2.1.358/extensions-runtime, cases in1, in3).
+func TestInitServers(t *testing.T) {
+	got := ccInitServers([]ccListedServer{
+		{Name: "al", Status: "connected", Scope: "local", Order: 200002},
+		{Name: "ap", Status: "connected", Scope: "project", Order: 100001},
+		{Name: "hl", Status: "connecting", Scope: "local", Order: 200001},
+		{Name: "zl", Status: "failed", Scope: "local", Order: 200000},
+		{Name: "zu", Status: "idle", Scope: "user", Order: 0},
+	}, nil)
+	b, _ := json.Marshal(got)
+	want := `[{"name":"zu","source":"user","status":"pending"},{"name":"ap","source":"project","status":"connected"},` +
+		`{"name":"zl","source":"local","status":"failed"},{"name":"hl","source":"local","status":"pending"},{"name":"al","source":"local","status":"connected"}]`
+	if string(b) != want {
+		t.Fatalf("mcp_servers = %s", b)
+	}
+}
+
+// TestSlashOrder358: the init's slash_commands and skills in Claude Code
+// 2.1.358's order (live, capture cc-2.1.358/extensions-runtime, case
+// in1 with a plugin).
+func TestSlashOrder358(t *testing.T) {
+	sk := func(name, scope string) ccListedCommand {
+		return ccListedCommand{Name: name, Kind: "skill", Scope: scope, Source: scope}
+	}
+	cmds := []ccListedCommand{
+		sk("Buser", "user"), sk("UPPER", "project"), {Name: "aaa", Kind: "command", Scope: "user"}, sk("badname", "project"),
+		sk("code-review", "bundled"), sk("dataviz", "bundled"),
+		{Name: "deep-research", Kind: "command", Scope: "bundled", Source: "workflow"},
+		{Name: "emptyfm", Kind: "skill", Scope: "project", Undescribed: true}, sk("loop", "bundled"),
+		{Name: "pc", Kind: "command", Scope: "project"},
+		{Name: "plug:folder", Kind: "skill", Scope: "user", Source: "plugin:plug", Plugin: "plug"},
+		{Name: "plug:pcmd", Kind: "command", Scope: "user", Source: "plugin:plug", Plugin: "plug"},
+		{Name: "plug:psk", Kind: "skill", Scope: "user", Source: "plugin:plug", Plugin: "plug"},
+		sk("uskill", "user"), sk("zfirst", "project"), sk("zuser", "user"),
+		{Name: "hidden", Kind: "skill", Scope: "user", Unlisted: true},
+	}
+	slash, skills := ccSlashOrder(cmds)
+	head := "Buser uskill zuser badname emptyfm UPPER zfirst aaa pc compact plug:pcmd plug:folder plug:psk clear "
+	if got := strings.Join(slash, " "); !strings.HasPrefix(got, head) {
+		t.Fatalf("slash_commands = %s", got)
+	}
+	if i, j := indexOf(slash, "reload-skills"), indexOf(slash, "deep-research"); i < 0 || j != i+1 || indexOf(slash, "dataviz") != j+1 {
+		t.Fatalf("the bundled skills do not follow the front commands: %v", slash)
+	}
+	if got := strings.Join(skills, " "); got != "Buser uskill zuser badname UPPER zfirst deep-research plug:folder plug:psk dataviz code-review loop" {
+		t.Fatalf("skills = %s", got)
+	}
+}
+
+func indexOf(list []string, v string) int {
+	for i, s := range list {
+		if s == v {
+			return i
+		}
+	}
+	return -1
+}

@@ -240,7 +240,9 @@ Rules:
   `CONDA_PREFIX`, `CONDA_DEFAULT_ENV`, `NVM_DIR`, `NVM_BIN`, `PYENV_ROOT`,
   `PYENV_VERSION`, `GOPATH`, `GOROOT`, `JAVA_HOME`, `CARGO_HOME`,
   `RUSTUP_HOME`, `LANG`, `LC_*`, `TZ`, `TERM`, `SSH_AUTH_SOCK`, `DISPLAY`,
-  `AWS_PROFILE`, `KUBECONFIG` and similar selectors. `shell.status` returns
+  `AWS_PROFILE`, `KUBECONFIG` and similar selectors, and `MCP_TIMEOUT`,
+  `MCP_TOOL_TIMEOUT` and `ENABLE_TOOL_SEARCH`, which also set the session's
+  MCP limits and tool search in place of the daemon's. `shell.status` returns
   the full list as `env_allow`; `tools.shell_env_allow` extends it. Other
   names are dropped and reported (`ignored` of `session.env.set`).
 - **Refused.** Names that change what a program loads or what a shell runs at
