@@ -246,29 +246,38 @@ func TestStreamBashNoOutputAndSearchResult(t *testing.T) {
 	}
 }
 
-// OWN-122: Claude Code 2.1.358 names the turn's user message on the
-// result and on stream events (with an empty owed_rows), no longer on
-// assistant messages (live, parity runs sdk/* and sdk353/*).
-func TestUserMessageUUIDOnStreamEventsNotAssistant(t *testing.T) {
+// OWN-122: the user message is named by a turn's first message_start
+// event (with an empty owed_rows), its first assistant line and its
+// result, and by no other line (Claude Code 2.1.358, live: parity runs
+// sdk353/*, probe uu of round 5).
+func TestUserMessageUUIDOnFirstLinesOfATurn(t *testing.T) {
 	var out, errw bytes.Buffer
 	r := headlessRun{sid: "ses-1", out: &out, errw: &errw, format: formatStreamJSON, cc: newCCOut("ses-1")}
 	r.cc.initDone, r.cc.userUUID, r.cc.userUUIDs = true, "u-1", []string{"u-1"}
-	r.emit(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{}}})
-	r.emit(map[string]any{"type": "stream_event", "event": map[string]any{"type": "message_stop"}})
-	r.emit(map[string]any{"type": "result", "subtype": "success"})
+	ev := func(t string) map[string]any {
+		return map[string]any{"type": "stream_event", "event": map[string]any{"type": t}}
+	}
+	asst := func() map[string]any {
+		return map[string]any{"type": "assistant", "message": map[string]any{"content": []any{}}}
+	}
+	for _, m := range []map[string]any{
+		ev("message_start"), ev("content_block_start"), asst(), ev("message_stop"), asst(),
+		ev("message_start"), asst(), {"type": "result", "subtype": "success"},
+		ev("message_start"), asst(), // the next turn
+	} {
+		r.emit(m)
+	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 3 {
+	want := []bool{true, false, true, false, false, false, false, true, true, true}
+	if len(lines) != len(want) {
 		t.Fatalf("%d lines: %s", len(lines), out.String())
 	}
-	if strings.Contains(lines[0], "user_message_uuid") {
-		t.Errorf("assistant: %s", lines[0])
-	}
-	for _, want := range []string{`"user_message_uuid":"u-1"`, `"user_message_uuids":["u-1"]`, `"owed_rows":[]`} {
-		if !strings.Contains(lines[1], want) {
-			t.Errorf("stream_event has no %s: %s", want, lines[1])
+	for i, l := range lines {
+		if got := strings.Contains(l, `"user_message_uuid":"u-1"`) && strings.Contains(l, `"user_message_uuids":["u-1"]`); got != want[i] {
+			t.Errorf("line %d named %v, want %v: %s", i, got, want[i], l)
 		}
-	}
-	if !strings.Contains(lines[2], `"user_message_uuid":"u-1"`) || strings.Contains(lines[2], "owed_rows") {
-		t.Errorf("result: %s", lines[2])
+		if got := strings.Contains(l, `"owed_rows":[]`); got != (i == 0 || i == 8) {
+			t.Errorf("line %d owed_rows %v: %s", i, got, l)
+		}
 	}
 }

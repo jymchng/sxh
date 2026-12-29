@@ -58,6 +58,9 @@ type ccOut struct {
 	// the one that started it, those that joined it at its start and
 	// those it took in mid-turn (Claude Code's user_message_uuids).
 	userUUIDs []string
+	// uuidOnAssistant and uuidOnStart: the turn's first assistant line
+	// and first message_start event have named the user message.
+	uuidOnAssistant, uuidOnStart bool
 	// requestings counts the status "requesting" lines written.
 	requestings int
 	// sess is the session mirror of the last event (the Agent results
@@ -560,15 +563,29 @@ func (r headlessRun) emit(v any) {
 		c.init = nil
 		r.emit(init)
 	}
-	// Claude Code 2.1.358 (live, parity runs sdk/* and sdk353/*): the
-	// result and the stream events name the user message; an assistant
-	// message no longer does (2.1.351 did), and a stream event also has
-	// an empty owed_rows.
-	if m, ok := v.(map[string]any); ok && c.userUUID != "" && (m["type"] == "result" || m["type"] == "stream_event") {
-		m["user_message_uuid"] = c.userUUID
-		m["user_message_uuids"] = c.uuids()
-		if m["type"] == "stream_event" {
-			m["owed_rows"] = []any{}
+	// Claude Code 2.1.358 (live, parity runs sdk/* and sdk353/*, and
+	// probe uu of round 5: one turn of three responses with partial
+	// messages): the user message is named by the result, by the turn's
+	// first assistant line and by its first message_start stream event,
+	// which also has an empty owed_rows. No other line names it.
+	if m, ok := v.(map[string]any); ok && c.userUUID != "" {
+		named := false
+		switch m["type"] {
+		case "result":
+			named = true
+			c.uuidOnAssistant, c.uuidOnStart = false, false
+		case "assistant":
+			named = !c.uuidOnAssistant
+			c.uuidOnAssistant = true
+		case "stream_event":
+			if ev, _ := m["event"].(map[string]any); ev != nil && ev["type"] == "message_start" && !c.uuidOnStart {
+				named, c.uuidOnStart = true, true
+				m["owed_rows"] = []any{}
+			}
+		}
+		if named {
+			m["user_message_uuid"] = c.userUUID
+			m["user_message_uuids"] = c.uuids()
 		}
 	}
 	if m, ok := v.(map[string]any); ok && m["parent_tool_use_id"] == nil {
