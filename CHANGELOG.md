@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.1.128 — 2026-12-29 — background agents in print mode, and compaction
+
+### Print mode and the SDK
+
+- `--input-format stream-json`: after a turn's result the run follows the session's background agents and commands. It writes their lines, `task_notification`, and the turn that answers it with a result of its own. When the input closes, the run ends only once that work is done.
+- stream-json: a subagent's lines are written as it works, and each of its calls has a `task_progress` line that says what the call does.
+- stream-json: the notification and result of an agent in the foreground have Claude Code's fields (output file, `toolsUsed`, the usage keys, `parts`). `toolStats` counts TodoWrite.
+- A result lists only the calls refused since its turn began.
+- `compact_boundary` has Claude Code's token counts and names the messages that were kept (`preserved_segment`, `preserved_messages`).
+
+### Long conversations
+
+- No summary is prepared in the background before the limit is reached, as in Claude Code. `precomputeCompactionEnabled: true` brings it back.
+- A summary request that is itself too long is made again without the newer half of the conversation's rounds.
+- The terminal shows one line, "Could not compact" and why, when automatic summaries failed three times in a row, and one when the window was raised. One or two failures show nothing.
+- How far the window is raised for a large system prompt is Claude Code's figure.
+- In auto mode the summary request carries the safeguards of the conversation's other requests.
+- Protocol: features `compacted_coarse_tokens` and `subagent_output_file`; `session.compaction_failed` has `failures`.
+
 ## v0.1.127 — 2026-12-29 — long conversations and refused calls
 
 ### Long conversations
