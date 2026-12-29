@@ -73,6 +73,51 @@ type selAnswer struct {
 	at  time.Time
 }
 
+// add takes from a session's configuration what sel does not have yet.
+func (sel *sessionSel) add(config map[string]string) {
+	if sel.profile == "" {
+		sel.profile = config[ConfigProfile]
+	}
+	if sel.inline == "" {
+		sel.inline = config[ConfigSettings]
+	}
+	sel.ignoreTrust = sel.ignoreTrust || config[ConfigIgnoreTrust] == "true"
+	sel.nonInteractive = sel.nonInteractive || config[ConfigNonInteractive] == "true"
+	if sel.sources == "" {
+		sel.sources = config[ConfigSettingSources]
+	}
+	if sel.managed == "" {
+		sel.managed = config[ConfigManagedSettings]
+	}
+	if sel.configRoot == "" {
+		sel.configRoot = config[ConfigProjectConfigRoot]
+	}
+	if sel.cliRules == "" {
+		sel.cliRules = config[ConfigCLIPermissionRules]
+	}
+}
+
+// selectNew gives the selection of a session that is being created, from
+// the configuration it will be stored with: its row does not exist yet,
+// so each read of its settings asked the database in vain and fell back
+// to the workspace's files (PERF-DMN-18). It holds until the returned
+// function is called. The session has no parent.
+func (m *settingsModule) selectNew(sess *session.Session) (done func()) {
+	var sel sessionSel
+	sel.add(sess.Config)
+	m.mu.Lock()
+	if m.sel == nil {
+		m.sel = map[string]selAnswer{}
+	}
+	m.sel[sess.ID] = selAnswer{sel: sel, at: time.Now()}
+	m.mu.Unlock()
+	return func() {
+		m.mu.Lock()
+		delete(m.sel, sess.ID)
+		m.mu.Unlock()
+	}
+}
+
 // selection returns the flag scope selection of a session: its own keys,
 // else those of the nearest ancestor that has one.
 func (m *settingsModule) selection(ctx context.Context, sessionID string) sessionSel {
@@ -97,26 +142,7 @@ func (m *settingsModule) selection(ctx context.Context, sessionID string) sessio
 			whole = false
 			break
 		}
-		if sel.profile == "" {
-			sel.profile = sess.Config[ConfigProfile]
-		}
-		if sel.inline == "" {
-			sel.inline = sess.Config[ConfigSettings]
-		}
-		sel.ignoreTrust = sel.ignoreTrust || sess.Config[ConfigIgnoreTrust] == "true"
-		sel.nonInteractive = sel.nonInteractive || sess.Config[ConfigNonInteractive] == "true"
-		if sel.sources == "" {
-			sel.sources = sess.Config[ConfigSettingSources]
-		}
-		if sel.managed == "" {
-			sel.managed = sess.Config[ConfigManagedSettings]
-		}
-		if sel.configRoot == "" {
-			sel.configRoot = sess.Config[ConfigProjectConfigRoot]
-		}
-		if sel.cliRules == "" {
-			sel.cliRules = sess.Config[ConfigCLIPermissionRules]
-		}
+		sel.add(sess.Config)
 		if sel.profile != "" && sel.inline != "" && sel.sources != "" && sel.managed != "" && sel.configRoot != "" && sel.cliRules != "" {
 			break
 		}

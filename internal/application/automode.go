@@ -633,6 +633,9 @@ func (s *Services) interactiveStartMode(ctx context.Context, sess *session.Sessi
 	if !s.autoStartPossible(sess) {
 		return "", ""
 	}
+	if sm := s.settingsMod(); sm != nil {
+		defer sm.selectNew(sess)() // not stored yet
+	}
 	// A Claude model older than Opus 4.6 starts in manual mode, with no
 	// question: Claude Code 2.1.358 has no auto mode for it (live).
 	if s.autoStartNotForModel(ctx, sess) {

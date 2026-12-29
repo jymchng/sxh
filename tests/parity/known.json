@@ -1068,6 +1068,16 @@
   "location": "cmd/sxh/headless_fgtask.go, cmd/sxh/headless_sdk_init.go"
  },
  {
+  "id": "c-sdk-queued-place",
+  "field": "^stdout\\.sequence$",
+  "run": "^sdk/manifests\\.sdk$",
+  "class": "c",
+  "title": "Where a message's queued line falls among an SDK server's handshake",
+  "cc": "^control_request/mcp_message control_response/init (command_lifecycle/queued control_request/mcp_message control_request/mcp_message|control_request/mcp_message command_lifecycle/queued control_request/mcp_message|control_request/mcp_message control_request/mcp_message command_lifecycle/queued) command_lifecycle/started system/init assistant\\(tool_use\\) control_request/can_use_tool control_request/mcp_message user\\(tool_result\\) assistant\\(text\\) result/success command_lifecycle/completed control_response/status$",
+  "sxh": "^control_request/mcp_message control_response/init (command_lifecycle/queued control_request/mcp_message control_request/mcp_message|control_request/mcp_message command_lifecycle/queued control_request/mcp_message|control_request/mcp_message control_request/mcp_message command_lifecycle/queued) command_lifecycle/started system/init assistant\\(tool_use\\) control_request/can_use_tool control_request/mcp_message user\\(tool_result\\) assistant\\(text\\) result/success command_lifecycle/completed control_response/status$",
+  "note": "The host's message arrives while the SDK server's notifications/initialized and tools/list are written: its queued line stands before, between or after the two, as in c-sdk-timing-lines (mcp, listchanged; Claude Code's own runs differ there too). Seen once in seven runs of 2026-12-29. The entry pins every other line and its place."
+ },
+ {
   "id": "c-notebook-cell-id-text",
   "class": "c",
   "run": "^(oddtools)\\.",
