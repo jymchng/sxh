@@ -837,3 +837,28 @@ func TestRecoverEndsSessionOnlyCronJobs(t *testing.T) {
 		}
 	}
 }
+
+// A schedule may have no prompt when its maker allows it (the CronCreate
+// tool, as Claude Code 2.1.358: live, auto-tui-cron); its run sends
+// "(no content)". Other makers are still refused.
+func TestEmptyPromptFiresNoContent(t *testing.T) {
+	h := newHarness(t, nil)
+	if _, err := h.svc.Create(context.Background(), CreateSpec{SessionID: "ses_1", Prompt: "  ", Cron: "* * * * *"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a schedule without a prompt was taken: %v", err)
+	}
+	sch, err := h.svc.Create(context.Background(), CreateSpec{SessionID: "ses_1", Prompt: "  ", Cron: "* * * * *", MaxRuns: 1, EmptyPrompt: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sch.Prompt != "" {
+		t.Fatalf("prompt %q", sch.Prompt)
+	}
+	if n := h.advance(time.Minute); n != 1 {
+		t.Fatalf("fired %d", n)
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if got := h.fired[0].input; got != "(no content)" {
+		t.Fatalf("sent %q", got)
+	}
+}

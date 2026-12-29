@@ -664,6 +664,7 @@ scenario("auto-empty-main", "The main conversation answers with an empty text", 
 # 11. The terminal: task and workflow rows, /tasks, /workflows, /goal,
 # /loop, a teammate. Screens are compared by eye (result.json "screens").
 def slow(t, ms): return dict(text(t), delay_ms=ms)
+NOHB = {"CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK": "1"}  # the stubbed agents answer with text
 TUIM = "export const meta = {name:'ztuwf',description:'a terminal workflow',phases:[{title:'One'},{title:'Two'}]}\n"
 def cap(name, settle=1200): return [{"settle": settle}, {"capture": name}]
 def cmd(text_, name, wait=None, timeout=20):
@@ -674,46 +675,73 @@ def cmd(text_, name, wait=None, timeout=20):
 # Allow rules, not bypass mode: Claude Code refuses that mode to root
 # ("--dangerously-skip-permissions cannot be used with root/sudo
 # privileges for security reasons"), and the probes are run as root here.
-TUISET = {"permissions": {"allow": ["Bash"]}}
+# Not auto mode either, the terminal's default: its check is a server
+# call the stub does not answer.
+TUISET = {"permissions": {"allow": ["Bash", "Agent", "Workflow", "CronCreate", "CronList"], "disableAutoMode": "disable"}, "disableAutoMode": "disable"}
 scenario("auto-tui", "The terminal: background rows, /tasks, /workflows, /goal, /loop", "ztu go", {"rules": [
-    {"name": "kid-slow", "match": {"prompt": "ztukid slow"}, "reply": slow("slow kid done", 45000)},
+    {"name": "kid-slow", "match": {"prompt": "ztukid slow"}, "reply": slow("slow kid done", 30000)},
     {"name": "kid", "match": {"prompt": "ztukid"}, "reply": text("kid done")},
     {"name": "judge", "match": {"tools": False, "last": "ztg"}, "reply": text('{"ok": true, "reason": "ztg is there"}')},
     {"name": "s0", "match": {"prompt": "ztu go", "step": 0, "tools": True}, "reply": call("Agent", {"description": "Slow helper", "prompt": "ztukid slow one"})},
     {"name": "s1", "match": {"prompt": "ztu go", "step": 1, "tools": True}, "reply": call("Workflow", {"script": TUIM + "phase('One')\nconst a = await agent('ztukid slow two', {label: 'first'})\nphase('Two')\nreturn a\n"})},
-    {"name": "s2", "match": {"prompt": "ztu go", "step": 2, "tools": True}, "reply": call("Bash", {"command": "sleep 60", "description": "a long sleep", "run_in_background": True})},
+    {"name": "s2", "match": {"prompt": "ztu go", "step": 2, "tools": True}, "reply": call("Bash", {"command": "sleep 50", "description": "a long sleep", "run_in_background": True})},
     {"name": "s3", "match": {"prompt": "ztu go", "step": 3, "tools": True}, "reply": text("ztu launched")},
     {"name": "any", "match": {}, "reply": text("ok done")}]},
-    modes=["tui"], settings=TUISET, timeout=200, probe=True,
+    modes=["tui"], args=["--permission-mode", "acceptEdits"], settings=TUISET, env=NOHB, timeout=200, probe=True,
     tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "ztu launched", "timeout": 40}] + cap("rows", 2000)
         + cmd("/tasks", "tasks") + [{"key": "Escape"}, {"settle": 500}]
-        + cmd("/workflows", "workflows") + [{"key": "Escape"}, {"settle": 500}]
-        + [{"key": "Down"}] + cap("down") + [{"key": "Enter"}] + cap("down-enter") + [{"key": "Escape"}, {"settle": 500}, {"key": "Escape"}, {"settle": 500}]
-        + cmd("/goal", "goal-none")
-        + cmd("/goal ztg the word ztg was said", "goal-set", wait="ok done")
-        + cmd("/goal", "goal-shown")
-        + cmd("/goal clear", "goal-clear")
-        + cmd("/loop", "loop-bare", wait="ok done")
-        + cmd("/loop 5m ztl check it", "loop-5m", wait="ok done"),
+        + cmd("/workflows", "workflows-running") + [{"key": "Escape"}, {"settle": 500}]
+        + [{"key": "Down"}] + cap("down") + [{"key": "Down"}] + cap("down-down") + [{"key": "Enter"}] + cap("down-enter") + [{"key": "Escape"}, {"settle": 500}, {"key": "Escape"}, {"settle": 500}]
+        + [{"wait": "ok done", "timeout": 60}] + cap("finished", 3000)
+        + cmd("/workflows", "workflows-done") + [{"key": "Escape"}, {"settle": 500}]
+        + cmd("/tasks", "tasks-done") + [{"key": "Escape"}, {"settle": 500}]
+        + [{"settle": 15000}] + cap("shell-done", 3000),
     variants=[{"name": "plain"}])
 
-scenario("auto-tui-cron", "The terminal: a cron job with an empty prompt fires", "zce go", {"rules": [
-    {"name": "s0", "match": {"prompt": "zce go", "step": 0, "tools": True}, "reply": call("ToolSearch", {"query": "select:CronCreate,CronList", "max_results": 5})},
-    {"name": "s1", "match": {"prompt": "zce go", "step": 1, "tools": True}, "reply": call("CronCreate", {"cron": "* * * * *", "prompt": "", "recurring": False})},
-    {"name": "s2", "match": {"prompt": "zce go", "step": 2, "tools": True}, "reply": call("CronCreate", {"cron": "* * * * *", "prompt": "   ", "recurring": False})},
-    {"name": "s3", "match": {"prompt": "zce go", "step": 3, "tools": True}, "reply": text("zce made")},
-    {"name": "any", "match": {}, "reply": text("zce fired answer")}]},
-    modes=["tui"], settings=TUISET, timeout=200, probe=True,
-    tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "zce made", "timeout": 40}] + cap("made")
-        + [{"wait": "zce fired answer", "timeout": 100}] + cap("fired", 4000),
+scenario("auto-tui-goal", "The terminal: /goal and /loop", "ztq go", {"rules": [
+    {"name": "judge-g", "match": {"tools": False, "last": "ztg"}, "reply": text('{"ok": true, "reason": "ztg is there"}')},
+    {"name": "judge-h", "match": {"tools": False, "last": "zth"}, "reply": text('{"ok": false, "reason": "zth is not there"}')},
+    {"name": "first", "match": {"last": "ztq go", "tools": True}, "reply": text("ztq ready")},
+    {"name": "g", "match": {"last": "ztg", "tools": True}, "reply": text("ztg was said")},
+    {"name": "h", "match": {"last": "zth", "tools": True}, "reply": slow("zth working", 4000)},
+    {"name": "loop", "match": {"last": "ztl", "tools": True}, "reply": text("zlp five")},
+    {"name": "any", "match": {}, "reply": text("zany done")}]},
+    modes=["tui"], args=["--permission-mode", "acceptEdits"], settings=TUISET, env=NOHB, timeout=200, probe=True,
+    tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "ztq ready", "timeout": 40}]
+        + cmd("/goal", "goal-none") + [{"key": "Escape"}, {"settle": 500}]
+        + cmd("/goal ztg the word ztg was said", "goal-set", wait="ztg was said") + cap("goal-met", 5000)
+        + cmd("/goal", "goal-after-met") + [{"key": "Escape"}, {"settle": 500}]
+        + cmd("/goal zth never", "goal-running", wait="zth working") + cap("goal-running2", 6000)
+        + cmd("/goal", "goal-shown") + [{"key": "Escape"}, {"settle": 500}]
+        + cmd("/goal clear", "goal-clear") + cap("goal-cleared", 6000)
+        + cmd("/goal clear", "goal-clear-none") + [{"key": "Escape"}, {"settle": 500}]
+        + cmd("/loop", "loop-bare", wait="zany done")
+        + cmd("/loop 5m ztl check it", "loop-5m", wait="zlp five"),
     variants=[{"name": "plain"}])
+
+def cronprobe(name, prompts):
+    rules = [{"name": "s0", "match": {"prompt": "zce go", "step": 0, "tools": True}, "reply": call("ToolSearch", {"query": "select:CronCreate,CronList", "max_results": 5})}]
+    for k, pr in enumerate(prompts):
+        rules.append({"name": "c%d" % k, "match": {"prompt": "zce go", "step": k + 1, "tools": True}, "reply": call("CronCreate", {"cron": "* * * * *", "prompt": pr, "recurring": False})})
+    rules += [{"name": "l", "match": {"prompt": "zce go", "step": len(prompts) + 1, "tools": True}, "reply": call("CronList", {})},
+              {"name": "m", "match": {"prompt": "zce go", "step": len(prompts) + 2, "tools": True}, "reply": text("zce made")},
+              {"name": "any", "match": {}, "reply": text("zce fired answer")}]
+    scenario(name, "The terminal: cron jobs with an empty prompt fire", "zce go", {"rules": rules},
+        modes=["tui"], args=["--permission-mode", "acceptEdits"], settings=TUISET, env=NOHB, timeout=200, probe=True,
+        tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "zce made", "timeout": 40}] + cap("made")
+            + [{"wait": "zce fired answer", "timeout": 100}] + cap("fired", 4000),
+        variants=[{"name": "plain"}])
+cronprobe("auto-tui-cron", ["", "   "])
+cronprobe("auto-tui-cron1", [""])
+cronprobe("auto-tui-cron2", ["   "])
+cronprobe("auto-tui-cron3", ["zcx one", "", "zcx two"])
 
 scenario("auto-tui-interrupt", "The terminal: Escape while a foreground agent runs, and while a background one runs", "zin go", {"rules": [
     {"name": "kid-slow", "match": {"prompt": "zinkid slow"}, "reply": slow("slow kid done", 60000)},
     {"name": "s0", "match": {"prompt": "zin go", "last": "zin go", "tools": True}, "reply": call("Agent", {"description": "Slow helper", "prompt": "zinkid slow one", "run_in_background": False})},
     {"name": "n0", "match": {"last": "zin bg", "tools": True}, "reply": call("Agent", {"description": "Background helper", "prompt": "zinkid slow two", "run_in_background": True})},
     {"name": "any", "match": {}, "reply": text("ok done")}]},
-    modes=["tui"], settings=TUISET, timeout=200, probe=True,
+    modes=["tui"], args=["--permission-mode", "acceptEdits"], settings=TUISET, env=NOHB, timeout=200, probe=True,
     tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "Slow helper", "timeout": 40}] + cap("running", 2500)
         + [{"key": "Escape"}] + cap("interrupted", 2500)
         + cmd("zin next", "next", wait="ok done")

@@ -125,8 +125,6 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 	switch {
 	case sid == "":
 		return tools.Result{Output: "CronCreate needs a session", IsError: true}, nil
-	case strings.TrimSpace(a.Prompt) == "":
-		return tools.Result{Output: "prompt is required", IsError: true}, nil
 	case len(strings.Fields(expr)) != 5:
 		return invalid, nil
 	}
@@ -142,7 +140,10 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		return never, nil
 	}
 	durable := a.Durable != nil && *a.Durable
-	spec := scheduler.CreateSpec{SessionID: sid, Prompt: a.Prompt, Cron: expr, CreatedBy: scheduler.CreatedByAgent}
+	// An empty prompt is taken (Claude Code 2.1.358, live: auto-tui-cron):
+	// the job is scheduled and listed with nothing after its colon, and
+	// its run sends "(no content)".
+	spec := scheduler.CreateSpec{SessionID: sid, Prompt: a.Prompt, Cron: expr, CreatedBy: scheduler.CreatedByAgent, EmptyPrompt: true}
 	cronKept := cronSessionOnly
 	if durable {
 		spec.CreatedBy, cronKept = scheduler.CreatedByAgentDurable, cronDurable
