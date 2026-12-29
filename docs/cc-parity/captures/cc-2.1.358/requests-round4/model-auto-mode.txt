@@ -1,0 +1,49 @@
+## Start screens with --model (Claude Code 2.1.358, isolated, 120x30, header and footer rows)
+=== claude-sonnet-4-5
+▝▜██████▀  Sonnet 4.5 · API Usage Billing
+⚠ Claude Sonnet 4.5 retired November 30, 2026 · /model to switch
+  ⏸ manual mode on · ? for shortcuts
+=== claude-haiku-4-5
+▝▜██████▀  Haiku 4.5 · API Usage Billing
+  ⏸ manual mode on · ? for shortcuts
+=== claude-opus-4-6
+▝▜██████▀  Opus 4.6 · API Usage Billing
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=== claude-sonnet-4-6
+▝▜██████▀  Sonnet 4.6 · API Usage Billing
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=== claude-3-7-sonnet-20250219
+▝▜██████▀  Sonnet 3.7 · API Usage Billing
+⚠ Claude 3.7 Sonnet retired February 19, 2026 · /model to switch
+  ⏸ manual mode on · ? for shortcuts
+=== claude-opus-4-7
+▝▜██████▀  Opus 4.7 · API Usage Billing
+  ⏵⏵ auto mode on (shift+tab to cycle)
+=== claude-sonnet-4-20250514
+▝▜██████▀  Sonnet 4 · API Usage Billing
+⚠ Claude Sonnet 4 retired June 15, 2026 · /model to switch
+  ⏸ manual mode on · ? for shortcuts
+=== claude-opus-5-6
+▝▜██████▀  Opus 5.6 · API Usage Billing
+  ⏵⏵ auto mode on (shift+tab to cycle)
+
+## --model claude-haiku-4-5, Shift+Tab four times
+=== start
+  ⏸ manual mode on · ? for shortcuts
+=== after KEY:BTab
+  ⏵⏵ accept edits on (shift+tab to cycle)
+=== after KEY:BTab
+  ⏸ plan mode on (shift+tab to cycle)
+=== after KEY:BTab
+                                                                                  auto mode unavailable for this model
+  ⏸ manual mode on · ? for shortcuts
+=== after KEY:BTab
+  ⏵⏵ accept edits on (shift+tab to cycle)
+
+## --model claude-haiku-4-5 --permission-mode auto
+=== start
+  ⏸ manual mode on · ? for shortcuts
+
+## -p hi --permission-mode auto --output-format stream-json --verbose: the init line's permissionMode
+claude-haiku-4-5: "permissionMode":"default"
+claude-opus-4-6: "permissionMode":"auto"

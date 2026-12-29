@@ -76,6 +76,13 @@ type Agents struct {
 	// interactive session offers run_in_background. /subtask still
 	// forks.
 	DisableFork bool `json:"disable_fork,omitempty"`
+	// ForkAsked: the variable turns fork mode on in so many words
+	// (SXH_FORK_SUBAGENT=1; Claude Code CLAUDE_CODE_FORK_SUBAGENT=1).
+	// Then a fork of a print run is in the background whatever the call
+	// says, as in an interactive session; without it a print run's fork
+	// runs in the foreground when the call passes run_in_background:
+	// false (Claude Code 2.1.358, live).
+	ForkAsked bool `json:"fork_asked,omitempty"`
 	// DisableSubagentHandback turns SubagentHandback off (env
 	// SXH_DISABLE_SUBAGENT_HANDBACK; Claude Code
 	// CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK, also read from a session's

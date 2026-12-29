@@ -922,3 +922,70 @@ func TestL3TopLevelDefaultModeDefault(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: auto mode is unavailable for a Claude model older than Opus
+// 4.6 on a provider that speaks the Anthropic API, as in Claude Code
+// 2.1.358 (live, terminal start with --model, Shift+Tab, and -p with
+// --permission-mode auto): the session that gets such a model goes on in
+// manual mode, and auto mode is refused with Claude Code's words. Newer
+// and unknown models, a replaced Opus 4.1 and other kinds of providers
+// keep auto mode.
+func TestL3OldClaudeModelHasNoAutoMode(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Providers.Registry["ant"] = config.ProviderConfig{Type: "anthropic", BaseURL: "http://127.0.0.1:9", Model: "claude-opus-5-6"}
+	}})
+	cl := d.Client(t)
+	ctx := context.Background()
+	ws := filepath.Join(d.Dir, "ws")
+	for _, c := range []struct {
+		provider, model string
+		auto            bool
+	}{
+		{"ant", "claude-3-5-haiku-20241022", false},
+		{"ant", "claude-3-7-sonnet-20250219", false},
+		{"ant", "claude-sonnet-4-20250514", false},
+		{"ant", "claude-sonnet-4-5", false},
+		{"ant", "claude-haiku-4-5", false},
+		{"ant", "claude-opus-4-5", false},
+		{"ant", "claude-opus-4-1", true},
+		{"ant", "claude-opus-4-6", true},
+		{"ant", "claude-sonnet-4-6", true},
+		{"ant", "claude-opus-5-6", true},
+		{"ant", "claude-opus-5-7", true},
+		{"fake", "claude-opus-4-5", true},
+	} {
+		sid, mode := interactiveSession(t, cl, ws, "controller")
+		if mode != client.ModeAuto {
+			t.Fatalf("a new interactive session starts in %q", mode)
+		}
+		// The launch names the model after the session is created.
+		if err := cl.Do(ctx, "session.configure", map[string]any{"session_id": sid, "provider": c.provider, "model": c.model}, nil); err != nil {
+			t.Fatalf("%s/%s: %v", c.provider, c.model, err)
+		}
+		sess, err := d.App.SessionGet(ctx, sid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := client.ModeDefault
+		if c.auto {
+			want = client.ModeAuto
+		}
+		if got := sess.Config["permission_mode"]; got != want {
+			t.Errorf("%s/%s: goes on in %q, want %q", c.provider, c.model, got, want)
+		}
+		// Choosing auto mode again (Shift+Tab, --permission-mode auto).
+		err = cl.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "auto"}, nil)
+		switch {
+		case c.auto && err != nil:
+			t.Errorf("%s/%s: auto mode refused: %v", c.provider, c.model, err)
+		case !c.auto && (err == nil || !strings.Contains(err.Error(), "auto mode unavailable for this model")):
+			t.Errorf("%s/%s: auto mode not refused as unavailable for the model: %v", c.provider, c.model, err)
+		}
+	}
+	// One call that names both: the model it sets counts.
+	sid, _ := interactiveSession(t, cl, ws, "controller")
+	err := cl.Do(ctx, "session.configure", map[string]any{"session_id": sid, "provider": "ant", "model": "claude-haiku-4-5", "permission_mode": "auto"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "auto mode unavailable for this model") {
+		t.Errorf("model and auto mode in one call: %v", err)
+	}
+}

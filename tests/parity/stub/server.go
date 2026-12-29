@@ -205,6 +205,17 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request, body []byte, rec
 		}
 		reply, name := s.pick(&req)
 		rec.Rule = name
+		if reply.DelayMS > 0 {
+			// A held answer ends when the program gives the request up
+			// (a subagent that was stopped): the request is still
+			// recorded, with status 499, and nothing is written.
+			select {
+			case <-time.After(time.Duration(reply.DelayMS) * time.Millisecond):
+			case <-r.Context().Done():
+				return 499
+			}
+			reply.DelayMS = 0
+		}
 		return s.reply(w, &req, reply)
 	case r.Method == http.MethodHead || (r.Method == http.MethodGet && p == "/"):
 		w.WriteHeader(200)

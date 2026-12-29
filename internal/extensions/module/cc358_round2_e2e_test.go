@@ -395,3 +395,51 @@ func TestToolAddedDuringTheTurnIsCallable(t *testing.T) {
 		t.Fatal("the request after the call does not offer the added tool")
 	}
 }
+
+// TestDeniedToolAddedDuringTheTurn: a deny rule holds for a tool the
+// server adds during the turn as for one it had from the start. One of
+// the daemon's configuration stops the call; one of a settings file also
+// keeps the tool out of the offer.
+func TestDeniedToolAddedDuringTheTurn(t *testing.T) {
+	t.Parallel()
+	for _, layer := range []string{"config", "settings"} {
+		t.Run(layer, func(t *testing.T) {
+			t.Parallel()
+			e := fullEnv(t, nil, func(c *config.Config) {
+				c.MCP.Servers = map[string]config.MCPServer{"test": mcpExtendedConfig(false)}
+				allowMCP(c)
+				c.MCP.ToolSearch = "false"
+				if layer == "config" {
+					c.Permissions.Rules = append([]config.RuleConfig{{Tools: []string{"mcp__test__extra"}, Effect: "deny"}}, c.Permissions.Rules...)
+				}
+			})
+			if layer == "settings" {
+				if _, err := e.c.WorkspaceTrustSet(context.Background(), e.ws, true); err != nil {
+					t.Fatal(err)
+				}
+				e.write(".sxh/settings.json", `{"permissions":{"deny":["mcp__test__extra"]}}`)
+			}
+			sid := e.session(e.c, "admin")
+			e.d.Fake().SetSteps(
+				fake.ToolCallStep{CallID: "c1", Tool: "mcp__test__add_tool", Args: json.RawMessage(`{}`)},
+				fake.ToolCallStep{CallID: "c2", Tool: "mcp__test__extra", Args: json.RawMessage(`{}`)},
+				fake.TextStep{Chunks: []string{"done"}},
+			)
+			if tr := e.run(e.c, sid, "go"); tr.Status != "COMPLETED" {
+				t.Fatalf("turn = %s (%s)", tr.Status, tr.Error)
+			}
+			reqs := e.d.Fake().Requests()
+			last := reqs[len(reqs)-1]
+			got := lastToolResult(last)
+			t.Logf("result of the denied tool = %q", got)
+			if !strings.Contains(got, "No such tool available") && !strings.Contains(strings.ToLower(got), "denied") {
+				t.Fatalf("the denied tool ran: %q", got)
+			}
+			for _, d := range last.Tools {
+				if layer == "settings" && d.Name == "mcp__test__extra" {
+					t.Fatal("the denied tool is offered")
+				}
+			}
+		})
+	}
+}

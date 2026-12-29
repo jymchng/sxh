@@ -111,3 +111,67 @@ func TestThinkingOnlyReplyIsAskedAgain(t *testing.T) {
 		t.Fatal("the reminder is not in the history")
 	}
 }
+
+// Claude Code 2.1.358 asks again after a reply of an empty text as it
+// does after one of thinking only, once in a turn (live: auto-empty-main,
+// auto-agent-ends): the reply is left out and the reminder follows the
+// prompt.
+func TestEmptyTextReplyIsAskedAgain(t *testing.T) {
+	ws, err := workspace.New(filepath.Join(t.TempDir(), "ws"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := tools.NewRegistry()
+	f := fake.New("fake-1",
+		fake.TextStep{Chunks: []string{""}},
+		fake.TextStep{Chunks: []string{""}},
+		fake.TextStep{Chunks: []string{"not asked"}},
+	)
+	exec := tools.NewExecutor(reg, nil, 5*time.Second, observability.NewNopLogger(), observability.NewRegistry())
+	prompt, _ := conversation.New("ses_t", "trn_t", conversation.UserMessage, json.RawMessage(`{"text":"go"}`))
+	st := &memStore{items: map[string][]conversation.Item{"ses_t": {*prompt}}}
+	loop := New(f, "fake", reg, exec, st, nil, DefaultConfig(), observability.NewNopLogger())
+	final, err := loop.Run(context.Background(), TurnRequest{SessionID: "ses_t", TurnID: "trn_t", WorkspacePath: ws.Root()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqs := f.Requests()
+	if len(reqs) != 2 || final != "" {
+		t.Fatalf("%d requests (want 2: asked again once), final %q", len(reqs), final)
+	}
+	var texts []string
+	for _, m := range reqs[1].Messages {
+		if m.Role == providers.RoleAssistant {
+			t.Fatalf("the empty reply was sent back: %+v", m)
+		}
+		if m.Role == providers.RoleUser {
+			for _, b := range m.Blocks {
+				if tb, ok := b.(providers.TextBlock); ok {
+					texts = append(texts, tb.Text)
+				}
+			}
+		}
+	}
+	if n := len(texts); n < 2 || texts[n-1] != NoVisibleOutputText || texts[n-2] != "go\n" {
+		t.Fatalf("user texts = %q", texts)
+	}
+}
+
+// The ask for a visible answer joins the last message of the user or of
+// tool results, before the session's system messages (Claude Code
+// 2.1.358, live: auto-empty-main plain and after-tool).
+func TestVisibleAskStaysBeforeSystemMessages(t *testing.T) {
+	text := func(s string) []providers.ContentBlock { return []providers.ContentBlock{providers.TextBlock{Text: s}} }
+	env := providers.Message{Role: providers.RoleSystem, Blocks: text("# Environment")}
+	got := appendToLastUser([]providers.Message{{Role: providers.RoleUser, Blocks: text("go")}, env}, NoVisibleOutputText)
+	if len(got) != 2 || got[1].Role != providers.RoleSystem || len(got[0].Blocks) != 2 ||
+		got[0].Blocks[0].(providers.TextBlock).Text != "go\n" || got[0].Blocks[1].(providers.TextBlock).Text != NoVisibleOutputText {
+		t.Fatalf("after a prompt: %+v", got)
+	}
+	result := providers.Message{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{CallID: "c1", Content: "hi"}}}
+	got = appendToLastUser([]providers.Message{{Role: providers.RoleUser, Blocks: text("go")}, env,
+		{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.ToolUseBlock{CallID: "c1", Name: "Bash"}}}, result}, NoVisibleOutputText)
+	if len(got) != 4 || got[3].Role != providers.RoleTool || len(got[3].Blocks) != 2 || got[3].Blocks[1].(providers.TextBlock).Text != NoVisibleOutputText {
+		t.Fatalf("after tool results: %+v", got)
+	}
+}

@@ -51,23 +51,25 @@ func TestSubagentCutReportReachesResultL3(t *testing.T) {
 	if len(reqs) != 2 {
 		t.Fatalf("child requests = %d", len(reqs))
 	}
-	if got := reqs[1].Messages[len(reqs[1].Messages)-1].Text(); got != agent.OutputLimitRestate {
+	if got := reqs[1].Messages[len(reqs[1].Messages)-1].Text(); got != agent.OutputLimitReminder(agent.OutputLimitRestate) {
 		t.Fatalf("continuation %q", got)
 	}
 }
 
-// OUT-09 (L3): continuations spent, the subagent's result is Claude
-// Code's output-limit error, never empty.
+// OUT-09 (L3): continuations spent, the subagent failed: its notice is
+// Claude Code's "terminated early" with the output-limit error, never
+// empty (2.1.358, live: auto-agent-ends; before, the error was the
+// result of a completed agent).
 func TestSubagentCutExhaustedResultL3(t *testing.T) {
 	cut := fake.ScriptStep{Text: []string{"cut"}, StopReason: providers.StopMaxTokens}
 	last, reqs := noticeOf(t, []fake.ScriptStep{cut, cut, cut, cut})
 	if len(reqs) != 1+agent.OutputLimitAttempts {
 		t.Fatalf("child requests = %d", len(reqs))
 	}
-	if !strings.Contains(last, "<result>API Error: Claude&#39;s response exceeded the ") && !strings.Contains(last, "<result>API Error: Claude's response exceeded the ") {
-		t.Fatalf("notice %q", last)
-	}
-	if !strings.Contains(last, "output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable.</result>") {
+	last = strings.ReplaceAll(last, "&#39;", "'")
+	if !strings.Contains(last, "<status>failed</status>") ||
+		!strings.Contains(last, "failed: Agent terminated early due to an API error: API Error: Claude's response exceeded the ") ||
+		!strings.Contains(last, "output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable. (error type max_output_tokens)") {
 		t.Fatalf("notice %q", last)
 	}
 }

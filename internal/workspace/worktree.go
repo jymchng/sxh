@@ -76,6 +76,35 @@ type WorktreeResult struct {
 	Base   string
 }
 
+// RedirectedWorktreePrefix opens the refusal of a hook's folder that git
+// resolves to another working tree.
+const RedirectedWorktreePrefix = "Refusing to use "
+
+// hookWorktreeIsItsOwn refuses a folder a WorktreeCreate hook named when
+// git, run there, works on another working tree: a plain folder inside a
+// checkout, or a core.worktree redirect. Commands of the session or the
+// agent would then write to that other tree. Claude Code 2.1.358 (live,
+// auto-worktree-base/hooks: a hook that makes <repo>/hooked with mkdir).
+// A folder git knows nothing of is taken (a hook for another VCS).
+func hookWorktreeIsItsOwn(ctx context.Context, path string) error {
+	top, err := NewGit(path).run(ctx, "rev-parse", "--show-toplevel")
+	if err != nil || strings.TrimSpace(top) == "" {
+		return nil
+	}
+	top = strings.TrimSpace(top)
+	a, b := top, path
+	if r, err := filepath.EvalSymlinks(a); err == nil {
+		a = r
+	}
+	if r, err := filepath.EvalSymlinks(b); err == nil {
+		b = r
+	}
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return nil
+	}
+	return fmt.Errorf(RedirectedWorktreePrefix+"%s as an isolation worktree: git resolves its working tree to %s (a core.worktree redirect, or a checkout discovered above it), so commands run there would write outside the worktree. Remove the redirect, restore the worktree's own .git, or recreate the worktree, then retry.", path, top)
+}
+
 var worktreeNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 // CreateSessionWorktree creates a linked worktree. It fails when Repo is
@@ -93,6 +122,9 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 			return WorktreeResult{}, err
 		}
 		if handled {
+			if err := hookWorktreeIsItsOwn(ctx, path); err != nil {
+				return WorktreeResult{}, err
+			}
 			return WorktreeResult{Path: path, Name: name, RepoRoot: spec.Repo, Hook: true}, nil
 		}
 	}
@@ -162,6 +194,13 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 			// Claude Code makes no worktree in a repository with no
 			// commits (git would make one on an orphan branch).
 			return WorktreeResult{}, ErrNoCommits
+		}
+		if spec.Base != "" {
+			// A branch made from the remote's does not follow it (Claude
+			// Code 2.1.358, live: `git rev-parse --abbrev-ref @{u}` in a
+			// new worktree says "no upstream configured";
+			// auto-worktree-base).
+			args = append(args, "--no-track")
 		}
 		args = append(args, "-b", branch, path)
 		if spec.Base != "" {

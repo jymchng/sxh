@@ -66,7 +66,11 @@ func noteRank(b ContentBlock) int {
 		return 2
 	case strings.HasPrefix(text, "The user hasn't heard from you in a while."):
 		return 1
-	case strings.HasPrefix(text, "Available agent types for the Agent tool:"):
+	case strings.HasPrefix(text, "Available agent types for the Agent tool:"),
+		// The listings announced again after a compaction in the middle
+		// of a turn keep their order, the deferred tools before the
+		// agent types (Claude Code 2.1.358, live: auto-compact-auto).
+		strings.HasPrefix(text, "The following deferred tools are now available via ToolSearch."):
 		return -2
 	case strings.HasPrefix(text, "While auto mode is active:"), strings.HasPrefix(text, "While bypass permissions mode is active:"),
 		strings.HasPrefix(text, "## Auto Mode Active"):

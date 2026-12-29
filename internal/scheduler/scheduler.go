@@ -254,6 +254,11 @@ func New(cfg Config, deps Deps) (*Service, error) {
 
 func (s *Service) now() time.Time { return s.deps.Now().UTC() }
 
+// EmptyPromptText is what the run of a schedule without a prompt sends
+// (Claude Code 2.1.358, live: a CronCreate job with prompt "" fires as
+// the user text "(no content)").
+const EmptyPromptText = "(no content)"
+
 // CreateSpec describes a schedule to create.
 type CreateSpec struct {
 	SessionID string
@@ -270,6 +275,9 @@ type CreateSpec struct {
 	// run and the returned schedule carries its LastTurnID). /loop uses
 	// it: the prompt runs now and then on the interval.
 	RunNow bool
+	// EmptyPrompt allows a schedule without a prompt (the CronCreate
+	// tool's, as Claude Code's): its run sends EmptyPromptText.
+	EmptyPrompt bool
 	// ID, when set, is the schedule's id (the cron tools give Claude
 	// Code's 8 hexadecimal characters); otherwise one is generated.
 	ID string
@@ -287,7 +295,7 @@ func (s *Service) Create(ctx context.Context, spec CreateSpec) (*Schedule, error
 	switch {
 	case spec.SessionID == "":
 		return nil, fmt.Errorf("%w: session_id is required", ErrInvalid)
-	case spec.Prompt == "":
+	case spec.Prompt == "" && !spec.EmptyPrompt:
 		return nil, fmt.Errorf("%w: prompt is required", ErrInvalid)
 	case len(spec.Prompt) > 64<<10:
 		return nil, fmt.Errorf("%w: prompt is longer than 64 KiB", ErrInvalid)
@@ -893,6 +901,9 @@ func (s *Service) fire(ctx context.Context, id string, now time.Time) bool {
 	prompt := sch.Prompt
 	if s.deps.Expand != nil {
 		prompt = s.deps.Expand(ctx, sch.SessionID, prompt)
+	}
+	if strings.TrimSpace(prompt) == "" {
+		prompt = EmptyPromptText
 	}
 	// The prompt is the turn's text as it is (Claude Code 2.1.354, live);
 	// what started the turn is in its metadata.

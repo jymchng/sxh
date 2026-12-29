@@ -1,0 +1,44 @@
+{
+ "run": "auto-loop/plain.text",
+ "conversations": [
+  {
+   "opening": "truetext \u003ccommand-message\u003eloop\u003c/command-message\u003e\n\u003ccommand-name\u003e/loop\u003c/command-na",
+   "model": "claude-opus-5-6",
+   "requests": 7,
+   "tools": [
+    "Agent",
+    "Bash",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "DeferredToolPlaceholder",
+    "Write"
+   ],
+   "texts": [
+    "prompt text You are a Claude agent, built on \u003cproduct\u003e.",
+    "prompt text \nYou are an agent working with the user toward their goals, using your own judgment along the way.\n\nIMPORTANT: Assist with authorized security testing, defensive security, CTF challenges,  … ff40ebf2e5d76757489c6a1750fd5a582d599222fdeebaaab6036fcb271913c8 … established in the conversation, re-litigate a decision the user has already made, or narrate options you will not pursue. If you are weighing a choice, give a recommendation, not an exhaustive survey",
+    "user text \u003ccommand-message\u003eloop\u003c/command-message\u003e\n\u003ccommand-name\u003e/loop\u003c/command-name\u003e\n\u003ccommand-args\u003e5m zlp check the build\u003c/command-args\u003e",
+    "user text # /loop — schedule a recurring or self-paced prompt\n\nParse the input below into `[interval] \u003cprompt…\u003e` and schedule it.\n\n## Parsing (in priority order)\n\n1. **Leading token**: if the firs … 76a6031e4aba67b172c2f1fea39d2630fe2d96a92491f0b93975d17c67396ce2 … ordinary visible response text — a stopped loop has no next tick to surface it. Stopping is the loop's normal ending — the user can restart it anytime with /loop.\n\n## Input\n\n5m zlp check the build",
+    "system text # Environment\nYou have been invoked in the following environment: \n - Primary working directory: \u003cws\u003e\n - Is a git repository: false\n - Platform: \u003cplatform\u003e\n - Shell: bash\n - OS Version: \u003co … 8897c369ba3b4c908752804afd5549553f6739acf9d6afa21860d50f38985a05 … a mod or its hooks module.\n- init: Initialize a new CLAUDE.md file with codebase documentation\n- security-review: Complete a security review of the pending changes on the current branch\n\nToday's date.",
+    "assistant call CronCreate {\"cron\":\"*/5 * * * *\",\"prompt\":\"zlp check the build\",\"recurring\":true}",
+    "user result text Scheduled recurring job \u003cjob\u003e (Every 5 minutes). Next run: \u003cwhen\u003e. Session-only (\u003cwhere\u003e). Auto-expires after 30 days. Use CronDelete to cancel sooner.",
+    "assistant call ScheduleWakeup {\"delaySeconds\":5,\"noop\":true,\"prompt\":\"zlp check the build\",\"reason\":\"too soon\"}",
+    "user result text Next wakeup scheduled for \u003ctime\u003e (in \u003cn\u003es) (clamped to 60s from your requested value). If you owe the user a status update this tick, write it now as ordinary response text; then end the turn — the harness re-invokes you when the wakeup fires or a task-notification arrives. If the wakeup is only a fallback for background work, cancel it with `stop: true` when that work finishes, before you report. Keep it if it's also for anything else, such as a reminder the user asked for.",
+    "assistant call ScheduleWakeup {\"delaySeconds\":90,\"noop\":false,\"prompt\":\"zlp check the build\",\"reason\":\"wait for the build\"}",
+    "user result text Next wakeup scheduled for \u003ctime\u003e (in \u003cn\u003es). If you owe the user a status update this tick, write it now as ordinary response text; then end the turn — the harness re-invokes you when the wakeup fires or a task-notification arrives. If the wakeup is only a fallback for background work, cancel it with `stop: true` when that work finishes, before you report. Keep it if it's also for anything else, such as a reminder the user asked for.",
+    "assistant call ScheduleWakeup {\"stop\":true}",
+    "user result text Cancelled the pending wakeup.",
+    "assistant call ScheduleWakeup {}",
+    "user error text `delaySeconds` and `reason` are required when `stop` is not true.",
+    "system text The user hasn't heard from you in a while. As you continue, keep them updated when there's something to tell — a finding, a change of plan.",
+    "assistant call CronList {}",
+    "user result text \u003cjob\u003e — Every 5 minutes (recurring) [session-only], next run \u003cwhen\u003e: zlp check the build"
+   ]
+  }
+ ]
+}

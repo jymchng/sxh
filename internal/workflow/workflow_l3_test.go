@@ -209,6 +209,25 @@ func TestWorkflowRunsAgentsAndNotifies(t *testing.T) {
 	if len(h.d.Fake().RequestsFor("a")) != nA || len(h.d.Fake().RequestsFor("b")) != nB {
 		t.Fatal("the resumed run ran a cached agent again")
 	}
+
+	// A run with no journal: refused in <tool_use_error> tags (Claude
+	// Code 2.1.358, live: auto-workflow-resume).
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent3", Match: "^none$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{wfCall("w3", map[string]any{"scriptPath": scriptPath, "resumeFromRunId": "wf_doesnotexist1"})}},
+			{Text: []string{"ok"}},
+		}},
+		{Name: "notice3", Match: "task-notification", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}, Then: "repeat_last"},
+	}})
+	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "none", client.SubmitOptions{Queue: true}); err != nil {
+		t.Fatal(err)
+	}
+	h.eventually("the refusal", func() bool { return len(h.d.Fake().RequestsFor("parent3")) > 1 })
+	refusal := toolResults(h.d.Fake().RequestsFor("parent3"))
+	if !strings.Contains(refusal, "<tool_use_error>The journal for workflow run wf_doesnotexist1 is not on disk, and this session cannot fetch a remote copy, so there is nothing to resume. Fallback: Read the agent-<id>.jsonl files in ") ||
+		!strings.Contains(refusal, "/wf_doesnotexist1 and hand-author a continuation script.</tool_use_error>") {
+		t.Fatalf("the refusal of a run with no journal:\n%s", refusal)
+	}
 }
 
 // WF-09: validation errors (determinism, missing workflow, syntax).
@@ -637,4 +656,30 @@ func TestTaskStopUnknownIDListsWorkflowAgents(t *testing.T) {
 		t.Fatalf("TaskStop result:\n%s", res)
 	}
 	h.d.Fake().Release("wfheld")
+}
+
+// budget.spent() is the output tokens of the turn so far: the main
+// conversation's responses and the workflow's agents (Claude Code
+// 2.1.358: the Workflow tool's reference, and live, auto-workflow-odd).
+func TestWorkflowBudgetSpent(t *testing.T) {
+	h := startWF(t)
+	script := "export const meta = {name: 'spent', description: 'Spent'}\n" +
+		"const a = await agent('TASK-S say hi')\n" +
+		"return budget.spent()"
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "parent", Match: "^go$", Steps: []fake.ScriptStep{
+			{ToolCalls: []fake.ToolCall{wfCall("w1", map[string]any{"script": script})}, Usage: &fake.UsageSpec{Input: 100, Output: 7}},
+			{Text: []string{"launched"}},
+		}},
+		{Name: "s", Match: "(?s)computed task.*TASK-S", Steps: []fake.ScriptStep{{Text: []string{"hello"}, Usage: &fake.UsageSpec{Input: 50, Output: 5}}}},
+		{Name: "notice", Match: "task-notification", Steps: []fake.ScriptStep{{Text: []string{"noted"}}}, Then: "repeat_last"},
+	}})
+	sid := h.session()
+	if _, err := h.c.TurnSubmitWith(h.ctx, sid, "go", client.SubmitOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	h.eventually("the notification turn", func() bool { return len(h.d.Fake().RequestsFor("notice")) > 0 })
+	if note := allText(h.d.Fake().RequestsFor("notice")); !strings.Contains(note, "<result>12</result>") {
+		t.Fatalf("budget.spent() is not 7 + 5:\n%s", note)
+	}
 }

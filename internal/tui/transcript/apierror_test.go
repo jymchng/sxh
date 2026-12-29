@@ -164,3 +164,21 @@ func TestEndConversationDisabledRow(t *testing.T) {
 		t.Errorf("a row for the call:\n%s", scr)
 	}
 }
+
+// OWN-122: a MarkChapter call the tool refuses (no title) draws Claude
+// Code's "⎿  Invalid tool parameters" and nothing else (2.1.358, live,
+// parity run oddcli2/chapters-tui); one that worked draws nothing.
+func TestHiddenToolInvalidParametersRow(t *testing.T) {
+	const out = "<tool_use_error>InputValidationError: MarkChapter failed due to the following issue:\nThe required parameter `title` is missing</tool_use_error>"
+	m, f := finishedTurn(t)
+	f.runTool("T1", "c9", "MarkChapter", map[string]any{"summary": "no title"}, out, true)
+	scr := screenText(m, f.s, 120, 30, opts())
+	if !strings.Contains(scr, "  ⎿ \u00a0Invalid tool parameters\n") || strings.Contains(scr, "InputValidationError") || strings.Contains(scr, "MarkChapter") {
+		t.Errorf("screen:\n%s", scr)
+	}
+	m, f = finishedTurn(t)
+	f.runTool("T1", "c9", "MarkChapter", map[string]any{"title": "Setting up"}, "Chapter marked. Continue your current work.", false)
+	if scr := screenText(m, f.s, 120, 30, opts()); strings.Contains(scr, "MarkChapter") || strings.Contains(scr, "Chapter marked") || strings.Contains(scr, "Invalid tool") {
+		t.Errorf("a row for a call that worked:\n%s", scr)
+	}
+}

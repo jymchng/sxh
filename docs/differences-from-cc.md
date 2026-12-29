@@ -373,6 +373,9 @@ commit stamp counts as a development build and never updates itself
   Code's text, unless `IS_SANDBOX=1` or `CLAUDE_CODE_BUBBLEWRAP` is set
   (`SXH_IS_SANDBOX` and `SXH_BUBBLEWRAP` too). sxh also lifts the
   refusal when the daemon allows bypass (`daemon.permissions.allowBypass`).
+  Claude Code has no such setting and refuses there. The owner confirmed
+  on 2026-12-29 that sxh starting in bypass mode as root is an approved
+  difference: it is not to be reported or "fixed" again.
 - **Auto-dream is off by default** (owner decision, 2026-12-08). Claude
   Code turns it on from a server-side flag (`tengu_onyx_plover`); sxh
   runs it only when the setting `autoDreamEnabled` is `true`. The
@@ -686,6 +689,17 @@ commit stamp counts as a development build and never updates itself
   stream-json output as well. The hints about unknown tool names and
   the `--allowedTools` line stay for text output (cmd/sxh/profile.go
   `warnCLIRules`).
+- **A deny or ask rule that was skipped is told with json output too**
+  (2026-12-28, OWN-122). A malformed permission rule in a settings file
+  (`Bash(`, `read`) is skipped by both programs. Claude Code 2.1.358
+  prints `These settings entries were skipped; the rest of each source
+  is in effect: …` under `-p` with text output and nothing with json or
+  stream-json output. sxh prints the same block with text output, and
+  with json and stream-json output it still prints it for the skipped
+  `permissions.deny` and `permissions.ask` rules, from every settings
+  source (user, project, local, managed, `--settings`): each is a guard
+  the user asked for and does not have (cmd/sxh/profile.go
+  `warnSkippedRules`). The last line names sxh, not Claude Code.
 - **A user settings file that is not JSON stops the start** (2026-12-28,
   OWN-122). Claude Code 2.1.358 skips a user `settings.json` that is cut
   off or whose top level is a list and runs with the other files. sxh

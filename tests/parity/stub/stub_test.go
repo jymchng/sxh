@@ -2,6 +2,7 @@ package stub
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 const script = `{"rules":[
@@ -144,5 +146,45 @@ func TestFillFound(t *testing.T) {
 		if got := string(fillFound(json.RawMessage(in), req)); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
 		}
+	}
+}
+
+// A held answer (delay_ms) ends when the program gives the request up,
+// and the request is recorded all the same: a scenario can hold a
+// subagent's answer longer than its own time limit, so that the
+// subagent cannot end before it is stopped, and still see what the
+// subagent was told.
+func TestHeldAnswerIsRecordedWhenGivenUp(t *testing.T) {
+	sc, err := ParseScript([]byte(`{"rules":[{"name":"held","match":{"prompt":"wait"},"reply":{"delay_ms":600000,"content":[{"type":"text","text":"late"}]}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(sc, Options{})
+	if err := s.Start("127.0.0.1:0"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	ctx, cancel := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, "POST", s.URL()+"/v1/messages", strings.NewReader(`{"model":"m","messages":[{"role":"user","content":"wait here"}]}`))
+	done := make(chan error, 1)
+	go func() {
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			resp.Body.Close()
+		}
+		done <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+	cancel()
+	if err := <-done; err == nil {
+		t.Fatal("the held request was answered")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(s.Records()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	recs := s.Records()
+	if len(recs) != 1 || recs[0].Rule != "held" || recs[0].Status != 499 {
+		t.Fatalf("records %+v", recs)
 	}
 }

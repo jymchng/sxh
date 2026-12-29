@@ -699,6 +699,24 @@ func TestModeCycleAuto(t *testing.T) {
 	if got := g.m.cycleNext(ModePlan); got != ModeDefault {
 		t.Fatalf("auto still in the cycle after a refusal: %q", got)
 	}
+
+	// Refused for the session's model (OWN-122; Claude Code 2.1.358,
+	// live): on to default with its note, and auto stays in the cycle,
+	// since another model may have it.
+	h := newFixture(t, daemonlink.RoleApprover)
+	withCaps(h, append([]string{"auto_mode"}, tui3Features...)...)
+	h.configChanged("plan")
+	h.send(modeResultMsg{target: ModeAuto, cycle: true,
+		err: &daemonlink.RPCError{Method: "session.configure", Code: daemonlink.CodeDenied, Message: "permission_mode: auto mode unavailable for this model"}})
+	if got := configured(h); strings.Join(got, ",") != "default" {
+		t.Fatalf("after auto refused for the model: configure = %v", got)
+	}
+	if !strings.Contains(h.screen(), "auto mode unavailable for this model") {
+		t.Fatalf("no note for a model without auto mode:\n%s", h.screen())
+	}
+	if got := h.m.cycleNext(ModePlan); got != ModeAuto {
+		t.Fatalf("auto left the cycle for good: %q", got)
+	}
 }
 
 // PERM-28: a call the auto mode classifier blocked raises Claude Code's
