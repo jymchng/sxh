@@ -229,11 +229,11 @@
  {
   "id": "c-date-output",
   "class": "c",
-  "run": "^oddkinds/date",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)|stdout\\[system/permission_denied#\\d+\\]\\.(message|decision_reason))$",
+  "run": "^oddkinds/(date|subst-allowed)",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result\\.stdout))$",
   "cc": "^[A-Z][a-z]{2} [A-Z][a-z]{2} +\\d+ \\d\\d:\\d\\d:\\d\\d UTC \\d{4}$",
   "sxh": "^[A-Z][a-z]{2} [A-Z][a-z]{2} +\\d+ \\d\\d:\\d\\d:\\d\\d UTC \\d{4}$",
-  "title": "The output of `date`",
+  "title": "The output of `date` and `echo $(date)`",
   "note": "The two programs run a second or more apart.",
   "location": "tests/parity/scenarios/oddkinds.json"
  },
@@ -407,39 +407,12 @@
   "location": "see the note"
  },
  {
-  "id": "a-message-blocks-oddedit2",
-  "class": "a",
-  "run": "^(oddedit2)\\.",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.is_error|stdout\\.sequence|stdout\\[result/success#\\d+\\]\\.permission_denials\\(len\\))$",
-  "title": "oddedit2: results of edits of files with unusual bytes",
-  "note": "After the fixes of round 5 (the Write sentence, a bare Read deny rule, lines taken off the end): to be read from the report; texts of Edit and Read on files that are not UTF-8, have NUL bytes or a byte-order mark. (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-message-blocks-oddkinds",
-  "class": "a",
-  "run": "^(oddkinds)[/.]",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.is_error|stdout\\.sequence|stdout\\[result/success#\\d+\\]\\.permission_denials\\(len\\)|stdout\\[result/success#\\d+\\]\\.permission_denials\\[\\d+\\]\\.tool_input\\.command|stdout\\[result/success#\\d+\\]\\.permission_denials\\[\\d+\\]\\.tool_input\\.content|stdout\\[result/success#\\d+\\]\\.permission_denials\\[\\d+\\]\\.tool_input\\.file_path|stdout\\[result/success#\\d+\\]\\.permission_denials\\[\\d+\\]\\.tool_name)$",
-  "title": "oddkinds: result texts",
-  "note": "Left after b-product-requested, b-stricter-bash-results and c-date-output. (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)",
-  "location": "see the note"
- },
- {
   "id": "a-message-blocks-oddsearch",
   "class": "a",
   "run": "^(oddsearch)\\.",
   "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content)$",
   "title": "Glob and Grep: order of files changed within the same moment",
   "note": "Both list files by modification time; files the scenario writes within one moment come in another order (Claude Code: latin1, bom, nul, locked, nonl, long, utf16, empty, mixed; sxh: bom, latin1, nul, locked, long, nonl, empty, mixed, utf16). How Claude Code breaks the tie was not found. (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-message-blocks-oddtools",
-  "class": "a",
-  "run": "^(oddtools)\\.",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content)$",
-  "title": "oddtools: tool result texts",
-  "note": "What is left after b-webfetch-domain-check and c-notebook-cell-id: the Read of a notebook is a list of one text block in Claude Code and a string in sxh, and SendMessage to nobody is a list of one text block. (Round 5, full run of 2026-12-29: this entry replaces the generic a-message-blocks for these runs.)",
   "location": "see the note"
  },
  {
@@ -499,8 +472,8 @@
  {
   "id": "a-stream-result-oddcli",
   "class": "a",
-  "run": "^(oddcli/budget\\-tiny|oddcli2/at\\-dir|oddcli2/at\\-file\\-tui|oddcli2/at\\-two)\\.",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\(len\\)|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.text|stdout\\.api_error_status|stdout\\.errors|stdout\\.first_content_frame_ms|stdout\\.is_error|stdout\\.modelUsage\\.claude\\-opus\\-5\\-6\\.inputTokens|stdout\\.modelUsage\\.claude\\-opus\\-5\\-6\\.outputTokens|stdout\\.num_turns|stdout\\.result|stdout\\.stop_reason|stdout\\.subtype|stdout\\.terminal_reason|stdout\\.time_to_request_ms|stdout\\.ttft_ms|stdout\\.ttft_stream_ms|stdout\\.usage\\.input_tokens|stdout\\.usage\\.output_tokens)$",
+  "run": "^(oddcli/budget\\-tiny)\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.text|stdout\\.api_error_status|stdout\\.errors|stdout\\.first_content_frame_ms|stdout\\.is_error|stdout\\.modelUsage\\.claude\\-opus\\-5\\-6\\.inputTokens|stdout\\.modelUsage\\.claude\\-opus\\-5\\-6\\.outputTokens|stdout\\.num_turns|stdout\\.result|stdout\\.stop_reason|stdout\\.subtype|stdout\\.terminal_reason|stdout\\.time_to_request_ms|stdout\\.ttft_ms|stdout\\.ttft_stream_ms|stdout\\.usage\\.input_tokens|stdout\\.usage\\.output_tokens)$",
   "title": "oddcli/budget-tiny: the result of a run Claude Code stops for its budget",
   "note": "Owner decision b-budget-price: sxh has no price and runs on, so every field of the result differs (subtype, is_error, num_turns, usage, …). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-result for these runs.)",
   "location": "see the note"
@@ -563,7 +536,7 @@
   "id": "a-stream-messages-oddbg7",
   "class": "a",
   "run": "^(oddbg7)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.noOutputExpected|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.stdout)$",
+  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.noOutputExpected)$",
   "title": "Output of a job the shell leaves running; noOutputExpected",
   "note": "As a-message-blocks-oddbg. Also tool_use_result.noOutputExpected: true in Claude Code for `export A=1 &` and one more command, false in sxh (which commands Claude Code expects no output from was not studied). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
   "location": "see the note"
@@ -581,7 +554,7 @@
   "id": "a-stream-messages-oddedit",
   "class": "a",
   "run": "^(oddedit|oddedit2)\\.",
-  "field": "^(stdout\\[assistant\\(tool_use\\)#\\d+\\]\\.message\\.content\\[Edit\\]\\.input\\.replace_all|stdout\\[system/permission_denied#\\d+\\]\\.decision_reason|stdout\\[system/permission_denied#\\d+\\]\\.message|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.is_error|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.non_execution_kind|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.decision|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.reason_type|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.write_kind|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.contentNotInModelContext|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.exitMeaning|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.notText|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.numLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.totalLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.nearbyLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.originalFile|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.returnCodeInterpretation|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.structuredPatch\\(len\\)|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.structuredPatch\\[\\d+\\]\\.lines)$",
+  "field": "^(stdout\\[assistant\\(tool_use\\)#\\d+\\]\\.message\\.content\\[Edit\\]\\.input\\.replace_all|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.contentNotInModelContext|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.exitMeaning|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.notText|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.numLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.totalLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.nearbyLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.originalFile|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.returnCodeInterpretation|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.structuredPatch\\(len\\)|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.structuredPatch\\[\\d+\\]\\.lines)$",
   "title": "oddedit, oddedit2: Edit, Write and Read result fields",
   "note": "originalFile and structuredPatch are rebuilt by the print client from the file as it is when the result is written: they are missing when a later call has already changed the file, and for files with a byte-order mark or CRLF line ends; a file whose last newline an edit removes gets one \"\\ No newline at end of file\" too many or too few. Read of a file that is not text: Claude Code's file.content is the raw text with file.notText (not_utf8, nul, utf16be) and its own line counts, sxh's is the numbered text with its note. Edit with an empty old_string on an empty file: contentNotInModelContext and nearbyLines are missing. An Edit's echoed input has replace_all: false where the model sent none. Bash: exitMeaning and returnCodeInterpretation (grep's exit code 1) are missing. An input the schema refuses: the zod issue list in Claude Code, the model's sentence in sxh, with an empty tool_result_meta entry. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
   "location": "see the note"
@@ -598,10 +571,10 @@
  {
   "id": "a-stream-messages-oddkinds",
   "class": "a",
-  "run": "^(oddkinds)[/.]",
-  "field": "^(stdout\\[system/permission_denied#\\d+\\]\\.decision_reason|stdout\\[system/permission_denied#\\d+\\]\\.decision_reason_type|stdout\\[system/permission_denied#\\d+\\]\\.message|stdout\\[system/permission_denied#\\d+\\]\\.tool_name|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.is_error|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.non_execution_kind|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.decision|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.reason_type|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.noOutputExpected|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.stdout)$",
-  "title": "oddkinds: left of the stream",
-  "note": "Left after b-product-requested, b-stricter-bash-results and c-date-output. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
+  "run": "^(oddkinds/rm\\-allowed)\\.",
+  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.noOutputExpected)$",
+  "title": "oddkinds/rm-allowed: noOutputExpected",
+  "note": "tool_use_result.noOutputExpected is true in Claude Code for an allowed `rm` and false in sxh (which commands Claude Code expects no output from was not studied). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for this run.)",
   "location": "see the note"
  },
  {
@@ -617,7 +590,7 @@
   "id": "a-stream-messages-oddsearch",
   "class": "a",
   "run": "^(oddsearch)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.durationMs|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.filenames)$",
+  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.filenames)$",
   "title": "oddsearch: Glob file order; refused inputs",
   "note": "The order of files changed within the same moment (a-message-blocks-oddsearch), in the content and in tool_use_result.filenames; an input the schema refuses (the zod issue list against the model's sentence, \"Error: \" before it, an empty tool_result_meta entry in sxh). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
   "location": "see the note"
@@ -661,7 +634,7 @@
  {
   "id": "a-title-body-oddcli",
   "class": "a",
-  "run": "^(oddcli/at\\-dir|oddcli/at\\-file|oddcli/at\\-two|oddcli/slash\\-unknown)\\.",
+  "run": "^(oddcli/(at-dir|at-file|at-two|slash-unknown)|oddcli2/(at-dir|at-file-tui|at-two))\\.",
   "field": "^(body\\.messages\\[\\d+\\]\\.content\\(len\\)|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.text)$",
   "title": "@file and unknown-slash prompts: the title request",
   "note": "In the request the stub has no rule for (the session title), Claude Code's user message has three blocks (the attribution reminder, the Read result of the @file, the prompt), sxh's two; the Read reminder ends with a newline in sxh. (Round 5, full run of 2026-12-29: this entry replaces the generic a-title-body for these runs.)",
