@@ -1376,10 +1376,25 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 // timings notes when the turn's first model call began and when its
 // first content arrived.
 func (c *ccOut) timings(e state.Event, turnID string) {
+	// A stored event carries the time it was made: the times of a turn
+	// read from behind (a scheduled fire, a turn the queue carried) are
+	// the turn's, not those of the reading.
+	now := time.Now()
+	if at := e.At(); e.Sequence > 0 && !at.IsZero() && at.Before(now) {
+		now = at
+	}
 	switch e.Type {
 	case "turn.started", "agent.started", "provider.retrying":
+		if e.Type == "turn.started" && turnID != "" && !c.turnStart.IsZero() && now.Before(c.turnStart) {
+			var p struct {
+				TurnID string `json:"turn_id"`
+			}
+			if e.Decode(&p) == nil && p.TurnID == turnID {
+				c.turnStart = now // it began before the run followed it
+			}
+		}
 		if c.firstRequest.IsZero() {
-			c.firstRequest = time.Now()
+			c.firstRequest = now
 		}
 	case "agent.thinking":
 		var p struct {
@@ -1402,7 +1417,7 @@ func (c *ccOut) timings(e state.Event, turnID string) {
 				return
 			}
 		}
-		c.firstContent = time.Now()
+		c.firstContent = now
 		if c.firstRequest.IsZero() {
 			c.firstRequest = c.firstContent
 		}

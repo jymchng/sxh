@@ -654,3 +654,74 @@ func TestSDKRequestingWaitsForTheTakenMessage(t *testing.T) {
 		t.Errorf("lines:\n got %s\nwant %s", got, want)
 	}
 }
+
+// endedLink is a busy machine for a turn the daemon starts by itself:
+// the run follows it only when it has ended (its second attach waits
+// for that), so the snapshot shows the turn complete before any of its
+// events was read.
+type endedLink struct {
+	daemonlink.Link
+	attaches atomic.Int32
+}
+
+func (l *endedLink) Attach(ctx context.Context, sid string, role daemonlink.Role) (state.Snapshot, error) {
+	snap, err := l.Link.Attach(ctx, sid, role)
+	if l.attaches.Add(1) != 2 {
+		return snap, err
+	}
+	for deadline := time.Now().Add(20 * time.Second); err == nil && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		ended := 0
+		for _, t := range snap.Turns {
+			if t.Status == state.TurnCompleted {
+				ended++
+			}
+		}
+		if ended >= 2 {
+			return snap, nil
+		}
+		snap, err = l.Link.Attach(ctx, sid, role)
+	}
+	return snap, errors.Join(err, errors.New("the scheduled turn never ended"))
+}
+
+// OWN-122 (sdk/cron under load): the result of a scheduled fire's turn
+// that ended before the run followed it is written from the turn's
+// events, as any other: its assistant line first, its stop_reason and
+// its times.
+func TestSDKScheduledTurnEndedBeforeItIsFollowed(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	pr, pw := io.Pipe()
+	h := &sdkHost{t: t, in: pw}
+	r := headlessRun{link: &endedLink{Link: link}, caps: caps, sid: sid, out: &lockedWriter{w: h}, errw: io.Discard, format: formatStreamJSON,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid), verbose: true, partial: true}
+	r.sdk = newSDKCtl(r, false, false, nil)
+	done := make(chan int, 1)
+	go func() { done <- r.runStream(context.Background(), pr, "", false, make(chan os.Signal)) }()
+	use := providers.Usage{InputTokens: 3, OutputTokens: 2} // a provider that reports usage: usage.recorded carries the stop reason
+	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"first answer"}, Usage: use}, fake.TextStep{Chunks: []string{"tick answer"}, Usage: use})
+	h.send(foldUser("start", foldU1, nil))
+	if res := h.wait(isType("result", "")); res["result"] != "first answer" {
+		t.Fatalf("the first result: %v", res)
+	}
+	h.wait(lifecycleOf(foldU1, "completed"))
+	if _, err := d.App.EnqueueInput(context.Background(), sid, "tick", "schedule", nil); err != nil {
+		t.Fatal(err)
+	}
+	a := h.wait(isType("assistant", ""))
+	res := h.wait(isType("result", ""))
+	if res["result"] != "tick answer" || res["stop_reason"] != "end_turn" {
+		t.Errorf("the scheduled turn's result: result %v, stop_reason %v", res["result"], res["stop_reason"])
+	}
+	for _, k := range []string{"ttft_ms", "ttft_stream_ms", "time_to_request_ms", "first_content_frame_ms"} {
+		if _, ok := res[k].(float64); !ok {
+			t.Errorf("the scheduled turn's result has no %s: %v", k, res[k])
+		}
+	}
+	if a["message"] == nil {
+		t.Errorf("the assistant line: %v", a)
+	}
+	_ = pw.Close()
+	if code := <-done; code != exitOK {
+		t.Errorf("exit %d", code)
+	}
+}

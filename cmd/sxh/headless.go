@@ -945,7 +945,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			// the snapshot before they were all read.
 			replayTo = snap.Cursor
 			behind = true
-		} else if r.sdk.carried() && adoptAfter > 0 {
+		} else if adoptAfter > 0 {
+			// As is a turn the daemon started by itself (a scheduled
+			// fire), read from before its start: judged from a snapshot
+			// that already showed its end, its result had no
+			// stop_reason and no times (parity run sdk/cron on a busy
+			// machine).
 			behind = true
 		} else {
 			// It may have ended before the stream caught up: look once.
