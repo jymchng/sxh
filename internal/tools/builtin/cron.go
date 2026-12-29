@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sxh-io/sxh/internal/schedtext"
 	"github.com/sxh-io/sxh/internal/scheduler"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -164,7 +163,7 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 	case err != nil:
 		return tools.Result{Output: "could not schedule the job: " + strings.TrimPrefix(err.Error(), scheduler.ErrInvalid.Error()+": "), IsError: true}, nil
 	}
-	human := schedtext.HumanCron(sch.Cron)
+	human := scheduler.HumanSchedule(sch)
 	next := ""
 	if n := cronNextRun(sch.NextRunAt); n != "" {
 		next = " Next run: " + n + "."
@@ -185,8 +184,38 @@ func (t *cronCreate) Execute(ctx context.Context, input json.RawMessage) (tools.
 		out = fmt.Sprintf("Scheduled recurring job %s (%s).%s %s. Auto-expires after %d days. Use CronDelete to cancel sooner.", sch.ID, human, next, cronKept, days)
 	} else {
 		out = fmt.Sprintf("Scheduled one-shot task %s (%s).%s %s. It will fire once then auto-delete.", sch.ID, human, next, cronKept)
+		out += t.otherOneShots(ctx, sid, sch.ID)
 	}
 	return tools.Result{Output: out, Data: data}, nil
+}
+
+// otherOneShots is what Claude Code 2.1.358 adds to the answer for a new
+// one-shot task while other session-only one-shot tasks wait (live,
+// probe auto-cron-more): their ids, schedules and prompts (the first
+// 200 characters) in the order they were made, so that the model
+// cancels the ones the new task replaces. A recurring job's answer has
+// none, and durable tasks are not named.
+func (t *cronCreate) otherOneShots(ctx context.Context, sessionID, newID string) string {
+	list, err := t.svc.List(ctx, sessionID, false)
+	if err != nil {
+		return ""
+	}
+	var lines []string
+	for _, sch := range list {
+		if sch.ID == newID || !sch.SessionOnly() || sch.Cron == "" || sch.MaxRuns != 1 || sch.Ended() {
+			continue
+		}
+		prompt := strings.Join(strings.Fields(sch.Prompt), " ")
+		if r := []rune(prompt); len(r) > 200 {
+			prompt = string(r[:200])
+		}
+		lines = append(lines, sch.ID+" — "+scheduler.HumanSchedule(sch)+": "+prompt)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "\nOther session-only one-shot tasks that have yet to fire:\n" + strings.Join(lines, "\n") +
+		"\nIf the new task or a newer instruction makes one of these out of date, cancel it with CronDelete. Keep reminders that a person asked for, and checks on other work."
 }
 
 type cronList struct{ cronBase }

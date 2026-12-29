@@ -89,6 +89,23 @@ func HumanCron(expr string) string {
 	return strings.Join(f, " ")
 }
 
+// HumanOnce describes the cron expression of a one-shot task as Claude
+// Code 2.1.358 does (live, probe auto-cron-more): "Once at 9:00 AM" for
+// a minute and an hour on any day ("0 9 * * *"), and the expression
+// itself otherwise ("* * * * *", "*/5 * * * *", "0 * * * *",
+// "0 11 * * 1-5", "30 14 28 2 *"): the words of a recurring job ("Every
+// 5 minutes", "Weekdays at …") would not be true of one run.
+func HumanOnce(expr string) string {
+	f := strings.Fields(strings.TrimSpace(expr))
+	if len(f) != 5 {
+		return strings.TrimSpace(expr)
+	}
+	if day, ok := strings.CutPrefix(HumanCron(expr), "Every day at "); ok {
+		return "Once at " + day
+	}
+	return strings.Join(f, " ")
+}
+
 // clockText is "9:00 AM" (en-US, as Claude Code prints it).
 func clockText(h, m int) string {
 	return time.Date(2000, 1, 1, h, m, 0, 0, time.UTC).Format("3:04 PM")

@@ -6,10 +6,13 @@ import (
 	"github.com/sxh-io/sxh/internal/schedtext"
 )
 
-// HumanSchedule describes when a schedule fires: its cron in words, its
-// interval, or "Once" for a one-shot wake-up.
+// HumanSchedule describes when a schedule fires: its cron in words (a
+// cron job of one run as schedtext.HumanOnce words it), its interval, or
+// "Once" for a one-shot wake-up.
 func HumanSchedule(sch *Schedule) string {
 	switch {
+	case sch.Cron != "" && sch.MaxRuns == 1:
+		return schedtext.HumanOnce(sch.Cron)
 	case sch.Cron != "":
 		return schedtext.HumanCron(sch.Cron)
 	case sch.IntervalMS > 0:
