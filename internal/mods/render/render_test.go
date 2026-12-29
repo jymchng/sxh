@@ -317,6 +317,7 @@ func TestKeysAndList(t *testing.T) {
   on('prompt.change', ($, e, next) => next(e))
 }`
 	s, _, _ := open(t, writeMod(t, "keys", src))
+	s.KeyBound = 30 * time.Second // what the hooks answer, not how fast
 	ctx := context.Background()
 	r, err := s.UIEvent(ctx, render.UIEventParams{Kind: "key", Component: "Prompt", RequestID: "site:prompt", Key: "ctrl+x c"})
 	if err != nil || !r.Taken {

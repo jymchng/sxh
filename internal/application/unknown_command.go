@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/builtincmds"
+	"github.com/sxh-io/sxh/internal/bundledskills"
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/domain/turn"
@@ -210,8 +211,12 @@ func (s *Services) unknownCommandAttachment(ctx context.Context, sess *session.S
 		if !avail[n] {
 			// A skill only the model can call is no command the note
 			// names, and it counts among the others (live, case sk17:
-			// "and 33 more" with such a skill, 32 without it).
-			modelOnly++
+			// "and 33 more" with such a skill, 32 without it). The
+			// bundled keybindings-help does not (told/slash-commands:
+			// "and 28 more").
+			if b, ok := bundledskills.Lookup(n); !ok || !b.ModelOnly {
+				modelOnly++
+			}
 			continue
 		}
 		if w := written[n]; w != "" {

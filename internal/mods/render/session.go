@@ -29,6 +29,10 @@ var Attached func(ctx context.Context, sessionID string) bool
 type Session struct {
 	ID string
 
+	// KeyBound is how long the hooks of one key press may take together
+	// (0: the package's KeyBound).
+	KeyBound time.Duration
+
 	// Ask is the core of $.ui.ask's tool.call of AskUserQuestion: the
 	// engine's own question dialog. e is the tool.call input; it answers
 	// the tool.call result ({result: {answers: {[question]: label}}}).

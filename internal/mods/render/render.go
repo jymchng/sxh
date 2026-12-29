@@ -414,7 +414,11 @@ func (s *Session) UIEvent(ctx context.Context, p UIEventParams) (*UIEventResult,
 		if h == nil || !h.Hooked("ui.key") {
 			return &UIEventResult{Result: jsrt.NewObject()}, nil
 		}
-		kctx, cancel := context.WithTimeout(ctx, KeyBound)
+		bound := s.KeyBound
+		if bound <= 0 {
+			bound = KeyBound
+		}
+		kctx, cancel := context.WithTimeout(ctx, bound)
 		defer cancel()
 		var mu sync.Mutex
 		called := false
