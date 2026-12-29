@@ -415,3 +415,61 @@ func TestRemovalAfterAShift(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.358 (live, prompt screens, parity run
+// oddguard/prompt-*): a question no rule for the command would lift
+// offers no such rule. "Parse error" and a find that runs commands or
+// deletes have "Yes", the switch to auto mode and "No"; a removal that
+// cannot be checked has "Yes" and "No" alone. Ordinary commands keep
+// their rule answer.
+func TestNoRuleAnswerThatWouldNotLiftTheQuestion(t *testing.T) {
+	shellFx := []string{"shell"}
+	for _, c := range []struct {
+		cmd        string
+		rule, auto bool
+	}{
+		{`echo "unterminated`, false, true},
+		{"echo hi \\", false, true},
+		{`echo 'x`, false, true},
+		{`find . -name '*.nosuch' -delete`, false, true},
+		{`find . -exec cat {} \;`, false, true},
+		{`rm -rf $(echo x)`, false, false},
+		{`echo $(date`, false, false},
+		{`rm -rf sub $(date`, false, false},
+		{`ls | xargs -I{} echo {}`, true, true},
+		{`find . -name '*.go'`, true, true},
+		{`npm test`, true, true},
+	} {
+		for _, mode := range []Mode{ModeDefault, ModeAcceptEdits} {
+			qq := q(mode, "Bash", shellFx, c.cmd)
+			qq.Cwd, qq.AutoAvailable = "/work/proj", true
+			rule, auto := false, false
+			for _, o := range GrantOptionsWith(qq, RuleSet{Default: Ask}) {
+				switch {
+				case o.Scope != ScopeOnce:
+					rule = true
+				case o.ThenMode == string(ModeAuto):
+					auto = true
+				case o.ThenMode != "":
+					t.Errorf("%s in %s: offers the switch to %s", c.cmd, mode, o.ThenMode)
+				}
+			}
+			if rule != c.rule || auto != c.auto {
+				t.Errorf("%s in %s: rule answer %v, auto answer %v; want %v, %v", c.cmd, mode, rule, auto, c.rule, c.auto)
+			}
+		}
+	}
+}
+
+// The prompt of a find that runs commands or deletes gives Claude
+// Code's reason (2.1.358, live, prompt screen).
+func TestFindActionPromptReason(t *testing.T) {
+	qq := q(ModeDefault, "Bash", []string{"shell"}, `find . -name '*.nosuch' -delete`)
+	qq.Cwd = "/work/proj"
+	rs := RuleSet{Default: Ask}
+	d := promptDetail("a1", qq, Evaluate(qq, rs), rs, nil)
+	want := "find with '-delete' can run commands or change or delete files, so a general rule for find doesn't cover it"
+	if d.Reason != want {
+		t.Errorf("reason %q, want %q", d.Reason, want)
+	}
+}

@@ -709,3 +709,13 @@ func substitutionReason(cmd string) string {
 	}
 	return ""
 }
+
+// uncheckedFloor reports a shell command whose floor is a removal that
+// cannot be checked (not the removal of a critical path).
+func uncheckedFloor(q Query) bool {
+	if !isShellTool(q.Effects) {
+		return false
+	}
+	_, kind := criticalRemoval(q.Resource, q.WorkspaceRoot, q.Cwd, q.Home)
+	return kind == removalSubst || kind == removalUnread || kind == removalUnreadRm
+}
