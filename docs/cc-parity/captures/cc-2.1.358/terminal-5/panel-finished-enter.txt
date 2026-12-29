@@ -1,0 +1,40 @@
+
+● ztu launched
+
+✻ Waiting for 1 background agent and 1 dynamic workflow to finish
+
+● Background command "a long sleep" completed (exit code 0)
+
+● ok done
+
+● Agent "Slow helper" finished · 1m 41s
+
+● ok done
+
+✻ Waiting for 1 dynamic workflow to finish
+
+● Dynamic workflow "a terminal workflow" completed · 1m 41s
+
+● ok done
+
+✻ Worked for 1m 42s · done 2:26 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ztuwf
+  a terminal workflow                                                                         1/1 agent · 1m41s · done
+
+  ╭ Phases ────────┬ One · 1 agent ──────────────────────────────────────────────────────────────────────────────────╮
+  │ ❯ ✔ One    1/1 │  ✔ first        Opus 5.6 · 101 tokens                                                     1m40s │
+  │   2 Two        │                                                                                                 │
+  │                │                                                                                                 │
+  │                │                                                                                                 │
+  │                │                                                                                                 │
+  │                │                                                                                                 │
+  │                │                                                                                                 │
+  │                │                                                                                                 │
+  │                │                                                                                                 │
+  │                │                                                                                                 │
+  │                │                                                                                                 │
+  │                │                                                                                                 │
+  ╰────────────────┴─────────────────────────────────────────────────────────────────────────────────────────────────╯
+  ↑/↓ to navigate · s to save · enter to view · esc to close

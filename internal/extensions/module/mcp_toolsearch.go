@@ -1132,10 +1132,13 @@ func (m *Module) failedServersNote(ctx context.Context) string {
 			continue
 		}
 		st, ok := m.pool.State(snap.key, e.cfg.Name)
-		if !ok || st.Status != mcp.StatusFailed {
+		failure := st.Error
+		if st.Status == mcp.StatusConnecting && st.RetryOf != "" {
+			failure = st.RetryOf // tried again meanwhile: still failed to the model
+		} else if !ok || st.Status != mcp.StatusFailed {
 			continue
 		}
-		code, text := stdioFailure(e.cfg.Command, st.Error)
+		code, text := stdioFailure(e.cfg.Command, failure)
 		if code == "CONNECT_TIMEOUT" {
 			text = fmt.Sprintf("MCP server [redacted] connection timed out after %dms", m.pool.StartupTimeoutOf(snap.key).Milliseconds())
 		}

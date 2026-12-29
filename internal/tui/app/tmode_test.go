@@ -560,6 +560,12 @@ func TestDetailedTranscriptFooter(t *testing.T) {
 	if got := last(); !strings.HasPrefix(got, "  Showing detailed transcript · ctrl+o to toggle · ? for shortcuts") || !strings.HasSuffix(got, "verbose") {
 		t.Fatalf("80 columns: %q", got)
 	}
+	// 60 columns (Claude Code 2.1.358, live): the text is cut right
+	// before the badge, which ends at the edge.
+	f.send(tea.WindowSizeMsg{Width: 60, Height: 30})
+	if got := last(); got != "  Showing detailed transcript · ctrl+o to toggle · ?…verbose" {
+		t.Fatalf("60 columns: %q", got)
+	}
 	f.send(tea.WindowSizeMsg{Width: 120, Height: 30})
 	got := last()
 	if !strings.HasPrefix(got, "  Showing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in ") ||

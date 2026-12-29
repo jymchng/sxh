@@ -1,6 +1,3 @@
-
-❯ Use two Explore agents to inspect long.txt and list functions
-
 ● Running 2 Explore agents… (ctrl+o to expand)
    ├ Inspect long file boundaries
    └ List project functions · 1.8k tokens
@@ -13,12 +10,15 @@
   4 background tasks
 
     Shells
-  ❯ ● make slow                                            running
+  ❯ ● make slow                      running
+
     Monitors
-    ● ticker events                                        running
+    ● ticker events                  running
+
     Background agents
-    ● Inspect long file boundaries                         running · gpt-6-luna
-    ● List project functions                               running
-    Earlier in this session (0)
+    ● Inspect long file boundaries   running · gpt-6-luna
+    ● List project functions         running
+
+      Earlier in this session (0)
 
   ↑/↓ to navigate · x to stop · enter to view · esc to close

@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 func capTaskList(statuses ...string) []map[string]any {
@@ -79,5 +80,31 @@ func TestTaskPanelFeatureOff(t *testing.T) {
 	s := f.screen()
 	if !strings.Contains(s, "Writing alpha file…") || strings.Contains(s, "◻ Write beta file") || strings.Contains(s, "Next:") || strings.Contains(s, "ctrl+t to") {
 		t.Fatalf("panel drawn with todoFeatureEnabled false:\n%s", s)
+	}
+}
+
+// The task tools' calls draw nothing, in the detailed view either
+// (Claude Code 2.1.358, live, ctrl+o); a call in a session without the
+// tools is its error row.
+func TestTaskToolCallsDrawNothing(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.send(tea.WindowSizeMsg{Width: 100, Height: 30})
+	runningTurn(f)
+	call := func(id, name, out string, isErr bool) {
+		c := f.ev("message.created", map[string]any{"item_id": "c-" + id, "turn_id": "turn-1", "type": state.ItemToolCall})
+		c.Item = item("c-"+id, "turn-1", state.ItemToolCall, 10, map[string]any{"call_id": id, "name": name, "arguments": map[string]any{"subject": "Read the notes"}})
+		r := f.ev("message.created", map[string]any{"item_id": "r-" + id, "turn_id": "turn-1", "type": state.ItemToolResult})
+		r.Item = item("r-"+id, "turn-1", state.ItemToolResult, 11, map[string]any{"call_id": id, "output": map[string]any{"output": out, "is_error": isErr}})
+		f.emit(c, r)
+	}
+	call("k1", "TaskCreate", "Task #1 created successfully: Read the notes", false)
+	f.key("ctrl+o")
+	if s := f.screen(); strings.Contains(s, "TaskCreate") || !strings.Contains(s, "Showing detailed transcript") {
+		t.Fatalf("detailed view draws the call:\n%s", s)
+	}
+	f.key("ctrl+o")
+	call("k2", "TaskCreate", "<tool_use_error>Error: No such tool available: TaskCreate. TaskCreate is disabled for this session.</tool_use_error>", true)
+	if s := f.screen(); !strings.Contains(s, "⎿ \u00a0Error: No such tool available: TaskCreate.") {
+		t.Fatalf("no error row for a call the session does not offer:\n%s", s)
 	}
 }

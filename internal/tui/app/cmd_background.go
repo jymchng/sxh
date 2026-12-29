@@ -103,13 +103,15 @@ func (m *Model) runBackground(prompt string) tea.Cmd {
 	}
 }
 
-// backgrounded ends /background as Claude Code 2.1.341 does: the command
-// is recorded without output and the agents view opens with "Your
-// session moved to the background" (Enter opens the session again, Esc
-// returns to it). With the agents view turned off, sxh exits with the
-// backgrounded block, as Claude Code 2.1.337 did.
+// backgrounded ends /background as Claude Code 2.1.358 does (live,
+// captures/cc-2.1.358/slash-5). In a client where the agents view was
+// opened before, the command is recorded without output and the view
+// opens with "Your session moved to the background" (Enter opens the
+// session again, Esc returns to it). In one that never opened it, and
+// with the agents view turned off, the client leaves with the
+// backgrounded block and the terminal is free.
 func (m *Model) backgrounded(prompt string) tea.Cmd {
-	if m.agentViewOff() != "" {
+	if m.agentViewOff() != "" || !hubUI(m).held {
 		m.exit.Backgrounded = true
 		return quit
 	}

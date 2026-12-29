@@ -380,22 +380,34 @@ func (m *Model) maybePickTip() tea.Cmd {
 	}
 }
 
-// tipLine is the "⎿  Tip: …" line of the running turn ("" = none).
-func (m *Model) tipLine(w int) string {
+// tipLines are the "⎿  Tip: …" rows of the running turn (nil = none). A
+// tip longer than the row goes on under its text (Claude Code 2.1.358,
+// live at 60, 80 and 100 columns: "  ⎿  Tip: … to resume" / "     a
+// session").
+func (m *Model) tipLines(w int) []string {
 	t := m.s.ActiveTurn()
 	if t == nil || !m.tipsEnabled() {
-		return ""
+		return nil
 	}
 	tip := tips(m).byTurn[t.ID]
 	if tip == nil {
-		return ""
+		return nil
 	}
 	label := tip.Label
 	if label == "" {
 		label = tipDefaultLabel
 	}
-	line := "  " + m.g.Gutter + " " + transcript.Gap(m.g) + label + ": " + tip.Text
-	return m.th.Render(theme.Subtle, term.Truncate(line, w))
+	head := "  " + m.g.Gutter + " " + transcript.Gap(m.g)
+	hang := strings.Repeat(" ", term.Width(head))
+	var out []string
+	for i, l := range term.Wrap(label+": "+tip.Text, max(w-term.Width(head), 1)) {
+		pre := hang
+		if i == 0 {
+			pre = head
+		}
+		out = append(out, m.th.Render(theme.Subtle, pre+l))
+	}
+	return out
 }
 
 func init() {
@@ -415,9 +427,6 @@ func init() {
 		if l := m.nextTaskLine(w); l != "" {
 			return []string{l}
 		}
-		if l := m.tipLine(w); l != "" {
-			return []string{l}
-		}
-		return nil
+		return m.tipLines(w)
 	}})
 }

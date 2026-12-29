@@ -59,7 +59,7 @@ func TestResumePickerListsWorkspaceAndAttaches(t *testing.T) {
 	// Claude Code 2.1.341 (live): the one-row search field, the
 	// project's folder name, and no row for the current session.
 	f.mustContain("Resume session", "⌕ type to search", "    calc",
-		"fix flaky test", "2 hours ago · main · 23.1KB · running", "explore parser", "yesterday · HEAD · paused · fork")
+		"fix flaky test", "2 hours ago · main · 23.1KB · running", "explore parser", "yesterday · HEAD · paused")
 	s := f.screen()
 	if strings.Contains(s, "other project") || strings.Contains(s, "old") || strings.Contains(s, "calc-mod") || strings.Contains(s, "ctrl+w") {
 		t.Fatalf("other workspace or archived listed:\n%s", s)
@@ -526,5 +526,26 @@ func TestResumePreviewScrolls(t *testing.T) {
 	f.key("home")
 	if strings.Contains(f.screen(), "↑") || !strings.Contains(f.screen(), "❯ prompt number 1\n") {
 		t.Fatalf("home did not go to the top:\n%s", f.screen())
+	}
+}
+
+// Claude Code 2.1.358 (live): `/resume` in a session branched twice lists
+// the first branch and the original, each on a row of its own (`say hi
+// (Branch)`, `say hi`), with no word for a fork in the row and no `→ to
+// expand` in the hint. sxh folded a session and its forks into one row
+// (`… · fork`, `→ to expand`).
+func TestResumePickerListsForksFlat(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) {
+		ws := "/home/dev/src/calc"
+		l.Respond("session.list", map[string]any{"sessions": []map[string]any{
+			{"id": "ses-1", "name": "say hi (Branch)", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow, "kind": "fork", "parent_session_id": "ses-b"},
+			{"id": "ses-b", "name": "say hi (Branch)", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow.Add(-7 * time.Second), "kind": "fork", "parent_session_id": "ses-o"},
+			{"id": "ses-o", "name": "say hi", "workspace_path": ws, "status": "ACTIVE", "updated_at": fixedNow.Add(-25 * time.Second)},
+		}})
+	}, "session_list", "session_rename", "fork")
+	f.command("/resume")
+	f.mustContain("❯ say hi (Branch)", "7 seconds ago · HEAD", "    say hi\n", "25 seconds ago · HEAD")
+	if s := f.screen(); strings.Contains(s, "to expand") || strings.Contains(s, "· fork") {
+		t.Fatalf("a fork group in the picker:\n%s", s)
 	}
 }

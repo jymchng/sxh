@@ -1,0 +1,25 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   ~/ws/proj
+
+! echo bang-out
+  ⎿  bang-out
+
+● OK.
+
+✻ Crunched for 0s · done 1:40 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Search prompts · everywhere
+    ↑ 7 more                     ╭───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+    2m ago   do the todo step    │ !echo bang-out                                                                                                                                                    │
+    2m ago   do the agent step   │                                                                                                                                                                   │
+    1m ago   do the stream step  │                                                                                                                                                                   │
+    1m ago   do the slow step    │                                                                                                                                                                   │
+    1m ago   queued one          │                                                                                                                                                                   │
+    31s ago  /clear              │                                                                                                                                                                   │
+  ❯ 25s ago  !echo bang-out      ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  ⌕ Filter history…
+
+  ↑/↓ to navigate · ctrl+s to change scope · enter to use · esc to cancel

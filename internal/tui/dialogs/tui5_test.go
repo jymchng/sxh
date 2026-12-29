@@ -213,3 +213,80 @@ func runAll(m tea.Msg) []tea.Msg {
 	}
 	return []tea.Msg{m}
 }
+
+// The Background dialog of Claude Code 2.1.358 (live, captures
+// cc-2.1.358/terminal-5 tasks-*): a shell by its command, the model by
+// its display name, a running workflow under "Dynamic workflows" with
+// its agents out of the agent list, finished agents under "Completed",
+// headings in bold with an empty row between the groups, and the label
+// column as wide as the widest label.
+func TestTasksPaneGroupsOf2_1_358(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}})
+	seq := int64(0)
+	ev := func(typ string, p any) {
+		seq++
+		raw, _ := json.Marshal(p)
+		s.Apply(state.Event{Envelope: events.Envelope{Type: typ, Sequence: seq, SessionID: "ses-1", OccurredAt: now.Add(-time.Minute), Payload: raw}})
+	}
+	ev("process.started", map[string]any{"process_id": "p1", "command": "sleep 70", "name": "a long sleep"})
+	ev("subagent.started", map[string]any{"child_session_id": "c1", "call_id": "k1", "description": "Slow helper", "subagent_type": "general-purpose", "background": true, "model": "claude-opus-5-6"})
+	s.SeedWorkflows([]state.Workflow{{TaskID: "w1", RunID: "wf_1", Name: "ztuwf", Description: "a terminal workflow", Status: "running", StartedAt: now.Add(-20 * time.Second),
+		Progress: []state.WorkflowRow{{Type: "workflow_agent", Index: 1, Label: "first", AgentID: "ag-1", State: "progress", Model: "claude-opus-5-6"}}}})
+	e := env(s, "process_logs")
+	d := NewTasks()
+	want := strings.Join([]string{
+		"  Background",
+		"  3 background tasks",
+		"",
+		"    Shells",
+		"  ❯ ● sleep 70      running",
+		"",
+		"    Background agents",
+		"    ● Slow helper   running · Opus 5.6",
+		"",
+		"    Dynamic workflows",
+		"    ● ztuwf         1 agent",
+		"",
+		"      Earlier in this session (0)",
+		"",
+		"  ↑/↓ to navigate · x to stop · enter to view · esc to close",
+	}, "\n")
+	rows := func() string {
+		var out []string
+		for _, l := range strings.Split(plain(d.View(e, 120, 40)), "\n")[1:] {
+			out = append(out, strings.TrimRight(l, " "))
+		}
+		return strings.Join(out, "\n")
+	}
+	if got := rows(); got != want {
+		t.Errorf("running:\n%s", got)
+	}
+	// The agent's row: f before enter; the workflow's opens its panel;
+	// the empty "Earlier" row does not open.
+	act(t, e, d, key("down"))
+	if got := rows(); !strings.Contains(got, "  ❯ ● Slow helper   running · Opus 5.6\n") || !strings.HasSuffix(got, "  ↑/↓ to navigate · x to stop · f to foreground · enter to view · esc to close") {
+		t.Errorf("agent row:\n%s", got)
+	}
+	act(t, e, d, key("down"))
+	if m, ok := act(t, e, d, key("enter")).(TaskOpenWorkflowIntent); !ok || m.TaskID != "w1" {
+		t.Errorf("enter on the workflow: %#v", m)
+	}
+	if m, ok := act(t, e, d, key("x")).(WorkflowStopIntent); !ok || m.TaskID != "w1" {
+		t.Errorf("x on the workflow: %#v", m)
+	}
+	act(t, e, d, key("down"))
+	act(t, e, d, key("enter"))
+	if got := rows(); !strings.Contains(got, "\n  ❯   Earlier in this session (0)\n\n  ↑/↓ to navigate · esc to close") {
+		t.Errorf("the empty Earlier row:\n%s", got)
+	}
+	// All done: the agent under "Completed", no count row, the shell
+	// under "Earlier".
+	ev("process.exited", map[string]any{"process_id": "p1", "reason": "exited", "exit_code": 0})
+	ev("subagent.completed", map[string]any{"child_session_id": "c1", "status": "completed"})
+	s.SeedWorkflows([]state.Workflow{{TaskID: "w1", RunID: "wf_1", Name: "ztuwf", Status: "completed", StartedAt: now.Add(-20 * time.Second)}})
+	d = NewTasks()
+	if got := rows(); !strings.HasPrefix(got, "  Background\n\n    Completed\n  ❯ ✔ Slow helper   done · Opus 5.6\n\n      Earlier in this session (1)\n") {
+		t.Errorf("done:\n%s", got)
+	}
+}

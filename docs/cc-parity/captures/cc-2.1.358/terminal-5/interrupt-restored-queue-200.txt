@@ -1,0 +1,31 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   ~/ws/proj
+
+❯ do the stream step
+
+● Sentence number 1 of the streamed answer keeps the line moving along. Sentence number 2 of the streamed answer keeps the line moving along. Sentence number 3 of the streamed answer keeps the line
+  moving along. Sentence number 4 of the streamed answer keeps the line moving along. Sentence number 5 of the streamed answer keeps the line moving along. Sentence number 6 of the streamed answer
+  keeps the line moving along. Sentence number 7 of the streamed answer keeps the line moving along. Sentence number 8 of the streamed answer keeps the line moving along. Sentence number 9 of the
+  streamed answer keeps the line moving along. Sentence number 10 of the streamed answer keeps the line moving along. Sentence number 11 of the streamed answer keeps the line moving along. Sentence
+  number 12 of the streamed answer keeps the line moving along. Sentence number 13 of the streamed answer keeps the line moving along. Sentence number 14 of the streamed answer keeps the line moving
+  along. Sentence number 15 of the streamed answer keeps the line moving along. Sentence number 16 of the streamed answer keeps the line moving along. Sentence number 17 of the streamed answer keeps
+  the line moving along. Sentence number 18 of the streamed answer keeps the line moving along. Sentence number 19 of the streamed answer keeps the line moving along. Sentence number 20 of the
+  streamed answer keeps the line moving along. Sentence number 21 of the streamed answer keeps the line moving along. Sentence number 22 of the streamed answer keeps the line moving along. Sentence
+  number 23 of the streamed answer keeps the line moving along. Sentence number 24 of the streamed answer keeps the line moving along. Sentence number 25 of the streamed answer keeps the line moving
+  along. Sentence number 26 of the streamed answer keeps the line moving along. Sentence number 27 of the streamed answer keeps the line moving along. Sentence number 28 of the streamed answer keeps
+  the line moving along. Sentence number 29 of the streamed answer keeps the line moving along. Sentence number 30 of the streamed answer keeps the line moving along.
+
+✻ Worked for 22s · done 1:39 AM
+
+❯ do the slow step
+
+∷ Interrupted · What should Claude do instead?
+
+                                                                                                                                                                                 ctrl+g to edit in Vim
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ queued one
+  queued two
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on

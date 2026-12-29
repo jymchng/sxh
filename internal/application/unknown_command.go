@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -149,6 +150,9 @@ func nameDistance(a, b string) int {
 	return prev[len(rb)]
 }
 
+// noteName is a name the unknown-command note can hold.
+var noteName = regexp.MustCompile(`^[A-Za-z0-9._:-]+$`)
+
 // skillListingNames are the skills of a skill listing ("- name:
 // description" lines), in its order.
 func skillListingNames(text string) []string {
@@ -192,16 +196,32 @@ func (s *Services) unknownCommandAttachment(ctx context.Context, sess *session.S
 	for _, n := range u.Available {
 		avail[n] = true
 	}
+	// The note names a skill as its frontmatter does, whatever the
+	// listing shows: a name comes twice when two skills, or a skill and
+	// a command, are written alike, and a skill whose written name is
+	// not made of ASCII letters, digits and "._:-" is left out (Claude
+	// Code 2.1.358, live, cases sk3 and sk15: `/dup, /dup`; none for
+	// `x/y`, `ünï`, `with space`, `quoted"q`).
+	written := s.skillWrittenNames(ctx, sess.ID)
 	var named []string
+	modelOnly := 0
 	for _, n := range skillListingNames(s.SkillListing(ctx, sess.ID, sess.Config[ConfigProvider], sess.Config[ConfigModel])) {
-		// "- <name> (<display name>): …": the note names the skill by
-		// its display name (Claude Code 2.1.358, live).
-		n, shown := listedAs(n)
-		if avail[n] {
-			named = append(named, shown)
+		n, _ := listedAs(n)
+		if !avail[n] {
+			// A skill only the model can call is no command the note
+			// names, and it counts among the others (live, case sk17:
+			// "and 33 more" with such a skill, 32 without it).
+			modelOnly++
+			continue
+		}
+		if w := written[n]; w != "" {
+			n = w
+		}
+		if noteName.MatchString(n) {
+			named = append(named, n)
 		}
 	}
-	more := len(avail) - len(named)
+	more := len(avail) + modelOnly - len(named)
 	if read == nil {
 		read = &mentionRead{}
 	}

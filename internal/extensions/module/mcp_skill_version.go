@@ -123,9 +123,9 @@ func (l *skillLoader) MCPSkillAbout(ctx context.Context, name string) *tools.Abo
 		// The skill's names, for the rules (permissions, skill_names.go).
 		names := append([]string{sk.Name}, sk.Aliases...)
 		if !skillAsks(sk) {
-			return &tools.About{SkillNames: names, SkillCanonical: sk.Name}
+			return &tools.About{SkillNames: names, SkillCanonical: sk.Name, SkillForks: sk.Fork}
 		}
-		return &tools.About{Name: sk.Name, Description: skillShownDescription(sk), Skill: sk.Name, SkillNames: names, SkillCanonical: sk.Name}
+		return &tools.About{Name: sk.Name, Description: skillShownDescription(sk), Skill: sk.Name, SkillNames: names, SkillCanonical: sk.Name, SkillForks: sk.Fork}
 	}
 	if l.m.pool == nil {
 		return nil

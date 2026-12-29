@@ -433,10 +433,22 @@ func (d *Dialog) configBody(env dialogs.Env, w int) []string {
 	return out
 }
 
+// depsBody is the Dependencies tab, as Claude Code 2.1.358 draws it
+// (live, Linux without bubblewrap and socat): each label ends in a
+// colon, and what to install is on a row of its own, in grey, two cells
+// right of the values:
+//
+//	bubblewrap (bwrap):  ✘ not installed
+//	                       apt install bubblewrap
+//	seccomp filter:      ✔ installed
+//
+// Claude Code's `ripgrep (rg):` row has no counterpart: sxh does not
+// run ripgrep.
 func (d *Dialog) depsBody(env dialogs.Env, w int) []string {
-	var rows [][2]string
+	type row struct{ label, value, hint string }
+	var rows []row
 	if d.st.Platform == "darwin" {
-		rows = append(rows, [2]string{"seatbelt", status(env, "success", "built into macOS", "")})
+		rows = append(rows, row{label: "seatbelt:", value: status(env, "success", "built into macOS", "")})
 	}
 	seccompMissing := false
 	for _, wn := range d.st.Warnings {
@@ -452,27 +464,36 @@ func (d *Dialog) depsBody(env dialogs.Env, w int) []string {
 		case "sandbox-exec":
 			continue
 		}
-		v := status(env, "success", "installed", "")
+		r := row{label: label + ":", value: status(env, "success", "installed", "")}
 		if !dep.Found {
-			detail := ""
 			if dep.Required {
-				detail = "apt install " + map[string]string{"bwrap": "bubblewrap"}[dep.Name]
-				if detail == "apt install " {
-					detail = dep.Install
+				r.hint = "apt install " + map[string]string{"bwrap": "bubblewrap"}[dep.Name]
+				if r.hint == "apt install " {
+					r.hint = dep.Install
 				}
 			}
-			v = status(env, "error", "not installed", detail)
+			r.value = status(env, "error", "not installed", "")
 		}
-		rows = append(rows, [2]string{label, v})
+		rows = append(rows, r)
 	}
 	if d.st.Platform == "linux" {
 		v := status(env, "success", "installed", "")
 		if seccompMissing {
 			v = status(env, "warning", "not installed", "")
 		}
-		rows = append(rows, [2]string{"seccomp filter", v})
+		rows = append(rows, row{label: "seccomp filter:", value: v})
 	}
-	out := table(env, rows, w)
+	lw := 0
+	for _, r := range rows {
+		lw = max(lw, term.Width(r.label))
+	}
+	var out []string
+	for _, r := range rows {
+		out = append(out, kit.Margin(ccdlg.Margin)+ccdlg.Bold(env.Theme, theme.Text, r.label)+strings.Repeat(" ", lw-term.Width(r.label)+2)+r.value)
+		if r.hint != "" {
+			out = append(out, kit.Margin(ccdlg.Margin+lw+4)+env.Theme.Render(theme.Subtle, term.Truncate(kit.Clean(r.hint), max(w-ccdlg.Margin-lw-4, 8))))
+		}
+	}
 	for _, e := range d.st.Errors {
 		if strings.HasSuffix(e, " not installed") {
 			continue
@@ -505,10 +526,8 @@ func (d *Dialog) body(env dialogs.Env, w int) []string {
 // list the arrows first leave the tab row, then move in the list.
 func (d *Dialog) hint() string {
 	list := d.tab() == "Mode" || (d.tab() == "Overrides" && d.st.Enabled)
+	// Also with one tab (2.1.358, live: Dependencies alone).
 	sw := "←/→ to switch · "
-	if len(d.tabOf) < 2 {
-		sw = ""
-	}
 	switch {
 	case list && d.inList:
 		return "↑/↓ to navigate · " + sw + "enter to select · esc to close"

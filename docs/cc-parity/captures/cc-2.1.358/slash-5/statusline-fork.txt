@@ -1,0 +1,40 @@
+
+  ⎿  Turned on plan mode
+
+❯ /plan
+  ⎿  Already in plan mode. No plan written yet.
+
+❯ /resume
+  ⎿  Resume cancelled
+
+❯ /sandbox exclude "npm run"
+  ⎿  Added "npm run" to excluded commands in .claude/settings.local.json
+
+❯ /sandbox bogus
+  ⎿  Unknown subcommand "bogus". Available: exclude
+
+❯ /subtask
+  ⎿  Usage: /subtask <task>
+
+❯ /subtask count the lines
+  ⎿  ⑂ forked count-the-lines (8906)
+
+● Agent "count the lines" finished · 0s
+
+● ok done
+
+✻ Baked for 0s · done 3:16 AM
+
+❯ /statusline
+
+● ok done
+
+✻ Cooked for 0s · done 3:16 AM
+
+❯ /fork
+  ⎿  session waiting for a prompt · side · bc805d2d
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────── side ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · /tasks to see subagents

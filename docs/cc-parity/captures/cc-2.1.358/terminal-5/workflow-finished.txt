@@ -1,0 +1,37 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   ~/ws/proj
+
+❯ ztu go
+
+● Agent(Slow helper)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Workflow(a terminal workflow)
+  ⎿  ✔ Completed in 45s · 1 agent · 101 tokens
+
+  Ran 1 shell command
+
+● ztu launched
+
+✻ Waiting for 1 background agent and 1 dynamic workflow to finish
+
+● Agent "Slow helper" finished · 45s
+
+● ok done
+
+✻ Waiting for 1 dynamic workflow to finish
+
+● Dynamic workflow "a terminal workflow" completed · 45s
+
+● ok done
+
+✻ Worked for 47s · done 2:04 AM · 1 shell still running
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on · 1 shell · /tasks to see subagents · ↓ to manage
+
+  ◯ ztuwf  ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰  1/1 · 45s · ↓ 101 tokens

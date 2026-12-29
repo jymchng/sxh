@@ -1,0 +1,21 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   ~/ws/proj
+
+❯ zin go
+
+● Agent(Slow helper)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● ok done
+
+✻ Waiting for 1 background agent to finish
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ zin two
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)
+
+  ● main
+  ◯ general-purpose  Slow helper                                                                                   16s

@@ -51,6 +51,11 @@ func writeBody(call, result *state.Item, c RenderCtx) []string {
 func writeRows(call *state.Item, rejected string, c RenderCtx) []string {
 	_, _, args := toolCall(call)
 	path := term.Sanitize(relToWorkspace(filePathArg(args), c.S.Info().WorkspacePath), term.Inline)
+	if c.O.Detailed && rejected == "" {
+		// The detailed view names the file as the call did, by its
+		// whole path (Claude Code 2.1.358, live, ctrl+o).
+		path = term.Sanitize(filePathArg(args), term.Inline)
+	}
 	lines := sanitizeLines(splitLines(argString(args, "content")))
 	// "Wrote 3 lines to new.txt": the count and the path in bold.
 	bold := theme.Spec{Bold: true}

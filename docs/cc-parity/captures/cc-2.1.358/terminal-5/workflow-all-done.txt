@@ -1,0 +1,40 @@
+
+❯ ztu go
+
+● Agent(Slow helper)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Workflow(a terminal workflow)
+  ⎿  /workflows to view dynamic workflow runs, or resume one that ended early
+
+  Ran 1 shell command
+
+● ztu launched
+
+✻ Crunched for 1s · done 2:03 AM
+
+● Agent "Slow helper" finished · 45s
+
+● ok done
+
+✻ Cogitated for 0s · done 2:04 AM
+
+● Dynamic workflow "a terminal workflow" completed · 45s
+
+● ok done
+
+✻ Worked for 47s · done 2:04 AM
+
+❯ /tasks
+  ⎿  Viewing agent
+
+● Background command "a long sleep" completed (exit code 0)
+
+● ok done
+
+✻ Cogitated for 0s · done 2:04 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle) · /tasks to see subagents

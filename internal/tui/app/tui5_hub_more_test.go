@@ -222,7 +222,7 @@ func TestTUI5HubDispatchDefaultsWorktreeAndShell(t *testing.T) {
 		f.typeText(c)
 		f.key("enter")
 	}
-	f.has("New sessions: big-model · high effort · /home/dev/src/calc")
+	f.has("New sessions: big-model · high effort · ~/src/calc")
 	if len(f.link.CallsTo("session.configure")) != 0 {
 		t.Fatal("a hub default changed the open session")
 	}

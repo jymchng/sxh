@@ -333,6 +333,17 @@ const headerHang = 6
 // renderToolCall renders a tool call header and its result rows.
 func renderToolCall(it *state.Item, c RenderCtx) []string {
 	v := inspectTool(c.S, it)
+	if noSuchTool(v) {
+		// A tool that does not exist has no row of its own in Claude
+		// Code: only "⎿  Error: No such tool available: <name>", in the
+		// detailed view too and whatever the tool's own rows are (2.1.358,
+		// live: Grep and TaskCreate in a session without them).
+		// A long one wraps at words under the result glyph (2.1.358,
+		// live: "… in subagents as well" / "as here.").
+		avail := max(c.W-ResultIndent, 1)
+		text := term.Sanitize(strings.TrimSpace(noSuchToolOutput(v)), term.Inline)
+		return fitLines(resultBlock(wrapSpans([]span{{text: text, sp: c.O.Theme.Spec(theme.Error)}}, avail, avail), c), c.W)
+	}
 	if r, ok := toolRenderer(v.name); ok && r.Whole != nil && r.WholeAlways {
 		if rows := r.Whole(it, v.result, c); rows != nil {
 			return fitStrings(rows, c.W)
@@ -343,15 +354,6 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 	}
 	if v.phase == phaseAutoBlocked {
 		return fitLines(autoBlockedRows(v, c), c.W)
-	}
-	if noSuchTool(v) && !c.O.Detailed {
-		// A tool that does not exist has no row of its own in Claude
-		// Code: only "⎿  Error: No such tool available: <name>".
-		// A long one wraps at words under the result glyph (2.1.358,
-		// live: "… in subagents as well" / "as here.").
-		avail := max(c.W-ResultIndent, 1)
-		text := term.Sanitize(strings.TrimSpace(noSuchToolOutput(v)), term.Inline)
-		return fitLines(resultBlock(wrapSpans([]span{{text: text, sp: c.O.Theme.Spec(theme.Error)}}, avail, avail), c), c.W)
 	}
 	if r, ok := toolRenderer(v.name); ok && r.Hidden && invalidParams(v) && !c.O.Detailed {
 		// A tool without a row of its own, called with input it

@@ -1,0 +1,188 @@
+### --effort medium
+claude --effort medium --resume <id>
+### --model sonnet
+claude --model sonnet --resume <id>
+### --name my-name
+claude --resume <id>
+### -n "two words"
+claude --resume <id>
+### --add-dir /home/user/.cache/sxh-sessions-tmp/xd
+### --add-dir "/home/user/.cache/sxh-sessions-tmp/xd/dir a"
+### --agents '{"rev":{"description":"d","prompt":"p"}}'
+claude --resume <id>
+### --allow-dangerously-skip-permissions
+EXIT=1
+hi
+/exit
+### --autocompact auto
+claude --autocompact auto --resume <id>
+### --ax-screen-reader
+claude --ax-screen-reader --resume <id>
+### --bare
+claude --bare --resume <id>
+### --betas some-beta-2026
+claude --betas some-beta-2026 --resume <id>
+### --brief
+claude --brief --resume <id>
+### --chrome
+claude --chrome --resume <id>
+### --no-chrome
+claude --no-chrome --resume <id>
+### --debug-file /home/user/.cache/sxh-sessions-tmp/xd/debug.log
+claude --debug-file /home/user/.cache/sxh-sessions-tmp/xd/debug.log --resume <id>
+### -d api
+claude -d api --resume <id>
+### --debug
+claude --debug --resume <id>
+### --verbose
+claude --verbose --resume <id>
+### --disable-slash-commands
+### --exclude-dynamic-system-prompt-sections
+claude --exclude-dynamic-system-prompt-sections --resume <id>
+### --ide
+claude --ide --resume <id>
+### --mcp-config /home/user/.cache/sxh-sessions-tmp/xd/mcp.json
+claude --mcp-config /home/user/.cache/sxh-sessions-tmp/xd/mcp.json --resume <id>
+### --mcp-config '{"mcpServers":{}}'
+claude --resume <id>
+### --strict-mcp-config
+claude --strict-mcp-config --resume <id>
+### --plugin-dir /home/user/.cache/sxh-sessions-tmp/plug
+claude --plugin-dir /home/user/.cache/sxh-sessions-tmp/plug --resume <id>
+### --prompt-suggestions
+Error: --prompt-suggestions requires --print and --output-format=stream-json (prompt_suggestion messages only appear in stream-json output).
+EXIT=1
+hi
+/exit
+### --restricted
+claude --restricted --resume <id>
+### --safe-mode
+claude --safe-mode --resume <id>
+### --session-id 11111111-2222-4333-8444-555555555555
+claude --resume <id>
+### --setting-sources user,project
+claude --resume <id>
+### --settings /home/user/.cache/sxh-sessions-tmp/xd/set.json
+claude --settings /home/user/.cache/sxh-sessions-tmp/xd/set.json --resume <id>
+### --settings '{"env":{"FOO":"secret"}}'
+claude --resume <id>
+### --system-prompt be-short
+claude --system-prompt be-short --resume <id>
+### --system-prompt-file /home/user/.cache/sxh-sessions-tmp/xd/sp.txt
+claude --system-prompt-file /home/user/.cache/sxh-sessions-tmp/xd/sp.txt --resume <id>
+### --append-system-prompt "it's \"quoted\" \$HOME"
+claude --resume <id>
+### --append-system-prompt-file /home/user/.cache/sxh-sessions-tmp/xd/sp.txt
+claude --append-system-prompt-file /home/user/.cache/sxh-sessions-tmp/xd/sp.txt --resume <id>
+### --system-prompt-snapshot on
+claude --system-prompt-snapshot on --resume <id>
+### --allowedTools "Bash(git *)" Read
+claude --resume <id>
+### --disallowedTools Write
+claude --disallowedTools Write --resume <id>
+### --tools Bash,Read
+claude --resume <id>
+### --fallback-model haiku
+claude --fallback-model haiku --resume <id>
+### --agent claude
+claude --agent claude --resume <id>
+### --permission-mode plan
+claude --permission-mode plan --resume <id>
+### --permission-mode acceptEdits
+claude --permission-mode acceptEdits --resume <id>
+### --fork-session
+claude --resume <id>
+### --no-session-persistence
+Error: --no-session-persistence only works with --print.
+EXIT=1
+hi
+/exit
+### --max-budget-usd 5
+claude --max-budget-usd 5 --resume <id>
+### --model sonnet --effort high --verbose --name x
+claude --model sonnet --effort high --verbose --resume <id>
+### --append-system-prompt simple
+claude --append-system-prompt simple --resume <id>
+### --append-system-prompt "two words"
+claude --resume <id>
+### --append-system-prompt a,b
+claude --resume <id>
+### --append-system-prompt a:b
+claude --append-system-prompt a:b --resume <id>
+### --append-system-prompt a=b
+claude --append-system-prompt a=b --resume <id>
+### --append-system-prompt a+b
+claude --append-system-prompt a+b --resume <id>
+### --append-system-prompt a@b
+claude --append-system-prompt a@b --resume <id>
+### --append-system-prompt a%b
+claude --resume <id>
+### --append-system-prompt a~b
+claude --resume <id>
+### --append-system-prompt A_b.c-d/e9
+claude --append-system-prompt A_b.c-d/e9 --resume <id>
+### --append-system-prompt 'a$b'
+claude --resume <id>
+### --append-system-prompt 'a*b'
+claude --resume <id>
+### --append-system-prompt 'a#b'
+claude --resume <id>
+### --append-system-prompt 'a!b'
+claude --resume <id>
+### --append-system-prompt 'a(b)'
+claude --resume <id>
+### --append-system-prompt 'a[b]'
+claude --resume <id>
+### --append-system-prompt 'a{b}'
+claude --resume <id>
+### --append-system-prompt "a'b"
+claude --resume <id>
+### --append-system-prompt 'a"b'
+claude --resume <id>
+### --append-system-prompt 'a|b'
+claude --resume <id>
+### --append-system-prompt 'a;b'
+claude --resume <id>
+### --append-system-prompt 'a&b'
+claude --resume <id>
+### --append-system-prompt 'a<b'
+claude --resume <id>
+### --append-system-prompt 'a?b'
+claude --resume <id>
+### --append-system-prompt 'a^b'
+claude --resume <id>
+### --append-system-prompt 'a\\b'
+claude --resume <id>
+### --append-system-prompt é
+claude --resume <id>
+### --allowedTools Read Write
+claude --allowedTools Read Write --resume <id>
+### --allowedTools Read
+claude --allowedTools Read --resume <id>
+### --allowedTools "Bash(git *)"
+claude --resume <id>
+### --setting-sources user
+claude --setting-sources user --resume <id>
+### --model=sonnet
+claude --model=sonnet --resume <id>
+### --model sonnet --model haiku
+claude --model sonnet --model haiku --resume <id>
+### --verbose --model sonnet --permission-mode plan --effort high
+claude --verbose --model sonnet --permission-mode plan --effort high --resume <id>
+### "hello there" --model sonnet
+claude --model sonnet --resume <id>
+### --model sonnet "hello there"
+claude --model sonnet --resume <id>
+### -w feat
+claude --resume <id>
+Removing worktree…
+Worktree removed (no changes)
+### -c
+claude --resume <id>
+### --add-dir /home/user/.cache/sxh-sessions-tmp/xd
+### --dangerously-skip-permissions
+claude --dangerously-skip-permissions --resume <id>
+### --permission-mode bypassPermissions
+claude --permission-mode bypassPermissions --resume <id>
+### --allow-dangerously-skip-permissions
+claude --allow-dangerously-skip-permissions --resume <id>

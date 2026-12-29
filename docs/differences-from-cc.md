@@ -371,7 +371,29 @@ commit stamp counts as a development build and never updates itself
   command whose frontmatter is not YAML is read as having none, as in
   Claude Code 2.1.358, but sxh keeps `disable-model-invocation: true`
   and `disallowed-tools` as far as they can be read: a typing error on
-  another line does not lift them (`restrictionsOf`).
+  another line does not lift them (`restrictionsOf`). The same holds
+  for the other keys that narrow and for the other files with a
+  frontmatter (2026-12-29):
+  - a skill keeps `user-invocable: false`, `paths` and `context: fork`
+    with its `agent`; a `disallowed-tools` list left open
+    (`[Bash, Write`) still names its tools; a skill's hooks are read
+    from their own lines. A skill of an MCP server whose frontmatter
+    is not YAML is refused (its name no longer matches the server's);
+  - a plugin's agent whose frontmatter does not parse is loaded as in
+    Claude Code (the file's name, the text as its prompt) but keeps
+    `tools`, `disallowedTools`, `permissionMode`, `isolation`,
+    `maxTurns` and its hooks, read from their own lines
+    (`brokenRestrictions` in internal/agents/definition.go); when
+    those lines cannot be read either, the agent is refused. A user's
+    or a project's agent with such a frontmatter is not loaded at
+    all. A list left open and a quote left open around
+    `permissionMode` still say what they said;
+  - an instruction rule keeps its `paths` beside a malformed line,
+    with a list item written without its space (`-src/**`) and in a
+    frontmatter that is never closed: it does not come to apply
+    everywhere (`ruleFile` in internal/instructions);
+  - an output style's frontmatter holds nothing that narrows (name,
+    description, `keep-coding-instructions`).
 - **Root and bypass permissions** (owner decision, 2026-12-08). As in
   Claude Code 2.1.337, `--dangerously-skip-permissions` (or the
   bypassPermissions mode) run as root exits with code 1 and Claude
@@ -621,6 +643,18 @@ commit stamp counts as a development build and never updates itself
   `sandbox request`, `input needed` or `worker request`. Claude Code's
   `goal proposal` and `dialog open` describe dialogs of its one terminal
   process; the daemon does not know which dialog a client has open.
+- **Monitor lines while an event waits** (owner decision, 2026-12-29;
+  BG-10). While an earlier event of a monitor still waits for the model,
+  Claude Code 2.1.358 queues each later batch of lines as an event of
+  its own. sxh holds the later lines back and gives them with the next
+  event or with the notice that the monitor ended. The model reads the
+  same lines, grouped differently.
+- **A large `CLAUDE.md` is cut at 64 KiB** (owner decision, 2026-12-29).
+  Claude Code 2.1.358 sends an instruction file whole up to 4 MiB
+  (4,194,304 bytes) and leaves a larger one out without a word. sxh
+  leaves out a file over 4 MiB too, cuts a smaller one at 64 KiB with a
+  note that tells the model to read the rest, and gives all instruction
+  files together at most 20% of the context window.
 - **Background-work switches that Claude Code decides on its servers**
   are settings, off by default as in the bundle: the quiet check-in of a
   background command (`daemon.processes.quietCheckin`), the move of a command
@@ -753,6 +787,25 @@ Owner decisions on the command audit (2026-12-09):
   resume hint has Claude Code's form, plus the " (still running)" suffix
   and the line saying the session keeps running in sxh-daemon, because an
   sxh session outlives the terminal.
+- **`/exit` never repeats a prompt text** (2026-12-29). Claude Code
+  2.1.358 repeats the launch flags in the resume line
+  (`claude --permission-mode default --resume <id>`), and sxh does the
+  same, by the same rule: a flag whose value a shell would not read as
+  itself is left out whole, so inline JSON (`--settings`, `--mcp-config`,
+  `--agents`) is never printed. Claude Code still repeats
+  `--system-prompt` and `--append-system-prompt` when the text is one
+  plain word; sxh never repeats these two, since a prompt may hold a
+  secret and the line stays in the terminal's scrollback. sxh's own
+  launch flags (`--socket`, `--daemon-settings`, …) are repeated by the
+  same rule.
+- **`/resume` offers `ctrl+e to archive`** (2026-12-29). Claude Code
+  2.1.358's hint is `space to preview · enter to resume · ctrl+a to show
+  all projects · ctrl+b to only show current branch · ctrl+r to rename ·
+  esc to close`. sxh adds `ctrl+e to archive` (and `ctrl+s to show
+  archived` once a session is archived): archiving a session is the
+  daemon's way to put it away, and the picker is where one does it. The
+  `→ to expand` of sxh's fork groups is gone: Claude Code lists each
+  fork as a row of its own, and so does sxh.
 - **Skill and command names follow Claude Code's precedence**, one rule
   for every source. A user skill beats a project skill, any skill beats a
   legacy command file, and your own skill or command beats a bundled skill
@@ -1614,6 +1667,20 @@ are:
   sxh keeps the stricter reading, so rules and overrides written before
   the folder named the skill keep their hold. Deny and allow rules are
   read as Claude Code reads them (knowledge/07, "A skill's two names").
+- the end of a streamable-HTTP MCP session: sxh sends one `DELETE`
+  with the session id when it closes the client, the protocol's own
+  way to end a session; Claude Code 2.1.358 sends none (live, case
+  mc11; knowledge/08, "SSE and WebSocket servers on localhost"; kept,
+  2026-12-29);
+- `mcp add-json "" '{…}'` is refused by sxh's name rule; Claude Code
+  2.1.358 adds a server with an empty name (live, mcp2), which no
+  command can then show or remove by name (kept, 2026-12-29);
+- `plugin enable` of a plugin whose dependency is turned off at another
+  scope is refused in both directions (Claude Code was seen refusing
+  when the project's settings hold the "off" and the call writes the
+  user's; sxh also refuses when the user's settings hold it and the
+  call writes the project's): an "off" somebody wrote is not written
+  over from elsewhere (knowledge/07, `plugin` on the command line);
 - a skill whose frontmatter `name` holds a tab or another control
   character, a hidden format character (a bidi mark, a zero-width
   space) or an angle bracket is refused with a line that names it.

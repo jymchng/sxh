@@ -403,3 +403,27 @@ func TestRequiredOptionBeforeUnknown(t *testing.T) {
 		t.Fatalf("help: %v", err)
 	}
 }
+
+// Uses keeps every option as written, in order: sxh's exit line repeats
+// the launch flags from it (Claude Code 2.1.358: `claude --model=sonnet
+// --resume <id>`, `claude -d api --resume <id>`).
+func TestUsesAsWritten(t *testing.T) {
+	p, err := testRoot().Parse([]string{"--model", "a", "hello there", "--model=b", "-d", "api", "--allowedTools", "Read", "Write", "--verbose", "-cp", "--tmux=classic", "-nx"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Use{
+		{"model", []string{"--model", "a"}},
+		{"model", []string{"--model=b"}},
+		{"debug", []string{"-d", "api"}},
+		{"allowed-tools", []string{"--allowedTools", "Read", "Write"}},
+		{"verbose", []string{"--verbose"}},
+		{"continue", []string{"-c"}},
+		{"print", []string{"-p"}},
+		{"tmux", []string{"--tmux=classic"}},
+		{"name", []string{"-nx"}},
+	}
+	if got := p.Uses(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("uses:\n got %v\nwant %v", got, want)
+	}
+}

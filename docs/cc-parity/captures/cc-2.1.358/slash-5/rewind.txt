@@ -1,0 +1,38 @@
+
+❯ /plan
+  ⎿  Turned on plan mode
+
+❯ /plan
+  ⎿  Already in plan mode. No plan written yet.
+
+❯ /resume
+  ⎿  Resume cancelled
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+
+  Restore the code and/or conversation to the point before…
+
+    say hi
+    No code changes
+
+    /bug
+    No code changes
+
+    /feedback
+    No code changes
+
+    /keybindings
+    No code changes
+
+    /list-agents
+    No code changes
+
+    /plan
+    No code changes
+
+    /plan
+    No code changes
+
+  ❯ (current)
+
+  ↑/↓ to navigate · enter to continue · esc to cancel

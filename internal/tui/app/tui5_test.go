@@ -798,7 +798,7 @@ func TestTUI5AgentPanelSelectAndStop(t *testing.T) {
 	subagents(f)
 	// Running subagents raise no `← N agents` (Claude Code counts other
 	// sessions there): the panel lists them and `↓ to manage` leads in.
-	f.has("↓ to manage", "● main", "Explore", "Reading long.txt", "Searching calc.py for def")
+	f.has("↓ to manage", "● main", "Explore", "Explore  Inspect long file boundaries", "Explore  List project functions")
 	f.lacks("← 2 agents")
 	// ↓ from the composer selects `main` (Claude Code 2.1.337), and the
 	// hint takes the footer row.
@@ -852,7 +852,7 @@ func TestTUI5AgentPanelSelectAndStop(t *testing.T) {
 		t.Fatalf("focus after clearing = %+v", fc)
 	}
 	f.lacks("stopped · 9s")
-	f.has("Reading long.txt")
+	f.has("Explore  Inspect long file boundaries")
 }
 
 // TestTUI5PanelPillWalk: with a background shell the pill counts the
@@ -901,8 +901,8 @@ func TestTUI5SubagentsHint(t *testing.T) {
 	subagents(f)
 	f.lacks("/tasks to see subagents")
 	f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "ses-c1", "status": "completed", "duration_ms": 9000}))
-	f.has("/tasks to see subagents · esc to interrupt · ↓ to manage", "Searching calc.py for def")
-	f.lacks("Reading long.txt")
+	f.has("/tasks to see subagents · esc to interrupt · ↓ to manage", "Explore  List project functions")
+	f.lacks("Explore  Inspect long file boundaries")
 	f.advance(29 * time.Second)
 	f.has("/tasks to see subagents")
 	f.advance(2 * time.Second)
@@ -934,7 +934,7 @@ func TestTUI5PanelStaysInChildView(t *testing.T) {
 	if fc == nil || fc.Pill != hub.PillAgents || fc.Row != 1 {
 		t.Fatalf("focus after enter = %+v", fc)
 	}
-	f.has("400 lines", "◯ main", "Searching calc.py for def", hub.HintViewed)
+	f.has("400 lines", "◯ main", "Explore  List project functions", hub.HintViewed)
 	if !strings.Contains(f.screen(), "❯ ● Explore") {
 		t.Fatalf("the viewed, selected row is not `❯ ●`:\n%s", f.screen())
 	}
@@ -948,7 +948,7 @@ func TestTUI5PanelStaysInChildView(t *testing.T) {
 	if fc := f.m.focus(); fc == nil || fc.Row != 2 {
 		t.Fatalf("focus after the second enter = %+v", fc)
 	}
-	f.has("◯ main", "Reading long.txt")
+	f.has("◯ main", "Explore  Inspect long file boundaries")
 	// ↑ ↑ to main: `↑/↓ to select · enter to view`; Enter returns.
 	f.key("up")
 	f.key("up")
@@ -1522,5 +1522,108 @@ func TestStopAllAgentsUnderAPermissionPrompt(t *testing.T) {
 	}
 	if !strings.HasPrefix(f.topID(), "permission:") || len(f.link.CallsTo("permission.decide")) != 0 {
 		t.Fatalf("the prompt was answered or closed: top %q", f.topID())
+	}
+}
+
+// An agent stopped from its detail (Claude Code 2.1.358, live, captures
+// cc-2.1.358/terminal-5 stop-*): the detail names the prompt of the
+// Agent call and the model by its display name; `x` stops the agent
+// and closes the dialog; the panel row keeps the description with
+// `stopped · <time>` and the footer reads `↓ to resume subagent`.
+func TestTUI5AgentStoppedFromItsDetail(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{
+		"agent.cancel": okv(map[string]any{"cancelled": true}),
+		"session.tree": okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
+	})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	startTurn(f, "turn-1", "zin go", 1)
+	toolCall(f, "turn-1", "it-2", "c1", "Agent", map[string]any{"description": "Slow helper", "prompt": "zinkid slow one"}, 2)
+	f.emit(f.ev("subagent.started", map[string]any{"child_session_id": "ses-c1", "call_id": "c1", "turn_id": "turn-1", "description": "Slow helper", "subagent_type": "general-purpose", "background": true, "model": "claude-opus-5-6", "depth": 1, "run": 1}))
+	toolResult(f, "turn-1", "it-3", "c1", "started", map[string]any{"child_session_id": "ses-c1", "status": "running", "background": true}, 3)
+	f.emit(f.eph("subagent.progress", map[string]any{"child_session_id": "ses-c1", "activity": "running", "phase": "running"}))
+	completeTurn(f, "turn-1")
+	f.advance(12 * time.Second)
+	if scr := f.screen(); !strings.Contains(scr, "  ◯ general-purpose  Slow helper ") || strings.Contains(scr, "general-purpose  running") {
+		t.Fatalf("the row names the description:\n%s", scr)
+	}
+	f.typeText("/tasks")
+	f.key("enter")
+	scr := f.screen()
+	for _, want := range []string{"  Slow helper\n  general-purpose · 12s · Opus 5.6\n\n  Prompt\n  zinkid slow one\n", "  ← to go back · x to stop · f to foreground · enter/space to close · esc to close"} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("detail, missing %q:\n%s", want, scr)
+		}
+	}
+	f.key("x")
+	if p := f.lastCall("agent.cancel"); p == nil {
+		t.Fatalf("x did not stop the agent")
+	}
+	if f.m.dlg.Get(dialogs.TasksID) != nil {
+		t.Fatalf("x left the dialog open:\n%s", f.screen())
+	}
+	f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "ses-c1", "status": "cancelled"}))
+	scr = f.screen()
+	if !strings.Contains(scr, " · ↓ to resume subagent\n") || !strings.Contains(scr, "  ◯ general-purpose  Slow helper ") || !strings.Contains(scr, "stopped · 12s") {
+		t.Fatalf("after the stop:\n%s", scr)
+	}
+}
+
+// A dynamic workflow's row in the panel below the prompt (Claude Code
+// 2.1.358, live, captures cc-2.1.358/terminal-5 panel-*): one row with
+// a progress bar in place of its agents' rows, kept when the run is
+// over until its panel was opened or x cleared it; alone it has no
+// `main` row above it.
+func TestTUI5WorkflowPanelRow(t *testing.T) {
+	f := tui5Fixture(t)
+	f.route(router{
+		"workflow.list": okv(map[string]any{"workflows": []any{}}),
+		"session.tree":  okv(map[string]any{"root": map[string]any{"session_id": "ses-1"}}),
+	})
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	startTurn(f, "turn-1", "ztu go", 1)
+	toolCall(f, "turn-1", "it-2", "c1", "Agent", map[string]any{"description": "Slow helper", "prompt": "p"}, 2)
+	f.emit(f.ev("subagent.started", map[string]any{"child_session_id": "ses-c1", "call_id": "c1", "turn_id": "turn-1", "description": "Slow helper", "subagent_type": "general-purpose", "background": true, "depth": 1, "run": 1}))
+	toolResult(f, "turn-1", "it-3", "c1", "started", map[string]any{"child_session_id": "ses-c1", "status": "running", "background": true}, 3)
+	toolCall(f, "turn-1", "it-4", "c2", "Workflow", map[string]any{"script": "x"}, 4)
+	started := f.clock.Now()
+	f.emit(f.ev("workflow.started", map[string]any{"task_id": "w1", "run_id": "wf_1", "call_id": "c2", "name": "ztuwf", "description": "a terminal workflow", "started_at": started}))
+	f.emit(f.ev("workflow.progress", map[string]any{"task_id": "w1", "row": map[string]any{"type": "workflow_agent", "index": 1, "label": "first", "agent_id": "ag-1", "state": "progress"}}))
+	toolResult(f, "turn-1", "it-5", "c2", "Workflow launched", nil, 5)
+	completeTurn(f, "turn-1")
+	f.advance(8 * time.Second)
+	scr := f.screen() + "\n"
+	if !strings.Contains(scr, "\n  ● main\n  ◯ general-purpose  Slow helper ") || !strings.Contains(scr, "\n  ◯ ztuwf            ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱  0/1 · 8s\n") || strings.Contains(scr, "workflow-subagent") {
+		t.Fatalf("running:\n%s", scr)
+	}
+	for i := 0; i < 4; i++ {
+		f.key("down")
+	}
+	if scr := f.screen() + "\n"; !strings.Contains(scr, "\n❯ ◯ ztuwf            ▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱  0/1 · 8s\n") || !strings.Contains(scr, "  enter to view · x to stop\n") {
+		t.Fatalf("selected:\n%s", scr)
+	}
+	f.key("esc")
+	// Over: the agent's row is gone, the workflow's stays, without main.
+	f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "ses-c1", "status": "completed"}))
+	f.advance(93 * time.Second)
+	f.emit(f.ev("workflow.progress", map[string]any{"task_id": "w1", "row": map[string]any{"type": "workflow_agent", "index": 1, "label": "first", "agent_id": "ag-1", "state": "done", "tokens": 101}}))
+	f.emit(f.ev("workflow.ended", map[string]any{"task_id": "w1", "status": "completed", "agent_count": 1, "tokens": 101, "duration_ms": 101000}))
+	f.advance(60 * time.Second)
+	const done = "◯ ztuwf  ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰  1/1 · 1m41s · ↓ 101 tokens\n"
+	scr = f.screen() + "\n"
+	if !strings.Contains(scr, "\n  "+done) || strings.Contains(scr, "● main") || strings.Contains(scr, "· ↓ to manage\n") {
+		t.Fatalf("over:\n%s", scr)
+	}
+	f.key("down")
+	if scr := f.screen() + "\n"; !strings.Contains(scr, "\n❯ "+done) || !strings.Contains(scr, "  enter to view · x to clear\n") {
+		t.Fatalf("over, selected:\n%s", scr)
+	}
+	f.key("enter")
+	if scr := f.screen() + "\n"; !strings.Contains(scr, "1/1 agent · 1m41s · done") {
+		t.Fatalf("enter opens the run's panel:\n%s", scr)
+	}
+	f.key("esc")
+	if scr := f.screen() + "\n"; strings.Contains(scr, "ztuwf  ▰") {
+		t.Fatalf("the row stays after its panel was opened:\n%s", scr)
 	}
 }

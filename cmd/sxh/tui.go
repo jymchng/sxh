@@ -201,6 +201,7 @@ func optionsOf(p *cmdline.Parsed, out io.Writer) (*options, error) {
 		return nil, errVersion
 	}
 	o := &options{parsed: p, args: p.Args}
+	launchResumeFlags = resumeFlags(p)
 	o.cont = p.Has("continue")
 	o.resume = optValue{set: p.Has("resume"), val: p.String("resume")}
 	o.worktree = optValue{set: p.Has("worktree"), val: p.String("worktree")}
@@ -1044,6 +1045,74 @@ func firstNonEmpty(vs ...string) string {
 	return ""
 }
 
+// launchResumeFlags are the launch flags the exit line repeats before
+// `--resume <id>`: "" or the flags with a space after them.
+var launchResumeFlags string
+
+// resumeNever are the options the exit line never repeats. Claude Code
+// 2.1.358 (live, each flag alone, `hi`, `/exit`) leaves out --name,
+// --session-id, --fork-session, --continue and --worktree; --resume is
+// the line's own, and --tmux, --from-pr and --prefill belong to the
+// launch they came with (not seen in Claude Code). sxh also leaves out
+// --system-prompt and --append-system-prompt, which Claude Code repeats
+// when the text is one plain word: a prompt may hold a secret, and the
+// line stays in the terminal's scrollback (docs/differences-from-cc.md).
+var resumeNever = map[string]bool{
+	"name": true, "session-id": true, "fork-session": true, "continue": true,
+	"worktree": true, "resume": true, "tmux": true, "from-pr": true, "prefill": true,
+	"print": true, "system-prompt": true, "append-system-prompt": true,
+	"managed-settings": true, "handle-uri": true,
+}
+
+// resumeFlags is the launch flags as the exit line repeats them, as
+// Claude Code 2.1.358 does (live): every option as it was written
+// (`--model=sonnet`, `-d api`, `--model sonnet --model haiku`,
+// `--allowedTools Read Write`), in the order given, without the prompt.
+// An option is left out whole when one of its tokens has a character
+// outside letters, digits and `_ . - / : = + @` (seen: a space, `,`, `%`,
+// `~`, `$`, `*`, `#`, `!`, brackets, braces, quotes, `|`, `;`, `&`, `<`,
+// `?`, `^`, a backslash and `é` all drop the flag), so nothing printed
+// ever needs quoting, and inline JSON (--settings, --mcp-config,
+// --agents) is never printed.
+func resumeFlags(p *cmdline.Parsed) string {
+	var b strings.Builder
+	for _, u := range p.Uses() {
+		if resumeNever[u.Key] || len(u.Tokens) == 0 {
+			continue
+		}
+		safe := true
+		for _, t := range u.Tokens {
+			if !shellPlain(t) {
+				safe = false
+				break
+			}
+		}
+		if !safe {
+			continue
+		}
+		b.WriteString(strings.Join(u.Tokens, " "))
+		b.WriteByte(' ')
+	}
+	return b.String()
+}
+
+// shellPlain reports a token a shell reads as itself.
+func shellPlain(t string) bool {
+	if t == "" {
+		return false
+	}
+	for i := 0; i < len(t); i++ {
+		c := t[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case strings.IndexByte("_./:=+@-", c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // printExitLine prints the resume hint (design §1.3) as Claude Code
 // 2.1.337 does: dim, a blank line, "Resume this session with:", the
 // command on its own line, then a blank line. sxh adds `(still running)`
@@ -1067,7 +1136,7 @@ func printExitLine(w io.Writer, info app.ExitInfo) {
 	if info.NoResume {
 		return // left from the agents view: Claude Code prints nothing
 	}
-	cmd := "sxh --resume " + info.SessionID
+	cmd := "sxh " + launchResumeFlags + "--resume " + info.SessionID
 	if info.Active {
 		cmd += " (still running)"
 	}

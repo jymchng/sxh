@@ -1,0 +1,50 @@
+  ⎿  Added 2 lines, removed 1 line
+      1  alpha line
+      2 -beta line
+      2 +beta line changed
+      3 +delta line
+      4  gamma line
+
+                                                                                                                                                                               01:37 AM claude-opus-5-6
+● Edit step done.
+
+✻ Brewed for 0s · done 1:37 AM
+
+❯ do the write step
+
+● Write(/HOME/.cache/sxh-tui-tmp/L/s200/cc/ws/proj/out.txt)
+  ⎿  Wrote 3 lines to /HOME/.cache/sxh-tui-tmp/L/s200/cc/ws/proj/out.txt
+      1 one
+      2 two
+      3 three
+
+                                                                                                                                                                               01:37 AM claude-opus-5-6
+● Write step done.
+
+✻ Sautéed for 0s · done 1:37 AM
+
+❯ do the grep step
+  ⎿  Error: No such tool available: Grep. Grep is not available in this session — search file contents with `grep` via the Bash tool instead.
+
+                                                                                                                                                                               01:37 AM claude-opus-5-6
+● OK.
+
+✻ Crunched for 0s · done 1:37 AM
+
+❯ do the fetch step
+
+● Fetch(url: "https://example.com/page", prompt: "Summarize the page")
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ do the missing step
+
+● Read(/HOME/.cache/sxh-tui-tmp/L/s200/cc/ws/proj/missing.txt)
+  ⎿  Error: File does not exist. Note: your current working directory is /HOME/.cache/sxh-tui-tmp/L/s200/cc/ws/proj.
+
+                                                                                                                                                                               01:37 AM claude-opus-5-6
+● The file is missing.
+
+✻ Sautéed for 0s · done 1:37 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Showing detailed transcript · ctrl+o to toggle · ↑/↓ to scroll · v to open in vi · ? for shortcuts                                                                                            verbose

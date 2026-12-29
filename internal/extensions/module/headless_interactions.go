@@ -9,6 +9,7 @@ import (
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/hooks"
 	"github.com/sxh-io/sxh/internal/interactions"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -56,9 +57,19 @@ func (m *Module) filterNobodyAnswers(ctx context.Context, info agent.TurnInfo, d
 	if !nonInteractive || (promptTool != "" && !channels) {
 		return defs
 	}
+	// A subagent in plan mode of its own (its agent file's
+	// permissionMode) keeps ExitPlanMode, as in Claude Code 2.1.358
+	// (live, auto-agent-special): a call is answered with the dialog's
+	// question as an error and the agent stays in plan mode
+	// (interactions.PlanNobodyAnswers).
+	ownPlan := false
+	if sess, err := m.app.SessionGet(ctx, info.SessionID); err == nil && sess.ParentSessionID != "" {
+		mode, source, err := m.app.PermissionMode(ctx, info.SessionID)
+		ownPlan = err == nil && mode == permissions.ModePlan && source != permissions.ModeSourceParent
+	}
 	out := defs[:0:0]
 	for _, d := range defs {
-		if !nobodyAnswers[d.Name] {
+		if !nobodyAnswers[d.Name] || (ownPlan && d.Name == "ExitPlanMode") {
 			out = append(out, d)
 		}
 	}

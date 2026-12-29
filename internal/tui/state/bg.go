@@ -135,6 +135,9 @@ type Schedule struct {
 	CreatedBy  string     `json:"created_by,omitempty"`
 	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 	RunCount   int        `json:"run_count"`
+	// MaxRuns is 1 for a job that fires once (CronCreate with
+	// recurring false).
+	MaxRuns    int        `json:"max_runs,omitempty"`
 	LastRunAt  *time.Time `json:"last_run_at,omitempty"`
 	LastTurnID string     `json:"last_turn_id,omitempty"`
 	EndReason  string     `json:"end_reason,omitempty"`

@@ -74,8 +74,11 @@ func sandboxDescription(c *sandboxState) string {
 	st := c.st
 	icon := "◯"
 	switch {
-	case c.known && len(st.Errors) > 0:
+	case c.known && len(st.Errors) > 0 && st.Enabled:
 		icon = "⚠"
+	case c.known && len(st.Errors) > 0:
+		// Off and unable to run: still the open circle (Claude Code
+		// 2.1.358, live, without bubblewrap and socat).
 	case st.Enabled:
 		// Claude Code 2.1.351 (live): the heavy check mark.
 		icon = "✔"

@@ -256,10 +256,19 @@ func renderTaskCall(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 	case result != nil && bg:
 		// Claude Code 2.1.339 keeps both hints after the agent ends.
 		hint := "(↓ to manage · ctrl+o to expand)"
-		out = append(out, connector(c)+sub("Backgrounded agent "+hint))
 		if c.O.Detailed {
-			out = append(out, promptRows(child, args, c)...)
+			// The detailed view (Claude Code 2.1.358 and 2.1.351, live:
+			// captures cc-2.1.358/terminal-5/ctrl-o-agent-*.txt,
+			// cc-2.1.351/r2-probe-dmn/branch-message-agent.txt): the
+			// row without its key hints, in the text colour, then
+			// `⎿  Prompt:` bold in the success colour with its own
+			// connector and the prompt two cells further in. sxh kept
+			// the hints and drew `Prompt:` and the prompt at the
+			// result indent, dim.
+			out = append(out, connector(c)+"Backgrounded agent")
+			return append(out, backgroundPromptRows(child, args, c)...), true
 		}
+		out = append(out, connector(c)+sub("Backgrounded agent "+hint))
 		return out, true
 	case result != nil:
 		out = append(out, connector(c)+sub(doneLine(child, c)))
@@ -377,6 +386,27 @@ func promptRows(a *state.Subagent, args json.RawMessage, c transcript.RenderCtx)
 			out = append(out, pre+c.O.Theme.Render(theme.Subtle, "Prompt:"))
 		}
 		out = append(out, pre+c.O.Theme.Render(theme.Subtle, l))
+	}
+	return out
+}
+
+// backgroundPromptRows are the prompt rows of a backgrounded agent's call
+// in the detailed view: `  ⎿  Prompt:` and the prompt under it, two cells
+// past the result indent.
+func backgroundPromptRows(a *state.Subagent, args json.RawMessage, c transcript.RenderCtx) []string {
+	p := argStr(args, "prompt")
+	if p == "" && a != nil {
+		p = a.Prompt
+	}
+	if p == "" {
+		return nil
+	}
+	sp := c.O.Theme.Spec(theme.Success)
+	sp.Bold = true
+	out := []string{connector(c) + sp.Render("Prompt:")}
+	pre := indent() + "  "
+	for _, l := range term.Wrap(term.Sanitize(p, term.Prose), max(c.W-term.Width(pre), 10)) {
+		out = append(out, pre+l)
 	}
 	return out
 }
@@ -505,9 +535,32 @@ func renderNotice(it *state.Item, c transcript.RenderCtx) ([]string, bool) {
 		// Any other input the daemon delivered by itself is never a user
 		// prompt: one dim line.
 		head, _ := noticeBody(text)
-		return []string{bullet(c, theme.Subtle) + c.O.Theme.Render(theme.Subtle, term.TruncateWith(clean(head), c.W-2, c.O.Glyphs.Ellipsis))}, true
+		head = clean(head) + workflowNoticeTime(text, head, c)
+		return []string{bullet(c, theme.Subtle) + c.O.Theme.Render(theme.Subtle, term.TruncateWith(head, c.W-2, c.O.Glyphs.Ellipsis))}, true
 	}
 	return nil, false
+}
+
+// workflowNoticeTime is how long a finished workflow ran, after its
+// notice: `● Dynamic workflow "<description>" completed · 45s` (Claude
+// Code 2.1.358, live). "" for another notice or an unknown run.
+func workflowNoticeTime(text, summary string, c transcript.RenderCtx) string {
+	if !strings.HasPrefix(summary, `Dynamic workflow "`) || !strings.HasSuffix(summary, `" completed`) {
+		return ""
+	}
+	id := tnTaskID.FindStringSubmatch(text)
+	if id == nil {
+		return ""
+	}
+	w := c.S.Workflow(id[1])
+	if w == nil || w.Running() {
+		return ""
+	}
+	d := w.Elapsed(time.Now()).Truncate(time.Second)
+	if d <= 0 {
+		return ""
+	}
+	return " " + c.O.Glyphs.Sep + " " + anim.FormatElapsed(d)
 }
 
 func hasInbound(s *state.Session, turnID string) bool {
@@ -800,8 +853,9 @@ func taskNotificationSummary(text string) (summary, status string, ok bool) {
 
 // scheduleRows draws the input of a scheduled run as Claude Code 2.1.339
 // draws its scheduled_task_fire row, without the prompt (the model reads
-// it; the user scheduled it): `✻ Running scheduled task (Dec 7 10:34am)`,
-// dim like a turn summary. A wake-up the agent set (ScheduleWakeup) is
+// it; the user scheduled it): `∷ Running scheduled task (Dec 7 10:34am)`,
+// a notice row (2.1.358, live; 2.1.339 drew it with the summary's `✻`).
+// A wake-up the agent set (ScheduleWakeup) is
 // its row `∷ Claude resuming /loop wakeup (Dec 7 10:34am)`.
 func scheduleRows(t *state.Turn, _ string, c transcript.RenderCtx) []string {
 	at := t.CreatedAt
@@ -811,9 +865,7 @@ func scheduleRows(t *state.Turn, _ string, c transcript.RenderCtx) []string {
 	if t.Metadata["trigger"] == "ScheduleWakeup" {
 		return transcript.NoticeRow("Agent resuming /loop wakeup ("+wakeupTime(at)+")", c)
 	}
-	th, g := c.O.Theme, c.O.Glyphs
-	row := th.Render(theme.Subtle, g.Summary+" Running scheduled task ("+wakeupTime(at)+")")
-	return []string{term.TruncateWith(row, c.W, g.Ellipsis)}
+	return transcript.NoticeRow("Running scheduled task ("+wakeupTime(at)+")", c)
 }
 
 // wakeupTime is Claude Code's cqe(): "Dec 7 10:34am", local time.

@@ -48,6 +48,23 @@ func init() {
 			}
 			return oneResultRow(row, theme.Spec{}, c)
 		},
+		// Claude Code 2.1.358 (live, case sk12) names a custom command
+		// with its slash: `● Skill(/latecmd)`. The result says so
+		// (`skill_command`).
+		Whole: func(call, res *state.Item, c RenderCtx) []string {
+			if c.O.Detailed || res == nil {
+				return nil
+			}
+			var in struct {
+				Command bool `json:"skill_command"`
+			}
+			if json.Unmarshal(res.Content, &in) != nil || !in.Command {
+				return nil
+			}
+			r, _ := toolRenderer("Skill")
+			v := inspectTool(c.S, call)
+			return append(fitLines(toolHeaderOf(v, "Skill", "/"+r.Arg(v.args), c), c.W), r.Body(call, res, c)...)
+		},
 	})
 	// Claude Code draws EnterPlanMode as "Entered plan mode" (its
 	// result text is for the model only).

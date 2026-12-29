@@ -319,7 +319,10 @@ func detail(c Checkpoint) string {
 	if u := Summaries(c.UnrestorableEffects()); len(u) > 0 {
 		parts = append(parts, fmt.Sprintf("%d side effect(s) can't be undone", len(u)))
 	}
-	if st := strings.ToLower(c.Status); st != "" && st != "completed" {
+	// A cancelled prompt has no word for it: Claude Code 2.1.358 (live,
+	// Esc before any output, then Esc Esc) reads `No code changes`; sxh
+	// read `No code changes · cancelled`.
+	if st := strings.ToLower(c.Status); st != "" && st != "completed" && st != "cancelled" {
 		parts = append(parts, st)
 	}
 	return strings.Join(parts, " · ")

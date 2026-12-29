@@ -86,19 +86,15 @@ func PlanDenyReason(tool string) string {
 	return fmt.Sprintf("plan mode: %s is not allowed while planning; present your plan with ExitPlanMode and wait for approval before making changes", tool)
 }
 
-// planDenial is what Claude Code 2.1.358's print mode (-p) tells the
-// model about a Write or an Edit plan mode refuses: "Cannot write to
-// <path> while in plan mode." (live, parity run oddsettings/mode-plan,
-// permissions.defaultMode "plan"). "" for the other tools and outside
-// print mode: sxh's PlanDenyReason is told. A shell command was refused
-// there in the words of auto mode without its check, which is the
-// gateway's doing (the stub does not pass Claude Code's server-side
-// check through), not plan mode's.
-func planDenial(q Query) string {
-	if q.PrintMode && (q.Tool == "Write" || q.Tool == "Edit") && q.Path != nil && q.Path.Abs != "" {
-		return "Cannot write to " + q.Path.Abs + " while in plan mode."
+// planWriteDenial is what the model is told when plan mode refuses a
+// Write or an Edit: Claude Code 2.1.358's words, the same for both tools
+// (live, a print run in plan mode: auto-plan-refusals). "" for any other
+// tool: not seen, PlanDenyReason stands.
+func planWriteDenial(q Query) string {
+	if (q.Tool != "Write" && q.Tool != "Edit") || q.Path == nil || q.Path.Abs == "" {
+		return ""
 	}
-	return ""
+	return "Cannot write to " + q.Path.Abs + " while in plan mode."
 }
 
 // planModeActive is Claude Code's opening of the plan-mode

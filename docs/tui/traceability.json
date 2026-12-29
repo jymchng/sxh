@@ -1266,7 +1266,7 @@
   },
   "HUB-05": {
     "impl": "TUI (TUI-5): rows: selection and came-from marks, state glyph, title, activity, reason chip, `↳n`, age; TUI (HUB partials): attachment badge `● n` after the title (other clients: session.overview attached_clients, which counts distinct clients attached and connected, minus this client on the session it came from); cost column above 100 columns, only when sxhd priced calls (`$0.42`, `+` when some calls had no price); workspace column at 160 columns; `shared` chip; sxhd: session.overview attached_clients (docs/protocol/agents.md §3.5); agents-view parity 2026-12-04 (cc-parity/agents-hub-parity.md): Claude Code's glyphs (spinner, `✻` quiet in dim or needs you in warning, `∙` ended in success/error/dim), selected row's glyph and name in the selection colour and other names dim, name column 12..max(40, w/3), age from creation frozen at the last activity once ended",
-    "notes": "",
+    "notes": "OWN-122 sixth round (2026-12-29): no token count in a row (Claude Code 2.1.358 has none); the cost column stays.",
     "status": "done",
     "tests": "internal/tui/hub: TestHubGroupsGlyphsAndCounts, TestReasonChipsAndAge; internal/tui/app: TestTUI5GoldenHub; internal/tui/hub: TestHubWideColumns; internal/tui/app: TestTUI5HubAttachedBadge; internal/agents/hub_l3_test.go:TestOverviewContents; internal/tui/hub: TestRowGlyphLikeClaudeCode, TestRowAgeFrozenWhenDone, TestHubNameColumnWidth; tests/tui: TestHubRowGlyphsLikeClaudeCode"
   },
@@ -1332,9 +1332,9 @@
   },
   "HUB-16": {
     "impl": "TUI (TUI-5): 120x40, 80x24, 60x20 and 40x12 layouts; TUI (HUB partials): at 160 columns the rows add the workspace column and, above 100 columns, the cost column (only when reported); the three-line header (product, defaults, counts) from 100x30 up; internal/tui/hub/hub.go header (Claude Code 2.1.341: logo from 70 columns, sxh version, New sessions line, workspace own row, compactHeader) | 2026-12-11 (Claude Code 2.1.341, live, captures slash-a-l/hub-footer-menu.txt): header() starts with an empty row and returns the header and notice heights; View clips the header block from the top when the list's natural height (naturalList) fits (clipHead: partial notice or a one-row header left as empty rows, at least one row); one session keeps the explained sections (loneRow, emptyView with the row under its section, rows above it go first when short of more than two) | 2026-12-28 (Claude Code 2.1.358, live, OWN-122): the directory view (Ctrl+S) names each row's state before its text (`Working`, `Idle`, `Needs input`, `Done`, `Stopped`, `Failed`) and lists a directory's sessions by start time (hub.go stateWord, list.go); a new background job reads `starting…` until it reports (internal/agents/overview.go StartingText, internal/application/agents_hub.go jobStarting); a job label held by a job that is not over is taken (agents_namer.go takenNames)",
-    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/hub-header.txt) OWN-122 second round: a view opened before the model list was read names the model once it is known (`New sessions: Opus 5.6 · medium effort`, not `default model`).",
+    "notes": "Claude Code 2.1.341 live (docs/cc-parity/captures/cc-2.1.341/slash-a-l/hub-header.txt) OWN-122 second round: a view opened before the model list was read names the model once it is known (`New sessions: Opus 5.6 · medium effort`, not `default model`). OWN-122 sixth round (2026-12-29): the header's folder reads `~/…` under the home directory (Claude Code 2.1.358 live, captures/cc-2.1.358/sessions-6).",
     "status": "done",
-    "tests": "internal/tui/app: TestTUI5GoldenHub, TestTUI5GoldenHubEmpty, TestTUI5GoldenHubPeek; internal/tui/hub: TestHubWideColumns; internal/tui/hub: TestHubHeaderAsClaudeCode; internal/tui/hub: TestHubLayoutByHeight, TestHubLoneRowKeepsSections, TestHubHeaderAsClaudeCode; tests/tui: TestHubJobWaitsForInputLikeClaudeCode, TestHubShellJobsLikeClaudeCode; TestHeaderLearnsTheModel; internal/tui/hub: TestDirectoryViewNamesEachRowsState; internal/agents: TestBackgroundJobReadsStartingUntilItReports, TestJobLabelOfAnIdleJobIsTaken"
+    "tests": "internal/tui/app: TestTUI5GoldenHub, TestTUI5GoldenHubEmpty, TestTUI5GoldenHubPeek; internal/tui/hub: TestHubWideColumns; internal/tui/hub: TestHubHeaderAsClaudeCode; internal/tui/hub: TestHubLayoutByHeight, TestHubLoneRowKeepsSections, TestHubHeaderAsClaudeCode; tests/tui: TestHubJobWaitsForInputLikeClaudeCode, TestHubShellJobsLikeClaudeCode; TestHeaderLearnsTheModel; internal/tui/hub: TestDirectoryViewNamesEachRowsState; internal/agents: TestBackgroundJobReadsStartingUntilItReports, TestJobLabelOfAnIdleJobIsTaken; internal/tui/hub: TestHeaderFolderUnderHome"
   },
   "HUB-17": {
     "impl": "events.subscribe_all (global lifecycle feed, per-session order, overflow ends it with events.closed); session.overview (activity line, usage aggregate, child counts, needs_input, workspace filter); TUI (TUI-5): session.overview polled every 2 s while open (30 s in the background for the footer), backoff on error with the reason shown; session.list + permission.list fallback with a visible note; TUI (HUB partials): with events.subscribe_all (daemonlink GlobalFeed) the counts line adds nothing (Claude Code 2.1.341; it said `live` until 2026-12-11), re-reads session.overview 250 ms after any lifecycle event (also for the footer counts), and polls only every 10 s as a safety net; a feed that ends (overflow, lost connection) falls back to 2 s polling and is reopened after 5 s, then the overview is read again; pins, order and seen markers are kept by the TUI (HUB-03); wave 3F: agents view notifications and Notification hooks (hooks.notify)",
@@ -1614,9 +1614,9 @@
   },
   "LAUNCH-13": {
     "impl": "internal/tui/app/cmd_exit.go (/exit, alias /quit), keys.go ctrlC/ctrlD (800 ms double press, `Press Ctrl-C again to exit` / `Press Ctrl-D again to exit`), quit detaches; cmd/sxh/tui.go printExitLine (`Resume this session with: sxh --resume <id>`, ` (still running)` when a turn is active or queued)",
-    "notes": "done. The ` (still running)` suffix and the line counting the background work that keeps running are sxh additions kept by owner decision (slash-command questions, 2026-12-08; docs/differences-from-cc.md §8).",
+    "notes": "done. The ` (still running)` suffix and the line counting the background work that keeps running are sxh additions kept by owner decision (slash-command questions, 2026-12-08; docs/differences-from-cc.md §8). OWN-122 sixth round (2026-12-29): the line repeats the launch flags as Claude Code 2.1.358 does (`sxh --permission-mode default --resume <id>`; cmd/sxh/tui.go resumeFlags): as written, in order, a flag whose value would need quoting left out whole; sxh never repeats --system-prompt or --append-system-prompt.",
     "status": "done",
-    "tests": "internal/tui/app: TestExitAndQuitCommands, TestCtrlDRouting, TestL2DoubleCtrlCRestoresTerminal (alt screen and cursor restored, detach sent); cmd/sxh: TestPrintExitLine; E2E tests/tui: TestCtrlCTwiceExitsAndRestoresTerminal, TestResumeAfterExit"
+    "tests": "internal/tui/app: TestExitAndQuitCommands, TestCtrlDRouting, TestL2DoubleCtrlCRestoresTerminal (alt screen and cursor restored, detach sent); cmd/sxh: TestPrintExitLine; E2E tests/tui: TestCtrlCTwiceExitsAndRestoresTerminal, TestResumeAfterExit; cmd/sxh: TestExitLineRepeatsLaunchFlags; internal/cli/cmdline: TestUsesAsWritten"
   },
   "LAUNCH-14": {
     "impl": "Exit only detaches (no stop-tasks guard); internal/tui/app/app.go Exit counts running shells, monitors and live child agents; cmd/sxh/tui.go keepsRunning prints e.g. `2 processes and 1 agent keep running in sxh-daemon`",
@@ -8029,6 +8029,24 @@
     "status": "done",
     "tests": "internal/tui/transcript: TestSummaryAfterTwoWakeUps"
   },
+  "REND-34": {
+    "impl": "internal/tui/app/view.go, cmd_interrupt_restore.go, tasklist.go, tips.go, tmode.go; internal/tui/transcript/stream.go, tool.go, tool_write.go, tool_web.go; internal/tui/dialogs/permission.go; internal/tui/composer/history.go (ForgetLast)",
+    "notes": "The ordinary session side by side at 60x20 to 200x50: the spinner row stays while text streams, an interrupted prompt comes back to the composer with the queued ones, Esc on a permission prompt sends no note, the fetch prompt's empty row, task tools draw no row, the tip wraps, the detailed view's footer at 60 columns. Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fifth round, terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/app: TestTextDeltaBeforeTheAnswerEvent, TestInterruptBeforeOutputRestoresPrompt, TestTaskToolCallsDrawNothing, TestGoldenScreens, TestFooterParityGoldens; internal/tui/dialogs: TestFetchPromptRowUnderTheHost; internal/tui/transcript: TestNoSuchToolRowEveryView, TestWriteRowPathDetailed"
+  },
+  "BG-43": {
+    "impl": "internal/tui/dialogs/tasks.go, workflows.go; internal/tui/app/cmd_footer.go (workflowRows), workflows.go, cmd_tasks.go; internal/tui/hub/panel.go, panel_workflow.go, footer.go, rows.go, goalrows.go; internal/tui/transcript/items.go (bgAtTurnEnd, wfAtTurnEnd), notice_glyph.go (WarningNoticeRows); internal/runtime/agent/loop.go (toolResultItem, cronRowData)",
+    "notes": "Background work in the terminal as Claude Code 2.1.358: the Workflow row's size and the finished notice's time, a workflow's row with its progress bar below the prompt, agents by description, /tasks (shells by command, model names, Dynamic workflows, Completed, Scheduled alone, one-shot jobs), the /workflows header, an agent stopped from its detail, turns that wait for agents and workflows, cron rows, the blocked-stop notice's wrap (docs/cc-parity/knowledge/06-agents-and-background.md, \"In the terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestTasksPaneGroupsOf2_1_358, TestTasksScheduledAlone, TestScheduleWhen, TestWorkflowPanelHead; internal/tui/app: TestTUI5WorkflowPanelRow, TestTUI5AgentStoppedFromItsDetail, TestStopAgentWithDirtyWorktreeAsks, TestWorkflowRowNamesTheDefaultSize; internal/tui/hub: TestWorkflowNoticeHasItsTime, TestPanelWaitingOnShell; internal/tui/transcript: TestSummaryWaitsForWorkflows, TestTypedTurnWaitsForAnEarlierAgent, TestWarningNoticeRowsWrap; internal/runtime/agent: TestToolResultItemCarriesWorkflowSize, TestToolResultItemCarriesCronRows"
+  },
+  "CMD-137": {
+    "impl": "internal/tui/app/cmd_background.go (backgrounded); internal/tui/transcript/items.go (commandOutputRow), model.go (gapBeforeOf)",
+    "notes": "Slash commands last checked before 2.1.358, live side by side (docs/cc-parity/commands-audit.md §17): /background frees the terminal unless the agents view was opened in the client; the output of /plan <description> hangs under its line; OWN-122",
+    "status": "done",
+    "tests": "internal/tui/app: TestBackgroundCommand, TestPlanCommandAsClaudeCode"
+  },
   "HUB-41": {
     "impl": "internal/tui/hub/hub.go (dispatchMode), internal/tui/app/view.go (composerRule)",
     "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fourth round, terminal\"); OWN-122",
@@ -8078,16 +8096,16 @@
     "tests": "internal/server: TestHealthNotBehindTheSessionsSlowWrite; cmd/sxh: TestLostConnectionAtSubmitNeverExitsZero, TestResultToolCalls351, TestLaunchWarnings358; internal/runtime/agent: TestToolCallItemSaysWhetherBashOnlyReads; internal/mcp: TestRedactURLs; pkg/client: TestClientsDoNotLinkDaemonInternals"
   },
   "EXT-37": {
-    "impl": "internal/plugins; internal/mcp/mcpcli; internal/mods",
-    "notes": "Claude Code 2.1.358; OWN-122. The `modules` member of `plugin validate --json` stays null.",
-    "status": "done",
-    "tests": "internal/plugins/plugincli: TestPluginCLI358, TestValidate358, TestValidateHooksModule358; internal/mcp/mcpcli: TestAdd358Texts, TestGetAndList358Texts, TestPendingAndDocument358Texts"
+    "impl": "internal/plugins; internal/mcp/mcpcli; internal/mods; internal/plugins/validate_cc.go (LoadIssues); internal/plugins/plugincli/validate_market.go; internal/plugins/market/ops.go (depOffElsewhere)",
+    "notes": "Claude Code 2.1.358; OWN-122. Not built: the `modules` member of `plugin validate --json` (only its empty shape was captured), plugins without plugin.json read in place, `entryDeclarations`.",
+    "status": "partial",
+    "tests": "internal/plugins/plugincli: TestPluginCLI358, TestValidate358, TestValidateHooksModule358; internal/mcp/mcpcli: TestAdd358Texts, TestGetAndList358Texts, TestPendingAndDocument358Texts, TestListIssuesAndMarketplaceWarnings358; internal/plugins/market: TestEnableWithDependencyOffAtAnotherScope"
   },
   "EXT-38": {
-    "impl": "internal/extensions (skills.go, commands.go, frontmatter.go yamlBroken); internal/extensions/module/skills.go, ops.go; internal/application/unknown_command.go (closestCommand), mentions.go",
-    "notes": "Claude Code 2.1.358; OWN-122. Not built: the note lists each listed name once (Claude Code repeats shadowed names and leaves out odd frontmatter names); the re-invocation note and the text are one block; `Skill(/name)` as the transcript header of a command.",
+    "impl": "internal/extensions (skills.go, commands.go, frontmatter.go yamlBroken); internal/extensions/module/skills.go, ops.go; internal/application/unknown_command.go (closestCommand), mentions.go; internal/extensions/module/skills.go (skillWrittenNames); internal/tools/builtin/skill.go (skill_command); internal/tui/transcript/tool_more.go",
+    "notes": "Claude Code 2.1.358; OWN-122. The note names skills as their frontmatter does and `Skill(/name)` heads a finished call of a custom command. Not built: the re-invocation note and the text are one block (design sent to the integration owner); a command whose name a skill's written name takes is listed once.",
     "status": "partial",
-    "tests": "internal/extensions/module: TestSkillNamesAndOrder358; internal/extensions: TestSkillNames358; cmd/sxh: TestSlashOrder358; internal/application: TestUnknownCommandClosest; internal/extensions: TestFrontmatterThatIsNotYAML"
+    "tests": "internal/extensions/module: TestSkillNamesAndOrder358; internal/extensions: TestSkillNames358; cmd/sxh: TestSlashOrder358; internal/application: TestUnknownCommandClosest; internal/extensions: TestFrontmatterThatIsNotYAML; internal/extensions/module: TestUnknownCommandNoteNames, TestSkillResultMarksACommand; internal/tui/transcript: TestOtherToolLines"
   },
   "EXT-39": {
     "impl": "internal/permissions/skill_names.go (matchSkillRule), service.go (SkillDeniedByRule); internal/extensions/module/settings_policy.go (withSessionSettings), skills.go (overrideHides)",
@@ -8172,5 +8190,35 @@
     "notes": "stream-json as Claude Code 2.1.358: decision_reason_type and decision_reason of permission_denied lines, the parts of Grep and Glob results, a Write over a file as an update with its patch, contentNotInModelContext and nearbyLines of an Edit of an unseen file; a Read of a range over the token limit names the limit that fits; a request with no tools has an empty tools list.",
     "status": "done",
     "tests": "cmd/sxh: TestSandboxPrintShapes, TestSearchResultParts, TestWriteUpdateAndUnseenEditResult; internal/tools/builtin: TestUnseenEditDataAndEndOfFile, TestOverLargeRangeNamesALimit; internal/providers/anthropic: TestRequestWithNoToolsHasAnEmptyList"
+  },
+  "PERM-48": {
+    "impl": "internal/permissions/automode.go (autoReviewed), rules.go, check.go (SkillForks); internal/tools/about.go; internal/extensions/module/mcp_skill_version.go",
+    "notes": "Auto mode reviews CronCreate, ScheduleWakeup and a skill that runs in a subagent, beside the calls it reviewed before; the table of Claude Code 2.1.358, tool by tool, is in docs/cc-parity/knowledge/04-permissions-and-modes.md, \"Which calls auto mode reviews\"; OWN-122",
+    "status": "done",
+    "tests": "internal/permissions: TestAutoModeReviewsPerTool"
+  },
+  "PERM-49": {
+    "impl": "internal/permissions/modes.go (planWriteDenial), rules.go; internal/extensions/module/headless_interactions.go (filterNobodyAnswers); internal/interactions/module.go (PlanNobodyAnswers); internal/application/permissions.go (NobodyAnswers)",
+    "notes": "Plan mode refuses a Write or an Edit with Claude Code's `Cannot write to <path> while in plan mode.`; an agent in plan mode of its own keeps ExitPlanMode in a print run, where the call answers `Exit plan mode?` as an error and plan mode stays. Claude Code 2.1.358, side by side (knowledge 04 and 06); OWN-122",
+    "status": "done",
+    "tests": "internal/permissions: TestPlanModeWriteDenial; internal/agents: TestPlanAgentExitPlanModeInAPrintRun; internal/interactions: TestL3PlanApprovalRoundTrip"
+  },
+  "BG-41": {
+    "impl": "internal/scheduler/scheduler.go (Deps.Batch, Tick); internal/application/scheduler.go (beginBatch, enqueue), turns.go (SubmitOptions.Hold, drainSession), actors.go (drainQueue, startTurnWith), midturn.go (isScheduledRun, foldedItem)",
+    "notes": "Scheduled jobs that come due together run as one turn with one text per job, as Claude Code 2.1.358 (knowledge 06, \"In the terminal\"; docs/protocol/schedules.md); OWN-122",
+    "status": "done",
+    "tests": "internal/server: TestE1JobsDueTogetherAreOneTurn"
+  },
+  "BG-42": {
+    "impl": "internal/goals/goals.go (Clear, Deps.UserCleared, ClearedText); internal/application/goals.go (userCleared, ContextSourceGoalCleared)",
+    "notes": "A user's /goal clear that cleared a goal leaves Claude Code's record for the model, as context items that wait for a running turn's end (knowledge 06; docs/protocol/schedules.md); OWN-122",
+    "status": "done",
+    "tests": "internal/server: TestE1GoalClearLeavesARecord"
+  },
+  "EXT-44": {
+    "impl": "internal/extensions/frontmatter.go (restrictionsOf, yamlBroken); internal/agents/definition.go (brokenRestrictions, list); internal/instructions/text.go, instructions.go (ruleFile)",
+    "notes": "OWN-122, owner's rule of 2026-12-29: matching Claude Code never lifts a restriction somebody wrote (docs/differences-from-cc.md, \"Restrictions of a malformed frontmatter stay\").",
+    "status": "done",
+    "tests": "internal/extensions: TestBrokenFrontmatterKeepsRestrictions, TestBrokenFrontmatterKeepsNarrowingKeys, TestFrontmatterThatIsNotYAML; internal/agents: TestMalformedAgentKeepsRestrictions; internal/instructions: TestMalformedRuleKeepsItsPaths"
   }
 }
