@@ -40,7 +40,8 @@ const ReadOnlyAllowReason = "read-only command"
 
 // DataRefused is the result data key of a call that was refused before
 // it ran: RefusedByPermission by the permission check (a deny rule, a
-// mode, a setting that denies instead of asking, the person's "No"),
+// mode, a setting that denies instead of asking, the person's "No"; not
+// the auto mode classifier, whose refusals carry auto_mode instead),
 // RefusedByHook by a PreToolUse hook. The tool_result item carries it
 // as `refused` (feature tool_result_refused): clients draw such a call
 // as one that did not run, not as one that failed.
@@ -421,10 +422,14 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 				}
 				data[DataAutoMode] = map[string]any{autoModeDecision: AutoModeUnavailable}
 			}
-			if data == nil {
-				data = map[string]any{}
+			if _, auto := data[DataAutoMode]; !auto {
+				// The auto mode classifier's refusals say so themselves
+				// (auto_mode) and keep their own rows.
+				if data == nil {
+					data = map[string]any{}
+				}
+				data[DataRefused] = RefusedByPermission
 			}
-			data[DataRefused] = RefusedByPermission
 			return Result{Output: out, IsError: true, NotRun: true, Data: data}, nil
 		}
 		autoAllowed = reason == AutoAllowReason

@@ -533,8 +533,8 @@ described in [docs/cc-parity/read-glob-notebook.md](../cc-parity/read-glob-noteb
 `refused` (feature `tool_result_refused`) marks a call that was refused
 before it ran: `"permission"` by the permission check (a deny rule, a
 permission mode, `permissions.denyInsteadOfPrompting`, print mode, the
-auto mode classifier, the person's "No" at the prompt) or `"hook"` by a
-PreToolUse hook. `is_error` is true and `output` is what the model was
+person's "No" at the prompt) or `"hook"` by a PreToolUse hook. A call
+the auto mode classifier refused carries `auto_mode` instead. `is_error` is true and `output` is what the model was
 told. A client draws such a call as one that did not run ("Did not run 1
 call", "1 action not run · permission denied"), not as a failed one.
 

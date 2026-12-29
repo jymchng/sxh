@@ -105,3 +105,30 @@ func TestToolResultItemCarriesSearchAndFileChange(t *testing.T) {
 		t.Errorf("content: %s", it.Content)
 	}
 }
+
+// A call refused before it ran says so on its tool_result item
+// (docs/protocol/turns.md, `refused`): by the permission check, or by a
+// PreToolUse hook. A call that ran and failed does not.
+func TestToolResultItemSaysRefused(t *testing.T) {
+	for _, c := range []struct {
+		res  tools.Result
+		want any
+	}{
+		{tools.Result{Output: "no", IsError: true, NotRun: true, Data: map[string]any{tools.DataRefused: tools.RefusedByPermission}}, "permission"},
+		{tools.Result{Output: "no", IsError: true, Data: map[string]any{"blocked_by": "hook"}}, "hook"},
+		{tools.Result{Output: "Exit code 1", IsError: true}, nil},
+		{tools.Result{Output: "fine", Data: map[string]any{"blocked_by": "hook"}}, nil},
+	} {
+		it, err := toolResultItem(TurnRequest{SessionID: "ses_1", TurnID: "turn_1"}, "c1", c.res.Output, c.res, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(it.Content, &m); err != nil {
+			t.Fatal(err)
+		}
+		if m["refused"] != c.want {
+			t.Errorf("%+v: refused %v, want %v in %s", c.res, m["refused"], c.want, it.Content)
+		}
+	}
+}
