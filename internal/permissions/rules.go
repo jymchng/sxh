@@ -1117,7 +1117,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return decide(Allow, r.Source, r, "matched "+ruleLabel(r))
 	}
 	if r := partsAllowed(q, rs, floor); r != nil {
-		return decide(Allow, r.Source, r, "matched "+ruleLabel(r)+" and the rules of the other commands")
+		return decide(Allow, r.Source, r, "matched "+ruleLabel(r)+tools.RulesOfPartsSuffix)
 	}
 	// xargsHint: a rule allows the program, but not through xargs
 	// (Claude Code 2.1.348): -p and dontAsk tell the model to run it

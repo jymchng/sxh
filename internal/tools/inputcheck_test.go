@@ -129,3 +129,52 @@ func TestCoerceWorkflowArgs(t *testing.T) {
 		}
 	}
 }
+
+// HEAD-44: the validator's own list of issues beside the sentences, as
+// Claude Code 2.1.358's stream-json writes it in tool_use_result (live,
+// parity runs oddread, oddbash and oddsearch): parameters in the
+// schema's order, then the unknown keys in the input's order.
+func TestCheckInputIssues(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"file_path":{"type":"string"},"offset":{"type":"integer"},"limit":{"type":"integer"},"flag":{"type":"boolean"}},"required":["file_path"],"additionalProperties":false}`)
+	issue := func(body string) string { return "InputValidationError: [\n  {\n" + body + "\n  }\n]" }
+	cases := []struct{ name, in, want string }{
+		{"fits", `{"file_path":"a"}`, ""},
+		{"missing", `{}`, issue("    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"file_path\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"")},
+		{"type", `{"file_path":1}`, issue("    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"file_path\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"")},
+		{"not whole", `{"file_path":"a","offset":1.5}`, issue("    \"expected\": \"int\",\n    \"format\": \"safeint\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"offset\"\n    ],\n    \"message\": \"Invalid input: expected int, received number\"")},
+		{"no number", `{"file_path":"a","limit":"x"}`, issue("    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"limit\"\n    ],\n    \"message\": \"Invalid input: expected number, received string\"")},
+		{"null", `{"file_path":"a","offset":null}`, issue("    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"offset\"\n    ],\n    \"message\": \"Invalid input: expected number, received null\"")},
+		{"unknown key", `{"file_path":"a","bogus":1}`, issue("    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"bogus\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized key: \\\"bogus\\\"\"")},
+		{"unknown keys", `{"zz":1,"file_path":"a","aa":1}`, issue("    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"zz\",\n      \"aa\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"zz\\\", \\\"aa\\\"\"")},
+	}
+	for _, c := range cases {
+		text, got := CheckInputIssues("Read", schema, json.RawMessage(c.in))
+		if got != c.want {
+			t.Errorf("%s: issues\n got %s\nwant %s", c.name, got, c.want)
+		}
+		if (text == "") != (c.want == "") || text != CheckInput("Read", schema, json.RawMessage(c.in)) {
+			t.Errorf("%s: text %q", c.name, text)
+		}
+	}
+	// Several: the schema's order, whatever the input's, then the keys.
+	_, got := CheckInputIssues("Read", schema, json.RawMessage(`{"x":1,"flag":3,"limit":[]}`))
+	var list []struct {
+		Code string   `json:"code"`
+		Path []string `json:"path"`
+	}
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(got, "InputValidationError: ")), &list); err != nil || len(list) != 4 {
+		t.Fatalf("list: %v\n%s", err, got)
+	}
+	for i, want := range []string{"file_path", "limit", "flag", ""} {
+		if p := strings.Join(list[i].Path, "."); p != want {
+			t.Errorf("issue %d: path %q, want %q\n%s", i, p, want, got)
+		}
+	}
+	if list[3].Code != "unrecognized_keys" {
+		t.Errorf("last issue: %s", list[3].Code)
+	}
+	// An input that is no object has no list here.
+	if text, got := CheckInputIssues("Read", schema, json.RawMessage(`"abc"`)); text == "" || got != "" {
+		t.Errorf("string input: %q, %q", text, got)
+	}
+}

@@ -123,6 +123,15 @@ func TestNotLoadedText(t *testing.T) {
 	if got != want {
 		t.Fatalf("text = %q", got)
 	}
+	// HEAD-44: the validator's issue list goes beside the text, for
+	// print mode's tool_use_result, which has no hint.
+	wantIssues := "InputValidationError: [\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+	if data := extmodule.NotLoadedData(d, json.RawMessage(`{}`)); data[tools.DataInputIssues] != wantIssues {
+		t.Fatalf("issues = %q", data[tools.DataInputIssues])
+	}
+	if data := extmodule.NotLoadedData(d, json.RawMessage(`{"url":"https://example.com"}`)); data != nil {
+		t.Fatalf("a fitting input has data %v", data)
+	}
 	hint := extmodule.NotLoadedFailureHint(tools.Definition{Name: "mcp__demo__echo", InputSchema: json.RawMessage(`{"type": "object"}`)})
 	wantHint := "\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {\"type\":\"object\"}\n" +
 		"If your input does not match this schema, correct it and call the tool again. If it matches, the error above has another cause. If the corrected call fails the same way, call ToolSearch with query \"select:mcp__demo__echo\" to load the tool, then call it again."

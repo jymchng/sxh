@@ -360,6 +360,9 @@ func (t *notebookEdit) Execute(ctx context.Context, input json.RawMessage) (tool
 		nbData["old_source"] = oldSource
 		nbData["old_cell_type"] = oldType
 	}
+	// The file before and after (Claude Code's tool_use_result has both:
+	// 2.1.358, live, parity run oddtools; feature tool_use_result).
+	nbData["original_file"], nbData["updated_file"] = orig, text
 	return tools.Result{Output: out, Data: map[string]any{"path": a.Path, "notebook": nbData}}, nil
 }
 

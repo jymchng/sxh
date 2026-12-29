@@ -124,12 +124,98 @@ var plainNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?$`)
 // parameters, unexpected ones (a schema with additionalProperties
 // false) and parameters of the wrong type, in that order, at most 20.
 func CheckInput(tool string, schema, input json.RawMessage) string {
+	text, _ := checkInput(tool, schema, input)
+	return text
+}
+
+// CheckInputIssues is CheckInput with the validator's own message
+// beside the sentence the model reads: zod's issue list as indented
+// JSON behind "InputValidationError: ", which is what Claude Code's
+// stream-json writes as the call's tool_use_result (2.1.358, live,
+// parity runs oddread, oddbash, oddsearch, oddedit, oddtools, sandbox
+// and oddcli2). issues is "" when the input fits, and when sxh cannot
+// tell what the validator would list (an input that is no object).
+func CheckInputIssues(tool string, schema, input json.RawMessage) (text, issues string) {
 	return checkInput(tool, schema, input)
+}
+
+// zodIssue is one issue of the validator's list, at its place: the
+// parameters in the schema's order, then the keys it does not know.
+type zodIssue struct {
+	pos    int
+	fields any
+}
+
+// zodType is an issue of a parameter that is missing (got "undefined")
+// or of another type than the schema's.
+func zodType(name, expected, got string) any {
+	type typeIssue struct {
+		Expected string   `json:"expected"`
+		Format   string   `json:"format,omitempty"`
+		Code     string   `json:"code"`
+		Path     []string `json:"path"`
+		Message  string   `json:"message"`
+	}
+	is := typeIssue{Expected: expected, Code: "invalid_type", Path: []string{name}, Message: "Invalid input: expected " + expected + ", received " + got}
+	if expected == "int" {
+		is.Format = "safeint"
+	}
+	return is
+}
+
+// zodUnrecognized is the issue of the keys a strict schema does not
+// list, in the input's order.
+func zodUnrecognized(keys []string) any {
+	quoted := make([]string, len(keys))
+	for i, k := range keys {
+		quoted[i] = `"` + k + `"`
+	}
+	return struct {
+		Code    string   `json:"code"`
+		Keys    []string `json:"keys"`
+		Path    []string `json:"path"`
+		Message string   `json:"message"`
+	}{"unrecognized_keys", keys, []string{}, "Unrecognized " + plural(len(keys), "key") + ": " + strings.Join(quoted, ", ")}
+}
+
+// objectKeys lists the keys of a JSON object in the order written.
+func objectKeys(raw json.RawMessage) []string {
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	var keys []string
+	for dec.More() {
+		t, err := dec.Token()
+		k, ok := t.(string)
+		var skip json.RawMessage
+		if err != nil || !ok || dec.Decode(&skip) != nil {
+			return keys
+		}
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+// schemaOrder is the place of each property in the schema.
+func schemaOrder(schema json.RawMessage) map[string]int {
+	var s struct {
+		Properties json.RawMessage `json:"properties"`
+	}
+	order := map[string]int{}
+	if json.Unmarshal(schema, &s) == nil {
+		for i, k := range objectKeys(s.Properties) {
+			if _, seen := order[k]; !seen {
+				order[k] = i
+			}
+		}
+	}
+	return order
 }
 
 // checkAmended checks an input an approver replaced: a field of its own
 // (AskUserQuestion's answers) is no reason to refuse the call.
-func checkAmended(tool string, schema, input json.RawMessage) string {
+func checkAmended(tool string, schema, input json.RawMessage) (text, issues string) {
 	var s map[string]json.RawMessage
 	if json.Unmarshal(schema, &s) == nil {
 		delete(s, "additionalProperties")
@@ -138,9 +224,9 @@ func checkAmended(tool string, schema, input json.RawMessage) string {
 	return checkInput(tool, schema, input)
 }
 
-func checkInput(tool string, schema, input json.RawMessage) string {
+func checkInput(tool string, schema, input json.RawMessage) (text, issueList string) {
 	if _, ok := providers.Unparsed(input); ok {
-		return UnparsedInputText(tool)
+		return UnparsedInputText(tool), ""
 	}
 	var s struct {
 		Properties           map[string]json.RawMessage `json:"properties"`
@@ -148,21 +234,23 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 		AdditionalProperties *bool                      `json:"additionalProperties"`
 	}
 	if len(schema) == 0 || json.Unmarshal(schema, &s) != nil {
-		return ""
+		return "", ""
 	}
 	var in map[string]json.RawMessage
 	if len(input) == 0 {
 		input = json.RawMessage("{}")
 	}
+	listable := true
 	if err := json.Unmarshal(input, &in); err != nil {
 		if !json.Valid(input) {
-			return UnparsedInputText(tool)
+			return UnparsedInputText(tool), ""
 		}
 		var str string
 		if json.Unmarshal(input, &str) != nil {
-			return "InputValidationError: " + tool + " failed due to the following issue:\nThe input is invalid: expected object, received " + jsonKind(input)
+			return "InputValidationError: " + tool + " failed due to the following issue:\nThe input is invalid: expected object, received " + jsonKind(input), ""
 		}
 		// A string reads as its characters by number (live, zstrict).
+		listable = false
 		in = map[string]json.RawMessage{}
 		for i := range utf16.Encode([]rune(str)) {
 			in[fmt.Sprint(i)] = nil
@@ -170,6 +258,27 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 	}
 	var missing, unexpected, wrong []string
 	var values []valueIssue
+	// The same issues as the validator lists them (CheckInputIssues).
+	var listed []zodIssue
+	var unknownKeys []string
+	order := schemaOrder(schema)
+	place := func(name string) int {
+		if i, ok := order[name]; ok {
+			return i
+		}
+		return len(order)
+	}
+	typeOf := func(prop json.RawMessage) string {
+		var p struct {
+			Type any `json:"type"`
+		}
+		_ = json.Unmarshal(prop, &p)
+		t, _ := p.Type.(string)
+		if t == "integer" {
+			return "number" // the number is checked before its being whole
+		}
+		return t
+	}
 	legacyUsed := map[string]bool{}
 	for _, r := range s.Required {
 		if _, ok := in[r]; !ok {
@@ -187,9 +296,15 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 			}
 			if is, ok := enumIssue(r, s.Properties[r], nil); ok {
 				values = append(values, is)
+				listed = append(listed, zodIssue{place(r), is.fields})
 				continue
 			}
 			missing = append(missing, "The required parameter `"+r+"` is missing")
+			if t := typeOf(s.Properties[r]); t != "" {
+				listed = append(listed, zodIssue{place(r), zodType(r, t, "undefined")})
+			} else {
+				listable = false
+			}
 		}
 	}
 	keys := make([]string, 0, len(in))
@@ -197,6 +312,7 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	written := objectKeys(input)
 	for _, k := range keys {
 		prop, known := s.Properties[k]
 		if !known && (legacyUsed[k] || olderParams[tool] == k) {
@@ -210,6 +326,7 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 			// parameters too.
 			if !lenientTools[tool] && s.AdditionalProperties != nil && !*s.AdditionalProperties && len(legacyUsed) == 0 {
 				unexpected = append(unexpected, "An unexpected parameter `"+k+"` was provided")
+				unknownKeys = append(unknownKeys, k)
 			}
 			continue
 		}
@@ -236,10 +353,12 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 				}
 			}
 			wrong = append(wrong, fmt.Sprintf("The parameter `%s` type is expected as `%s` but provided as `%s`", k, shown, got))
+			listed = append(listed, zodIssue{place(k), zodType(k, shown, got)})
 			continue
 		}
 		if is, ok := checkValue(tool, k, prop, in[k]); ok {
 			values = append(values, is)
+			listed = append(listed, zodIssue{place(k), is.fields})
 		}
 	}
 	if tool == "Monitor" && len(missing)+len(unexpected)+len(wrong)+len(values) == 0 {
@@ -252,15 +371,36 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 			}
 		}
 		if n != 1 {
-			return CustomIssueText("exactly one of command or ws")
+			text = CustomIssueText("exactly one of command or ws")
+			return text, text
 		}
 	}
 	issues := append(append(missing, unexpected...), wrong...)
 	if len(issues) == 0 {
 		if len(values) == 0 {
-			return ""
+			return "", ""
 		}
-		return "InputValidationError: " + valueIssuesJSON(values)
+		text = "InputValidationError: " + valueIssuesJSON(values)
+		return text, text
+	}
+	if listable {
+		sort.SliceStable(listed, func(i, j int) bool { return listed[i].pos < listed[j].pos })
+		list := make([]valueIssue, 0, len(listed)+1)
+		for _, is := range listed {
+			list = append(list, valueIssue{fields: is.fields})
+		}
+		if len(unknownKeys) > 0 {
+			// The keys in the order the input wrote them.
+			at := map[string]int{}
+			for i, k := range written {
+				if _, seen := at[k]; !seen {
+					at[k] = i
+				}
+			}
+			sort.SliceStable(unknownKeys, func(i, j int) bool { return at[unknownKeys[i]] < at[unknownKeys[j]] })
+			list = append(list, valueIssue{fields: zodUnrecognized(unknownKeys)})
+		}
+		issueList = "InputValidationError: " + valueIssuesJSON(list)
 	}
 	if n := len(issues); n > maxListedParams+1 {
 		issues = append(issues[:maxListedParams:maxListedParams], fmt.Sprintf("(%d more %s not listed)", n-maxListedParams, plural(n-maxListedParams, "parameter")))
@@ -272,7 +412,7 @@ func checkInput(tool string, schema, input json.RawMessage) string {
 	if len(issues) > 1 {
 		word = "issues"
 	}
-	return "InputValidationError: " + tool + " failed due to the following " + word + ":\n" + strings.Join(issues, "\n")
+	return "InputValidationError: " + tool + " failed due to the following " + word + ":\n" + strings.Join(issues, "\n"), issueList
 }
 
 func plural(n int, w string) string {

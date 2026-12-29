@@ -1,0 +1,1483 @@
+{
+  "name": "oddbash2",
+  "description": "Bash result fields: which commands no output is expected from, and what an exit code of 1 means.",
+  "prompt": "parity oddbash2: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--allowedTools",
+    "Bash"
+  ],
+  "timeout": 240,
+  "script": {
+    "rules": [
+      {
+        "name": "s00-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "printf 'a\\n' > a.txt; printf 'b\\n' > b.txt; mkdir -p d1 sub2; echo ok"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s01-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "mv a.txt a2.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s02-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cp a2.txt a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s03-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "mkdir d2"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s04-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rmdir d2"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s05-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "chmod 644 a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s06-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch t.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s07-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ln -s a.txt l.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s08-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cd ."
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s09-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "export A=1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s10-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "unset A"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s11-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 11,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "wait"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s12-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 12,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "true"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s13-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 13,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": ":"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s14-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 14,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 0"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s15-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 15,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm t.txt && touch t.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s16-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 16,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm t.txt; echo x"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s17-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 17,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo x > f.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s18-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 18,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "mkdir -p d1 || true"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s19-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 19,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "mkdir -p d1 || echo failed"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s20-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 20,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch t.txt | cat"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s21-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 21,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "FOO=1 touch t.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s22-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 22,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch t.txt 2>/dev/null"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s23-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 23,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch t.txt > log.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s24-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 24,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch t.txt >> log.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s25-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 25,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -f t.txt &"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s26-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 26,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "umask 022"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s27-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 27,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cat /dev/null"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s28-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 28,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "printf ''"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s29-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 29,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "  touch t.txt  "
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s30-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 30,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch t.txt;"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s31-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 31,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch t.txt\nrm t.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s32-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 32,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "/bin/touch t.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s33-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 33,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "git init -q g"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s34-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 34,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "chown $(id -u) a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s35-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 35,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "chgrp $(id -g) a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s36-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 36,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "mkdir d3 && cd ."
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s37-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 37,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch t.txt || ls"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s38-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 38,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls > /dev/null"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s39-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 39,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch 'a b.txt'"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s40-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 40,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch t.txt # note"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s41-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 41,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "(touch t.txt)"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s42-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 42,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "grep zzz notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s43-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 43,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "grep -c zzz notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s44-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 44,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "diff a.txt b.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s45-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 45,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "test -f nope"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s46-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 46,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "[ -f nope ]"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s47-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 47,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cmp -s a.txt b.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s48-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 48,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "grep zzz notes.txt | cat"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s49-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 49,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cat notes.txt | grep zzz"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s50-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 50,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo a; grep zzz notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s51-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 51,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "grep zzz notes.txt; true"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s52-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 52,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "grep zzz notes.txt || echo no"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s53-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 53,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "diff a.txt b.txt; grep zzz notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s54-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 54,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "false"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s55-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 55,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "grep alpha notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s56-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 56,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "diff a.txt a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s57-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 57,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "test -f a.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s58-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 58,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "grep zzz notes.txt && echo yes"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s59-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 59,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "diff -q a.txt b.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s60-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 60,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls nope-parity"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s61-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 61,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "git diff --no-index a.txt b.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s62-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 62,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "egrep zzz notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s63-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 63,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "FOO=1 grep zzz notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s64-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 64,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cd . && grep zzz notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s65-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 65,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "timeout 5 grep zzz notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s66-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 66,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "[[ -f nope ]]"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s67-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 67,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "test 1 -eq 2 && echo y"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s68-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 68,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo hi",
+                "dangerouslyDisableSandbox": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s69-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 69,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo hi",
+                "dangerouslyDisableSandbox": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s70-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 70,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "touch t.txt",
+                "description": "Touch"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s71-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 71,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "cmp a.txt b.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s72-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 72,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "git grep zzz"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s73-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 73,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "command grep zzz notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s74-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 74,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "grep zzz notes.txt 2>&1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s75-Bash",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 75,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "grep -q zzz notes.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddbash2",
+          "step": 76,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "files": {
+    "notes.txt": "alpha\n"
+  }
+}

@@ -227,13 +227,24 @@
  {
   "id": "c-notebook-cell-id",
   "class": "c",
-  "run": "^oddtools\\.",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)|stdout\\[system/permission_denied#\\d+\\]\\.(message|decision_reason))$",
-  "cc": "(Inserted cell [0-9a-f]{8} |\\\"id\\\": \\\"[0-9a-f]{8}\\\"|\\\"cell_id\\\":\\\"[0-9a-f]{8}\\\")",
-  "sxh": "(Inserted cell [0-9a-f]{8} |\\\"id\\\": \\\"[0-9a-f]{8}\\\")",
-  "title": "The random id of a notebook cell NotebookEdit inserts",
+  "run": "^(oddtools)\\.",
+  "field": "^stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.cell_id$",
+  "cc": "^[0-9a-f]{8}$",
+  "sxh": "^[0-9a-f]{8}$",
+  "title": "The id of a cell NotebookEdit inserts",
   "note": "Eight random hexadecimal digits in both programs.",
-  "location": "internal/tools/builtin"
+  "location": "internal/tools/builtin/notebook_edit.go"
+ },
+ {
+  "id": "c-cron-next-fire",
+  "class": "c",
+  "run": "^(sdk/cron)\\.",
+  "field": "^stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.nextFireAt$",
+  "cc": "^\\d{13}$",
+  "sxh": "^\\d{13}$",
+  "title": "When a scheduled task fires next (the clock of the run)",
+  "note": "Epoch milliseconds of the next minute: the two programs run one after the other and may fall on either side of a minute.",
+  "location": "cmd/sxh/headless_cc.go"
  },
  {
   "id": "c-bg-pids",
@@ -487,127 +498,10 @@
  {
   "id": "a-sdk-stream-messages-sdk",
   "class": "a",
-  "run": "^(sdk)[/.]",
-  "field": "^(stdout\\[assistant\\(tool_use\\)#\\d+\\]\\.tool_use_meta|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.id|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.input|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.name|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.text|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.type|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.partial_json|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.stop_reason|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.text|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.type|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.parts|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.reason_type|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.source|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.noOutputExpected)$",
-  "title": "SDK runs: stream message fields",
-  "note": "MCP tools: tool_use_meta {display_name, server_display_name, tool_name} on the call is missing, and the result is a list of text blocks in Claude Code, a string in sxh (listchanged, manifests, mcp). AskUserQuestion: tool_use_result is {questions, answers, annotations} in Claude Code and the text in sxh, tool_result_meta has no parts, permission_decision.source is user_temporary against config (question, unanswered). CronCreate: {id, humanSchedule, nextFireAt, recurring, durable} against the text, with the random task id (cron). noOutputExpected true for a command Claude Code expects no output from (control, hookask). requeue: sxh writes no partial events for a response that is only a tool call. Fixed in round 5 and gone from here: where user_message_uuid is written. (Round 5, full run of 2026-12-29: this entry replaces the generic a-sdk-stream-messages for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-mcphang",
-  "class": "a",
-  "run": "^(mcphang/search)\\.",
-  "field": "^(stdout\\[assistant\\(tool_use\\)#\\d+\\]\\.tool_use_meta|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result)$",
-  "title": "mcphang/search: ToolSearch's result in the stream",
-  "note": "Claude Code: content is a list of tool_reference blocks, tool_use_result {matches, query, total_deferred_tools}, and tool_use_meta on the call; sxh writes the text of the functions block. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-oddbash",
-  "class": "a",
-  "run": "^(oddbash)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result)$",
-  "title": "oddbash: the tool_use_result of an input the schema refuses",
-  "note": "Claude Code writes the validator's issue list behind \"InputValidationError: \", sxh the model's sentence. Fixed in round 5 and gone from here: stdout of a command that wrote nothing, the cwd note as stderr, the fields of a command its timeout moved to the background. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-oddbg3",
-  "class": "a",
-  "run": "^(oddbg3)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.reason_type)$",
-  "title": "oddbg3: permission_decision.reason_type of one allowed command",
-  "note": "Claude Code: subcommandResults (a command of several operations, each allowed); sxh: rule. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-oddbg7",
-  "class": "a",
-  "run": "^(oddbg7)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.noOutputExpected)$",
-  "title": "oddbg7: noOutputExpected",
-  "note": "tool_use_result.noOutputExpected: true in Claude Code for `export A=1 &` and one more command, false in sxh (which commands Claude Code expects no output from was not studied). The output of a job the shell leaves running, which this entry also named, is fixed (c-job-output-race).",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-oddcli2",
-  "class": "a",
-  "run": "^(oddcli2/chapters\\-on)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result)$",
-  "title": "oddcli2/chapters-on: a MarkChapter input the schema refuses",
-  "note": "tool_use_result: the validator's issue list in Claude Code, the model's sentence in sxh. Fixed in round 5 and gone from here: the empty result of a MarkChapter and its permission_decision. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for this run.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-oddedit",
-  "class": "a",
-  "run": "^(oddedit|oddedit2)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.exitMeaning|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.notText|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.numLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.totalLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.returnCodeInterpretation)$",
-  "title": "oddedit, oddedit2: a Read of a file that is not text, a refused input, grep's exit code",
-  "note": "Read of a file that is not UTF-8: Claude Code's file.content is the raw text with file.notText (not_utf8) and its own line counts, sxh's is the numbered text with its note. An input the schema refuses: the validator's issue list in Claude Code, the model's sentence in sxh. Bash: exitMeaning (no_match) and returnCodeInterpretation (\"No matches found\") of a grep that exits 1 are missing. Fixed in round 5 and gone from here: originalFile and structuredPatch (CRLF, byte-order mark, files an Edit makes), the meta entry with the id alone, \"Error: \" before a call failure, replace_all in a refused input. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-oddhooks",
-  "class": "a",
-  "run": "^(oddhooks/pre\\-exit2\\-silent|oddhooks/pre\\-legacy\\-approve|oddhooks/pre\\-updated|oddhooks/pre\\-updated\\-noallow)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.input_changed|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.hook_framing\\.stand_in|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.reason_type|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.source)$",
-  "title": "oddhooks: tool_result_meta of calls a hook decided",
-  "note": "input_changed: true when a PreToolUse hook changed the input (pre-updated, pre-updated-noallow) is missing; a call a hook allowed has permission_decision {source: hook, reason_type: hook} in Claude Code and {config, rule} in sxh (pre-legacy-approve, pre-updated); hook_framing.stand_in \"No stderr output\" for a hook that exits 2 without text is missing. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-oddkinds",
-  "class": "a",
-  "run": "^(oddkinds/rm\\-allowed)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.noOutputExpected)$",
-  "title": "oddkinds/rm-allowed: noOutputExpected",
-  "note": "tool_use_result.noOutputExpected is true in Claude Code for an allowed `rm` and false in sxh (which commands Claude Code expects no output from was not studied). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for this run.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-oddread",
-  "class": "a",
-  "run": "^(oddread)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.notText|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.numLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.startLine|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.totalLines)$",
-  "title": "oddread: Read result fields",
-  "note": "file.content of a file that is not text (raw text and file.notText in Claude Code, the numbered text with a note in sxh), of an empty file (\"\" against sxh's reminder) and of an offset past the end (numLines 0, startLine 100, totalLines 4 against 1, 1, 1); an input the schema refuses (the zod issue list against the model's sentence, with an empty tool_result_meta entry in sxh). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-oddsearch",
-  "class": "a",
-  "run": "^(oddsearch)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result)$",
-  "title": "oddsearch: refused inputs",
-  "note": "An input the schema refuses: the zod issue list against the model's sentence in tool_use_result. (The order of files changed within the same moment, which this entry also took, is fixed: Glob keeps the folders' own order for files of one time, and the scenario gives its files fixed times.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-oddtools",
-  "class": "a",
-  "run": "^(oddtools)\\.",
-  "field": "^(stdout\\[assistant\\(tool_use\\)#\\d+\\]\\.message\\.content\\[SendMessage\\]\\.input\\.content|stdout\\[assistant\\(tool_use\\)#\\d+\\]\\.message\\.content\\[SendMessage\\]\\.input\\.recipient|stdout\\[assistant\\(tool_use\\)#\\d+\\]\\.message\\.content\\[SendMessage\\]\\.input\\.recipient_kind|stdout\\[assistant\\(tool_use\\)#\\d+\\]\\.message\\.content\\[SendMessage\\]\\.input\\.type|stdout\\[assistant\\(tool_use\\)#\\d+\\]\\.tool_use_meta|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.<json>|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.display|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.cells|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.numLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.startLine|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.totalLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.message|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.success|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.type)$",
-  "title": "oddtools: result shapes of NotebookEdit, a notebook Read, ToolSearch and SendMessage",
-  "note": "Claude Code's tool_use_result is an object for NotebookEdit ({cell_id, cell_type, edit_mode, …}), a notebook Read ({type: notebook, file.cells}), ToolSearch ({matches, query, total_deferred_tools}) and SendMessage ({success, message, display}); sxh writes the text. tool_use_meta ({display_name}) on a call of a tool by a name that is not its own spelling is missing. SendMessage's echoed input has Claude Code's normalized keys (recipient, recipient_kind, type, content). An input the schema refuses: as a-stream-messages-oddread. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-readbig",
-  "class": "a",
-  "run": "^(readbig)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.file_refusal|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.totalLines|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.file\\.truncatedByTokenCap)$",
-  "title": "readbig: a Read cut by the token limit",
-  "note": "file.truncatedByTokenCap: true and file.totalLines of the whole file in Claude Code (30001, 301); sxh has the lines it showed. tool_result_meta.file_refusal {reason: part_too_large} for the range over the limit is missing. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-messages-sandbox",
-  "class": "a",
-  "run": "^(sandbox/dis\\-allowed|sandbox/dis\\-dontask|sandbox/hosts\\-default|sandbox/in\\-dontask)\\.",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.denial_words|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result|stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.dangerouslyDisableSandbox)$",
-  "title": "sandbox: fields of refused and unsandboxed calls",
-  "note": "tool_result_meta.denial_words ({advice: …}) of a call dontAsk mode refused and tool_use_result.dangerouslyDisableSandbox: true are missing; an input the schema refuses (allowed_domains): the zod issue list against the model's sentence. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
+  "run": "^(sdk/(cron|requeue))\\.",
+  "field": "^(stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.id|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.input|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.name|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.text|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.type|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.partial_json|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.stop_reason|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.text|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.type|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content)$",
+  "title": "SDK runs: partial events of a response that is only a tool call; CronCreate's sentence",
+  "note": "requeue: sxh writes no partial events (stream_event) for a response that is only a tool call, so its first events are those of the text that follows. cron: the sentence the model reads of a session-only task (\"not written to disk, dies when Claude exits\" in Claude Code, \"not kept across a restart, dies when sxh-daemon exits\" in sxh), with the random task id. Fixed in round 6 and gone from here: tool_use_meta on an MCP tool's call and its result as a list of blocks, the tool_use_result of AskUserQuestion and CronCreate, their tool_result_meta (parts, permission_decision), noOutputExpected.",
   "location": "see the note"
  },
  {

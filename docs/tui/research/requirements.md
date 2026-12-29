@@ -1009,6 +1009,7 @@ Owner decision in the memory study: every session of a project gets the same ins
 | HEAD-41 | stream-json: reasons of denied calls, structured Grep, Glob, Write and Edit results, the limit that fits an over-large Read (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | both |
 | HEAD-42 | stream-json: the user message's uuid, originalFile and structuredPatch from the text the tools send, no entries without content (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | both |
 | HEAD-43 | Requests: task tools, output limit and empty tools list as Claude Code for old, unknown and tool-less launches (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | daemon |
+| HEAD-44 | stream-json: the fields of tool results as Claude Code 2.1.358 writes them: the validator's issue list of a refused input, Read (notText, raw text, totalLines, truncatedByTokenCap, notebook cells), NotebookEdit, Bash (noOutputExpected, exitMeaning, dangerouslyDisableSandbox), ToolSearch, SendMessage, MCP, CronCreate and AskUserQuestion results, tool_use_meta, and tool_result_meta (file_refusal, denial_words, input_changed, hook and subcommand decisions) (OWN-122). | claude 2.1.358 live, sixth round (docs/cc-parity/knowledge/15-headless-and-sdk.md) | observed | applicable | P2 | both |
 
 ### 1.20 NET — outbound networking
 

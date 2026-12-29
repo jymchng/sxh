@@ -277,3 +277,28 @@ scen("oddguard", "Bash: rm whose target is a command substitution, commands that
     {"name": "dontask", "args": ["--allowedTools", "Bash", "--permission-mode", "dontAsk"]},
     {"name": "prefix", "args": ["--allowedTools", "Bash(rm:*),Bash(echo:*),Bash(cat:*),Bash(find:*)"]},
 ])
+
+scen("oddbash2", "Bash result fields: which commands no output is expected from, and what an exit code of 1 means.", [
+    B("printf 'a\\n' > a.txt; printf 'b\\n' > b.txt; mkdir -p d1 sub2; echo ok"),
+    B("mv a.txt a2.txt"), B("cp a2.txt a.txt"), B("mkdir d2"), B("rmdir d2"), B("chmod 644 a.txt"), B("touch t.txt"), B("ln -s a.txt l.txt"),
+    B("cd ."), B("export A=1"), B("unset A"), B("wait"), B("true"), B(":"), B("sleep 0"), B("rm t.txt && touch t.txt"),
+    B("rm t.txt; echo x"), B("echo x > f.txt"), B("mkdir -p d1 || true"), B("mkdir -p d1 || echo failed"), B("touch t.txt | cat"),
+    B("FOO=1 touch t.txt"), B("touch t.txt 2>/dev/null"), B("touch t.txt > log.txt"), B("touch t.txt >> log.txt"), B("rm -f t.txt &"),
+    B("umask 022"), B("cat /dev/null"), B("printf ''"), B("  touch t.txt  "), B("touch t.txt;"), B("touch t.txt\nrm t.txt"),
+    B("/bin/touch t.txt"), B("git init -q g"), B("chown $(id -u) a.txt"), B("chgrp $(id -g) a.txt"), B("mkdir d3 && cd ."),
+    B("touch t.txt || ls"), B("ls > /dev/null"), B("touch 'a b.txt'"), B("touch t.txt # note"), B("(touch t.txt)"),
+    B("grep zzz notes.txt"), B("grep -c zzz notes.txt"), B("diff a.txt b.txt"), B("test -f nope"), B("[ -f nope ]"),
+    B("cmp -s a.txt b.txt"), B("grep zzz notes.txt | cat"), B("cat notes.txt | grep zzz"),
+    B("echo a; grep zzz notes.txt"), B("grep zzz notes.txt; true"), B("grep zzz notes.txt || echo no"),
+    B("diff a.txt b.txt; grep zzz notes.txt"), B("false"), B("grep alpha notes.txt"), B("diff a.txt a.txt"), B("test -f a.txt"),
+    B("grep zzz notes.txt && echo yes"), B("diff -q a.txt b.txt"), B("ls nope-parity"), B("git diff --no-index a.txt b.txt"),
+    B("egrep zzz notes.txt"), B("FOO=1 grep zzz notes.txt"), B("cd . && grep zzz notes.txt"), B("timeout 5 grep zzz notes.txt"),
+    B("[[ -f nope ]]"), B("test 1 -eq 2 && echo y"),
+    B("echo hi", dangerouslyDisableSandbox=True), B("echo hi", dangerouslyDisableSandbox=False), B("touch t.txt", description="Touch"),
+    B("cmp a.txt b.txt"), B("git grep zzz"), B("command grep zzz notes.txt"), B("grep zzz notes.txt 2>&1"), B("grep -q zzz notes.txt"),
+], files={"notes.txt": "alpha\n"}, args=["--allowedTools", "Bash"])
+scen("oddread2", "Read on files over the limits: which refusal the result's meta names.", [
+    B("seq 1 60000 > huge.txt; head -c 300000 /dev/zero | tr '\\0' x > oneline.txt; seq 1 30000 > many.txt; wc -c huge.txt oneline.txt many.txt"),
+    R("huge.txt"), R("huge.txt", offset=1, limit=20000), R("huge.txt", offset=10, limit=5), R("oneline.txt"), R("oneline.txt", limit=1),
+    R("many.txt", offset=2), R("many.txt", limit=30000), R("many.txt"), R("many.txt", offset=20000),
+], args=["--allowedTools", "Bash,Read"])
