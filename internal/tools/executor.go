@@ -155,6 +155,9 @@ type Call struct {
 	// MessageID identifies the model response the call came in ("" when
 	// unknown): calls of one response share it.
 	MessageID string
+	// Model is the model the call's turn runs on ("" when unknown), for
+	// a tool whose result depends on what the model takes (Read of a PDF).
+	Model string
 }
 
 // Executor runs tools under timeout, gating and audit discipline.
@@ -445,7 +448,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	defer cancel()
 	tctx = WithCall(tctx, CallContext{
-		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name,
+		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name, Model: c.Model,
 		Gated: e.gate != nil, AutoAllowed: autoAllowed, ByPerson: byPerson, UserModified: userModified,
 		Emit: func(eventType string, payload map[string]any) {
 			if e.Emit == nil || c.SessionID == "" {

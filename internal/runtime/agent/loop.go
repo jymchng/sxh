@@ -1143,6 +1143,7 @@ func (l *Loop) runToolChanged(ctx context.Context, hooks *Hooks, info TurnInfo, 
 				SessionID: info.SessionID, TurnID: info.TurnID, CallID: use.CallID,
 				RequestedBy: "agent", Name: use.Name, Input: call.Input,
 				MessageID: fmt.Sprintf("%s:%d", info.TurnID, info.Iteration),
+				Model:     info.Model,
 			})
 			if execErr != nil {
 				res.Output = fmt.Sprintf("tool execution aborted: %v", execErr)
