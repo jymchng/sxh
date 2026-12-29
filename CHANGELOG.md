@@ -40,6 +40,7 @@
 
 ### Print mode and SDK (`sxh -p`)
 
+- With `--input-format stream-json`, the answer of a queued message is always written before its result. On a busy machine the assistant line could be missing.
 - `stream-json` results of Read, Edit, Write, Grep, Glob and Bash carry Claude Code's fields, and refusals use its sentences.
 - Protocol: `tool_result` items may carry `search`, `file_change`, `data`, `skill_command`, `size_guideline` and `size_default` (features `tool_result_search`, `tool_result_file_change`).
 
