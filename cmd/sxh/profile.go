@@ -488,6 +488,11 @@ func (f *launchFlags) warnCLIRules(w io.Writer, deny []string, settings []string
 	f.droppedAllow, f.droppedDeny = nil, nil
 }
 
+// parentSettingsFile is how the daemon names --managed-settings in
+// settings.get (internal/settings ParentPath; the client does not
+// import it).
+const parentSettingsFile = "session managed settings (--managed-settings)"
+
 // skippedEntry is a settings entry sxh-daemon skipped (settings.get
 // validation_errors with severity "warning").
 type skippedEntry struct {
@@ -495,6 +500,7 @@ type skippedEntry struct {
 	Path     string `json:"path"`
 	Message  string `json:"message"`
 	Severity string `json:"severity"`
+	Scope    string `json:"scope"`
 }
 
 // warnSkippedRules writes Claude Code's lines about the settings
@@ -540,6 +546,17 @@ func writeSkippedEntries(w io.Writer, entries []skippedEntry, guardsOnly bool, f
 		}
 		return 3
 	}
+	// A list that could not be read at all, then what was withheld for
+	// it, come after the source's skipped rules (managed sources).
+	stage := func(message string) int {
+		switch {
+		case strings.Contains(message, `" was present but invalid`):
+			return 1
+		case strings.Contains(message, `" was withheld because `):
+			return 2
+		}
+		return 0
+	}
 	first := map[string]int{}
 	for i, e := range entries {
 		if _, ok := first[e.File]; !ok {
@@ -551,11 +568,26 @@ func writeSkippedEntries(w io.Writer, entries []skippedEntry, guardsOnly bool, f
 		if fa, fb := first[entries[a].File], first[entries[b].File]; fa != fb {
 			return fa < fb
 		}
+		if sa, sb := stage(entries[a].Message), stage(entries[b].Message); sa != sb {
+			return sa < sb
+		}
 		return rank(entries[a].Path) < rank(entries[b].Path)
 	})
-	var lines []string
+	var lines, managed []string
 	for _, e := range entries {
 		if e.Severity != "warning" {
+			continue
+		}
+		if e.Scope == "managed" {
+			source := e.File
+			if source == parentSettingsFile {
+				source = "parent managed settings"
+			}
+			line := "  " + source
+			if e.Path != "" {
+				line += " (" + e.Path + ")"
+			}
+			managed = append(managed, line+": "+e.Message)
 			continue
 		}
 		if guardsOnly && e.Path != "permissions.deny" && e.Path != "permissions.ask" {
@@ -576,6 +608,16 @@ func writeSkippedEntries(w io.Writer, entries []skippedEntry, guardsOnly bool, f
 			line += " (" + e.Path + ")"
 		}
 		lines = append(lines, line+": "+e.Message)
+	}
+	// The managed sources first, under their own heading and with no
+	// closing line, in every output format (Claude Code 2.1.358, live
+	// with --managed-settings, text, json and stream-json; the label
+	// of a managed file was not seen: sxh names the file).
+	if len(managed) > 0 {
+		fmt.Fprintln(w, "Managed settings contain invalid entries (remaining valid policies are still enforced):")
+		for _, l := range managed {
+			fmt.Fprintln(w, term.Sanitize(l, term.Prose))
+		}
 	}
 	if len(lines) == 0 {
 		return

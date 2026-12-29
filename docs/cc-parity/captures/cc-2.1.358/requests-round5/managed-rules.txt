@@ -1,0 +1,122 @@
+## N2: --managed-settings {"permissions":{"deny":["Bash","bash(ls)","Bash(","NoSuch"],"allow":["read"],"ask":["Edit("]}}
+# stderr:
+Permission deny rule "NoSuch" matches no known tool — check for typos.
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.allow): Invalid permission rule "read" was skipped: Tool names must start with uppercase. Use "Read"
+  parent managed settings (permissions.deny): Invalid permission rule "bash(ls)" was skipped: Tool names must start with uppercase. Use a rule like Bash(ls *) or Edit(src/**)
+  parent managed settings (permissions.deny): Invalid permission rule "Bash(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+  parent managed settings (permissions.ask): Invalid permission rule "Edit(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+  parent managed settings (permissions.ask): "ask" was present but invalid (0: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal) and was ignored; it cannot take effect until it is fixed.
+  parent managed settings (permissions.allow): "allow" was withheld because "ask" in the same block could not be read; it takes effect again once that is fixed.
+
+## P0: --managed-settings {"permissions":{"allow":["Write"]}}
+# the file was written: yes
+# stderr:
+
+## P1: --managed-settings {"permissions":{"allow":["Write"],"ask":["Edit("]}}
+# the file was written: no
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.ask): Invalid permission rule "Edit(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+  parent managed settings (permissions.ask): "ask" was present but invalid (0: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal) and was ignored; it cannot take effect until it is fixed.
+  parent managed settings (permissions.allow): "allow" was withheld because "ask" in the same block could not be read; it takes effect again once that is fixed.
+
+## P2: --managed-settings {"permissions":{"allow":["Write"],"deny":["Bash("]}}
+# the file was written: no
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.deny): Invalid permission rule "Bash(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+  parent managed settings (permissions.deny): "deny" was present but invalid (0: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal) and was ignored; it cannot take effect until it is fixed.
+  parent managed settings (permissions.allow): "allow" was withheld because "deny" in the same block could not be read; it takes effect again once that is fixed.
+
+## P3: --managed-settings {"permissions":{"allow":["Write"],"ask":["edit"]}}
+# the file was written: no
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.ask): Invalid permission rule "edit" was skipped: Tool names must start with uppercase. Use "Edit"
+  parent managed settings (permissions.ask): "ask" was present but invalid (0: Tool names must start with uppercase. Use "Edit") and was ignored; it cannot take effect until it is fixed.
+  parent managed settings (permissions.allow): "allow" was withheld because "ask" in the same block could not be read; it takes effect again once that is fixed.
+
+## P4: --managed-settings {"permissions":{"allow":["Write"],"ask":["Edit(","Bash(rm *)"]}}
+# the file was written: yes
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.ask): Invalid permission rule "Edit(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+
+## P5: --managed-settings {"permissions":{"allow":["Write","read"]}}
+# the file was written: yes
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.allow): Invalid permission rule "read" was skipped: Tool names must start with uppercase. Use "Read"
+
+## P6: --managed-settings {"permissions":{"allow":["read"]}}
+# the file was written: no
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.allow): Invalid permission rule "read" was skipped: Tool names must start with uppercase. Use "Read"
+
+## P8: --managed-settings {"permissions":{"deny":["Bash("],"ask":["Edit"]}}
+# the file was written: no
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.deny): Invalid permission rule "Bash(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+  parent managed settings (permissions.deny): "deny" was present but invalid (0: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal) and was ignored; it cannot take effect until it is fixed.
+
+## P9: --managed-settings {"permissions":{"allow":["Write"],"deny":["Bash(","Read(x)"]}}
+# the file was written: yes
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.deny): Invalid permission rule "Bash(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+
+## P10: --managed-settings {"permissions":{"allow":["Write"],"deny":["Bash(","bash"],"ask":["edit"]}}
+# the file was written: no
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.deny): Invalid permission rule "Bash(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+  parent managed settings (permissions.deny): Invalid permission rule "bash" was skipped: Tool names must start with uppercase. Use "Bash"
+  parent managed settings (permissions.ask): Invalid permission rule "edit" was skipped: Tool names must start with uppercase. Use "Edit"
+  parent managed settings (permissions.deny): "deny" was present but invalid (0: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal) and was ignored; it cannot take effect until it is fixed.
+  parent managed settings (permissions.ask): "ask" was present but invalid (0: Tool names must start with uppercase. Use "Edit") and was ignored; it cannot take effect until it is fixed.
+  parent managed settings (permissions.allow): "allow" was withheld because "deny" and "ask" in the same block could not be read; it takes effect again once that is fixed.
+
+## P11: --managed-settings {} --settings {"permissions":{"allow":["Write"],"ask":["Edit("]}}
+# the file was written: yes
+# stderr:
+These settings entries were skipped; the rest of each source is in effect:
+  --settings (inline JSON) (permissions.ask): Invalid permission rule "Edit(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+
+## P12: --managed-settings {"permissions":{"allow":["Write"],"ask":[]}}
+# the file was written: yes
+# stderr:
+
+## P13: --managed-settings {"permissions":{"allow":["Write"],"deny":5}}
+# the file was written: no
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.deny): "deny" was present but invalid (expected array) and was ignored; it cannot take effect until it is fixed.
+  parent managed settings (permissions.allow): "allow" was withheld because "deny" in the same block could not be read; it takes effect again once that is fixed.
+
+## P14: --managed-settings {"permissions":{"allow":["Write"],"deny":["Read(x)",5]}}
+# the file was written: yes
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.deny): Non-string value in deny array was removed
+
+## P15: --managed-settings {"permissions":{"deny":["bash"]}} --settings {"permissions":{"deny":["read"]}}
+# the file was written: no
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.deny): Invalid permission rule "bash" was skipped: Tool names must start with uppercase. Use "Bash"
+  parent managed settings (permissions.deny): "deny" was present but invalid (0: Tool names must start with uppercase. Use "Bash") and was ignored; it cannot take effect until it is fixed.
+These settings entries were skipped; the rest of each source is in effect:
+  --settings (inline JSON) (permissions.deny): Invalid permission rule "read" was skipped: Tool names must start with uppercase. Use "Read"
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+
+## P16: --managed-settings {"permissions":{"deny":["bash"]}} --output-format stream-json --verbose
+# the file was written: no
+# stderr:
+Managed settings contain invalid entries (remaining valid policies are still enforced):
+  parent managed settings (permissions.deny): Invalid permission rule "bash" was skipped: Tool names must start with uppercase. Use "Bash"
+  parent managed settings (permissions.deny): "deny" was present but invalid (0: Tool names must start with uppercase. Use "Bash") and was ignored; it cannot take effect until it is fixed.
+

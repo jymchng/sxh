@@ -26,3 +26,11 @@ The private directory is written `<t>`.
     `MCP_TIMEOUT=4000`: failed for the session, never tried again.
   - M: an HTTP server nothing listens at beside a command that does not
     exist: the notice with its two headings.
+- `managed-rules.txt`: permission rules that cannot be read in a managed
+  source. `CLAUDE_CODE_MANAGED_SETTINGS_PATH` on a scratch folder is not
+  read by 2.1.358 (a deny rule on Bash there left Bash offered), so the
+  managed tier was driven with `--managed-settings <json>`; `/etc` was
+  never written. Each run: `-p "probe go" --managed-settings <json>`,
+  the stub's script one `Write` of `<t>/ws/w.txt`; "the file was
+  written" says whether the managed allow rule was in effect. N2 has no
+  Write (an empty script).

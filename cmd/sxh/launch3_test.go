@@ -312,3 +312,34 @@ func TestSkippedSettingsEntries(t *testing.T) {
 		t.Errorf("no block expected: %q", w.String())
 	}
 }
+
+// OWN-122: the skipped entries of a managed source come first, under
+// Claude Code's heading for them and with no closing line, in every
+// output format: the skipped rules, then a list that could not be read,
+// then what was withheld for it (2.1.358, live with --managed-settings).
+func TestSkippedManagedSettingsEntries(t *testing.T) {
+	entries := []skippedEntry{
+		{File: "/h/.sxh/settings.json", Path: "permissions.allow", Message: `Invalid permission rule "glob" was skipped: x`, Severity: "warning", Scope: "user"},
+		{File: parentSettingsFile, Path: "permissions.ask", Message: `"ask" was present but invalid (0: x) and was ignored; it cannot take effect until it is fixed.`, Severity: "warning", Scope: "managed"},
+		{File: parentSettingsFile, Path: "permissions.allow", Message: `"allow" was withheld because "ask" in the same block could not be read; it takes effect again once that is fixed.`, Severity: "warning", Scope: "managed"},
+		{File: parentSettingsFile, Path: "permissions.ask", Message: `Invalid permission rule "Edit(" was skipped: x`, Severity: "warning", Scope: "managed"},
+		{File: parentSettingsFile, Path: "permissions.allow", Message: `Invalid permission rule "read" was skipped: x`, Severity: "warning", Scope: "managed"},
+	}
+	managed := "Managed settings contain invalid entries (remaining valid policies are still enforced):\n" +
+		"  parent managed settings (permissions.allow): Invalid permission rule \"read\" was skipped: x\n" +
+		"  parent managed settings (permissions.ask): Invalid permission rule \"Edit(\" was skipped: x\n" +
+		"  parent managed settings (permissions.ask): \"ask\" was present but invalid (0: x) and was ignored; it cannot take effect until it is fixed.\n" +
+		"  parent managed settings (permissions.allow): \"allow\" was withheld because \"ask\" in the same block could not be read; it takes effect again once that is fixed.\n"
+	var w bytes.Buffer
+	writeSkippedEntries(&w, entries, false, "")
+	if want := managed + "These settings entries were skipped; the rest of each source is in effect:\n" +
+		"  /h/.sxh/settings.json (permissions.allow): Invalid permission rule \"glob\" was skipped: x\n" +
+		"Fix each problem listed, then start sxh again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.\n"; w.String() != want {
+		t.Errorf("text output:\n%s\nwant:\n%s", w.String(), want)
+	}
+	w.Reset()
+	writeSkippedEntries(&w, entries, true, "")
+	if w.String() != managed {
+		t.Errorf("json output:\n%s\nwant:\n%s", w.String(), managed)
+	}
+}

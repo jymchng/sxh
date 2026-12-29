@@ -267,6 +267,33 @@ func tolerateManaged(top map[string]any) []managedNote {
 				delete(perms, name)
 				mark("permissions", name, "unreadable")
 				add("permissions."+name, `"%s" was present but invalid (0: expected string) and was ignored; it cannot take effect until it is fixed.`, name)
+				continue
+			}
+			// A deny or ask list none of whose rules can be read is as
+			// unreadable (Claude Code 2.1.358, live with
+			// --managed-settings: `"ask" was present but invalid (0:
+			// Malformed Tool(content) rule. …) and was ignored; …`, and
+			// "allow" withheld; one valid rule in the list and only the
+			// bad ones are skipped). The list stays for the validator,
+			// which names each skipped rule. An allow list draws nothing.
+			if name == "allow" {
+				continue
+			}
+			valid, why := 0, ""
+			for i, e := range list {
+				problem := "expected string"
+				if str, isStr := e.(string); isStr {
+					problem = ruleProblem(str, name)
+				}
+				if problem == "" {
+					valid++
+				} else if i == 0 {
+					why = problem
+				}
+			}
+			if valid == 0 {
+				mark("permissions", name, "unreadable")
+				add("permissions."+name, `"%s" was present but invalid (0: %s) and was ignored; it cannot take effect until it is fixed.`, name, why)
 			}
 		}
 	}
