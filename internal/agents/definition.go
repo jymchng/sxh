@@ -330,6 +330,8 @@ func ParseDefinition(data []byte) (Definition, error) {
 	if def.PermissionMode == "" {
 		def.PermissionMode = fields.scalar("permission_mode")
 	}
+	// (a quote left open does not turn a narrower mode into no mode)
+	def.PermissionMode = strings.Trim(def.PermissionMode, "\"' \t")
 	def.Description = strings.ReplaceAll(def.Description, `\n`, "\n")
 	switch c := fields.scalar("color"); {
 	case c == "":
@@ -462,7 +464,12 @@ func ParsePluginDefinition(data []byte, fileName, plugin string) (Definition, er
 				}
 			}
 		}
-		def = Definition{SystemPrompt: strings.TrimSpace(body)}
+		kept, kerr := brokenRestrictions(data)
+		if kerr != nil {
+			return def, kerr
+		}
+		def = Definition{SystemPrompt: strings.TrimSpace(body), Tools: kept.Tools, DisallowedTools: kept.DisallowedTools,
+			PermissionMode: kept.PermissionMode, Hooks: kept.Hooks, Isolation: kept.Isolation, MaxTurns: kept.MaxTurns}
 	}
 	if nameProblem(def.Name) != "" {
 		def.Name = fallback
@@ -498,12 +505,14 @@ func (f frontmatter) list(key string) []string {
 	if v.isList {
 		raw = v.items
 	} else {
-		raw = splitTopLevel(v.scalar)
+		// A list left open or closed twice ("[Bash, Write") still names
+		// its items: a missing bracket does not let a tool through.
+		raw = splitTopLevel(strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(v.scalar), "["), "]"))
 	}
 	var out []string
 	seen := map[string]bool{}
 	for _, s := range raw {
-		s = unquote(strings.TrimSpace(s))
+		s = strings.Trim(unquote(strings.TrimSpace(s)), `"'`)
 		if s == "" || seen[s] {
 			continue
 		}
@@ -669,4 +678,71 @@ func AllowedAgentTypes(tools []string) []string {
 		}
 	}
 	return out
+}
+
+// restrictionKeys are the frontmatter keys that narrow what an agent may
+// do (lower case, as parseFrontmatter keys them).
+var restrictionKeys = map[string]bool{
+	"tools": true, "disallowedtools": true, "disallowed_tools": true,
+	"permissionmode": true, "permission_mode": true, "isolation": true, "maxturns": true, "hooks": true,
+}
+
+// brokenRestrictions is what stays of a plugin agent's frontmatter that
+// does not parse: the keys that narrow the agent, read from their own
+// lines. Claude Code 2.1.337 drops the whole frontmatter of such a file;
+// sxh does not lift a restriction its author wrote because another line
+// is malformed (docs/differences-from-cc.md). A file whose restriction
+// lines cannot be read either is refused.
+func brokenRestrictions(data []byte) (Definition, error) {
+	var def Definition
+	lines := strings.Split(strings.ReplaceAll(string(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))), "\r\n", "\n"), "\n")
+	if len(lines) == 0 || strings.TrimRight(lines[0], " \t") != "---" {
+		return def, nil // no frontmatter at all: nothing was written
+	}
+	var kept []string
+	keep := false
+	for _, l := range lines[1:] {
+		if strings.TrimRight(l, " \t") == "---" {
+			break
+		}
+		t := strings.TrimSpace(l)
+		if t == "" {
+			continue
+		}
+		if l[0] != ' ' && l[0] != '\t' && !strings.HasPrefix(t, "-") {
+			k, _, _ := strings.Cut(l, ":")
+			keep = restrictionKeys[strings.ToLower(strings.TrimSpace(k))]
+		}
+		if keep {
+			kept = append(kept, l)
+		}
+	}
+	if len(kept) == 0 {
+		return def, nil
+	}
+	head := strings.Join(kept, "\n")
+	hooks, err := frontyaml.Block("---\n"+head+"\n---\n", "hooks")
+	if err != nil {
+		return def, fmt.Errorf("the frontmatter does not parse and its hooks cannot be read: %w", err)
+	}
+	fields, err := parseFrontmatter(frontyaml.StripKey(head, "hooks"))
+	if err != nil {
+		return def, fmt.Errorf("the frontmatter does not parse and its restrictions cannot be read: %w", err)
+	}
+	def.Hooks = hooks
+	def.Tools = fields.list("tools")
+	if def.DisallowedTools = fields.list("disallowedtools"); def.DisallowedTools == nil {
+		def.DisallowedTools = fields.list("disallowed_tools")
+	}
+	if def.PermissionMode = fields.scalar("permissionmode"); def.PermissionMode == "" {
+		def.PermissionMode = fields.scalar("permission_mode")
+	}
+	def.PermissionMode = strings.Trim(def.PermissionMode, "\"' \t")
+	if v := fields.scalar("isolation"); v == "worktree" || v == "remote" {
+		def.Isolation = v
+	}
+	if n, err := strconv.Atoi(fields.scalar("maxturns")); err == nil && n > 0 {
+		def.MaxTurns = n
+	}
+	return def, nil
 }

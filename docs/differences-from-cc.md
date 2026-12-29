@@ -371,7 +371,29 @@ commit stamp counts as a development build and never updates itself
   command whose frontmatter is not YAML is read as having none, as in
   Claude Code 2.1.358, but sxh keeps `disable-model-invocation: true`
   and `disallowed-tools` as far as they can be read: a typing error on
-  another line does not lift them (`restrictionsOf`).
+  another line does not lift them (`restrictionsOf`). The same holds
+  for the other keys that narrow and for the other files with a
+  frontmatter (2026-12-29):
+  - a skill keeps `user-invocable: false`, `paths` and `context: fork`
+    with its `agent`; a `disallowed-tools` list left open
+    (`[Bash, Write`) still names its tools; a skill's hooks are read
+    from their own lines. A skill of an MCP server whose frontmatter
+    is not YAML is refused (its name no longer matches the server's);
+  - a plugin's agent whose frontmatter does not parse is loaded as in
+    Claude Code (the file's name, the text as its prompt) but keeps
+    `tools`, `disallowedTools`, `permissionMode`, `isolation`,
+    `maxTurns` and its hooks, read from their own lines
+    (`brokenRestrictions` in internal/agents/definition.go); when
+    those lines cannot be read either, the agent is refused. A user's
+    or a project's agent with such a frontmatter is not loaded at
+    all. A list left open and a quote left open around
+    `permissionMode` still say what they said;
+  - an instruction rule keeps its `paths` beside a malformed line,
+    with a list item written without its space (`-src/**`) and in a
+    frontmatter that is never closed: it does not come to apply
+    everywhere (`ruleFile` in internal/instructions);
+  - an output style's frontmatter holds nothing that narrows (name,
+    description, `keep-coding-instructions`).
 - **Root and bypass permissions** (owner decision, 2026-12-08). As in
   Claude Code 2.1.337, `--dangerously-skip-permissions` (or the
   bypassPermissions mode) run as root exits with code 1 and Claude

@@ -152,6 +152,10 @@ func ParseFrontmatter(doc string) (Frontmatter, string) {
 			if fm[key] == nil {
 				fm[key] = []string{}
 			}
+		case key == "disallowed-tools" && strings.HasPrefix(val, "["):
+			// A list left open ("[Bash, Write") still names its tools:
+			// a missing bracket does not let them through.
+			fm[key] = splitList(val[1:])
 		default:
 			fm[key] = []string{unquote(val)}
 		}
@@ -174,6 +178,20 @@ func restrictionsOf(fm Frontmatter) Frontmatter {
 	}
 	if v := fm.List("disallowed-tools"); len(v) > 0 {
 		out["disallowed-tools"] = v
+	}
+	// The other keys that narrow: who may call the skill, where it is
+	// offered, and the agent it is handed to.
+	if !fm.Bool("user-invocable", true) {
+		out["user-invocable"] = []string{"false"}
+	}
+	if v := fm.List("paths"); len(v) > 0 {
+		out["paths"] = v
+	}
+	if strings.EqualFold(fm.Get("context"), "fork") {
+		out["context"] = []string{"fork"}
+		if a := fm.Get("agent"); a != "" {
+			out["agent"] = []string{a}
+		}
 	}
 	return out
 }
