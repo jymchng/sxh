@@ -373,6 +373,9 @@ commit stamp counts as a development build and never updates itself
   Code's text, unless `IS_SANDBOX=1` or `CLAUDE_CODE_BUBBLEWRAP` is set
   (`SXH_IS_SANDBOX` and `SXH_BUBBLEWRAP` too). sxh also lifts the
   refusal when the daemon allows bypass (`daemon.permissions.allowBypass`).
+  Claude Code has no such setting and refuses there. The owner confirmed
+  on 2026-12-29 that sxh starting in bypass mode as root is an approved
+  difference: it is not to be reported or "fixed" again.
 - **Auto-dream is off by default** (owner decision, 2026-12-08). Claude
   Code turns it on from a server-side flag (`tengu_onyx_plover`); sxh
   runs it only when the setting `autoDreamEnabled` is `true`. The
