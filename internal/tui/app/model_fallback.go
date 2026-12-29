@@ -73,7 +73,7 @@ func seqAt(s *state.Session, turnID string, at time.Time) int64 {
 	}
 	for _, it := range s.Items() {
 		if it.TurnID == turnID && it.Seq > seq && !it.CreatedAt.IsZero() && !it.CreatedAt.After(at) &&
-			!strings.HasPrefix(it.ID, "model-fallback-") {
+			!strings.HasPrefix(it.ID, "model-fallback-") && !strings.HasPrefix(it.ID, "compaction-notice-") {
 			seq = it.Seq
 		}
 	}

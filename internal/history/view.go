@@ -61,6 +61,13 @@ type Compaction struct {
 	// without copying it (MEM-16).
 	MemoriesChanged []string `json:"memories_changed,omitempty"`
 	Kept            bool     `json:"kept,omitempty"`
+	// PreTokens and PostTokens are Claude Code's coarse counts of the
+	// conversation before and after an automatic compaction made for a
+	// model call (compact_boundary's pre_tokens and post_tokens): the
+	// last response's usage plus a token for four bytes of what came
+	// after it, and a token for four bytes of what is left.
+	PreTokens  int64 `json:"pre_tokens,omitempty"`
+	PostTokens int64 `json:"post_tokens,omitempty"`
 	// NoResume: an automatic compaction that ran just before a new
 	// prompt (the first model call of a turn): its summary does not
 	// tell Claude to carry on without asking, as after a manual

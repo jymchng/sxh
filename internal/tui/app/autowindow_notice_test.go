@@ -73,4 +73,15 @@ func TestLowerAutoWindowNotice(t *testing.T) {
 	f = fix(t, nil)
 	use(f, 395000)
 	f.lacks("autocompacts near")
+
+	// A window raised for the load (Claude Code 2.1.358, live, terminal
+	// probe t2: a first reply of 300k raises it to 631.7k): nothing.
+	policy = map[string]any{"model": "claude-opus-5-6", "context_window": 1000000, "context_window_source": "catalog",
+		"auto_compact": true, "auto_compact_auto_window": 400000, "load_raise": map[string]any{"from_window": 400000, "to_window": 631700}}
+	f = fix(t, nil)
+	use(f, 300011)
+	f.lacks("autocompacts near")
+	if got := globalJSON(t, f)["lowerAutoWindowToldTo"]; got != nil {
+		t.Fatal("lowerAutoWindowToldTo was written for a notice that was not shown")
+	}
 }

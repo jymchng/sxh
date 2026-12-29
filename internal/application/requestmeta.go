@@ -70,7 +70,7 @@ func (m *requestMetaModule) beforeCall(ctx context.Context, cs *agent.CallState)
 		cs.Request.Metadata = m.metadata(sess)
 	}
 	if cs.Request.AutoMode && !cs.Request.Subagent && len(cs.Request.Tools) > 0 && cs.Request.Safeguards == nil {
-		cs.Request.Safeguards = m.classifierContext(ctx, sess, cs.Request.Messages)
+		cs.Request.Safeguards = m.classifierContext(ctx, sess, cs.Request.Messages, false)
 	}
 	return nil
 }
@@ -92,7 +92,7 @@ func (s *Services) ShapeSideRequest(ctx context.Context, sessionID string, req *
 	}
 	req.AutoMode = s.classifierMode(ctx, sess) != ""
 	if req.AutoMode && !req.Subagent && len(req.Tools) > 0 && req.Safeguards == nil {
-		req.Safeguards = m.classifierContext(ctx, sess, req.Messages)
+		req.Safeguards = m.classifierContext(ctx, sess, req.Messages, req.Compaction)
 	}
 }
 
@@ -290,7 +290,13 @@ type textProvenance struct {
 // instructions, under -p too. A local command record adds the authors
 // "app" and "other" before the typed ones (after /model, parity
 // model/switch.tui).
-func (m *requestMetaModule) provenance(sess *session.Session, msgs []providers.Message) textProvenance {
+//
+// summary is a compaction's summary request: its own prompt is not the
+// user's, and it names no authors (Claude Code 2.1.358, live, parity run
+// autocompact/failed-tui: typed holds the conversation's prompts, authors
+// is []). The request says so, not its texts: a text that only opens
+// like that prompt changes nothing.
+func (m *requestMetaModule) provenance(sess *session.Session, msgs []providers.Message, summary bool) textProvenance {
 	p := textProvenance{Instructions: []string{}, Authors: []textAuthor{}}
 	headless := sess.Config[ConfigEntrypoint] == EntrypointHeadless
 	if hasLocalCommandRecord(msgs) {
@@ -311,6 +317,9 @@ func (m *requestMetaModule) provenance(sess *session.Session, msgs []providers.M
 					seen[id] = true
 					p.Instructions = append(p.Instructions, id)
 				}
+				continue
+			}
+			if summary && strings.HasPrefix(tb.Text, summaryPromptHead) {
 				continue
 			}
 			text, from, to, typed := typedText(tb.Text, msg.Role)
@@ -334,8 +343,15 @@ func (m *requestMetaModule) provenance(sess *session.Session, msgs []providers.M
 	if headless {
 		return textProvenance{Unknown: "headless", Instructions: p.Instructions, Authors: []textAuthor{}}
 	}
+	if summary {
+		p.Authors = []textAuthor{}
+	}
 	return p
 }
+
+// summaryPromptHead opens the prompt of a compaction's summary request
+// (history.ForkSummaryMarker).
+const summaryPromptHead = "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools."
 
 // humanReply is the id of the note that the current prompt answers an
 // answer of the model: a prompt the user typed after a turn that ended
@@ -426,7 +442,7 @@ const (
 	contextAllowRules  = 64
 )
 
-func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session.Session, msgs []providers.Message) json.RawMessage {
+func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session.Session, msgs []providers.Message, summary bool) json.RawMessage {
 	truncated := false
 	clampPath := func(p string) string {
 		if len(p) > contextPathMax {
@@ -447,7 +463,7 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 		CaseInsensitivePaths: runtime.GOOS == "windows",
 		ClassifierFacts:      map[string]string{"bashPrescreenRetry": "true", "restoresDroppedCd": "true"},
 		RefusedCalls:         []string{},
-		TextProvenance:       m.provenance(sess, msgs),
+		TextProvenance:       m.provenance(sess, msgs, summary),
 	}
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
 		c.HomeDir = clampPath(home)

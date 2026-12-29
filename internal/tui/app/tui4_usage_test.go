@@ -461,7 +461,9 @@ func TestCompactionItemAndAutoFooter(t *testing.T) {
 	}
 	f.emit(f.eph("session.compacting", map[string]any{"session_id": "ses-1", "automatic": true, "phase": "failed", "error": "model overloaded"}))
 	f.mustContain("Auto-compaction failed: model overloaded")
-	// COMPACT-29: with Claude Code's word for the failure, its line.
+	// COMPACT-29: with Claude Code's word for the failure, its line,
+	// from a daemon that does not store the failure (one that does:
+	// TestCompactionRows).
 	f.emit(f.eph("session.compacting", map[string]any{"session_id": "ses-1", "automatic": true, "phase": "failed",
 		"error": "history: the model returned an empty summary", "error_code": "summarization produced empty response"}))
 	f.mustContain("Could not compact · summarization produced empty response")

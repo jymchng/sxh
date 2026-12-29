@@ -375,7 +375,10 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	if after, err := m.svc.ConversationList(ctx, sessionID, c.ThroughSeq, 1); err == nil && len(after) > 0 {
 		c.Kept = true
 	}
-	c.TokensAfter = m.estimateAfter(ctx, sessionID, c)
+	c.TokensAfter, c.PostTokens = m.estimateAfter(ctx, sessionID, c)
+	if c.PreTokens == 0 {
+		c.PostTokens = 0 // no coarse count before: none after
+	}
 	item, err := NewCompactionItem(sessionID, turnID, c)
 	if err != nil {
 		return nil, err
@@ -385,6 +388,10 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		"from_seq": c.FromSeq, "through_seq": c.ThroughSeq,
 		"tokens_before": c.TokensBefore, "tokens_after": c.TokensAfter, "tokens_estimated": c.TokensEstimated,
 		"automatic": c.Automatic, "scope": c.Scope,
+	}
+	if c.PreTokens > 0 {
+		// Claude Code's own figures (feature "compacted_coarse_tokens").
+		compacted["pre_tokens"], compacted["post_tokens"] = c.PreTokens, c.PostTokens
 	}
 	if c.AnchorTurnID != "" {
 		compacted["anchor_turn_id"] = c.AnchorTurnID
@@ -454,9 +461,8 @@ func sameItems(a, b []conversation.Item) bool {
 // messages, the compaction prompt last, nothing written to the cache),
 // else a transcript request. seen, when set, is what the request reads
 // (a threshold compaction reads the conversation as sent). A summary
-// request that is itself too long reads less: the newest rounds of what
-// it reads leave it, as Claude Code's gap-guided step does, up to
-// summaryAttempts requests in all.
+// request that is itself too long reads less: the newer half of the
+// rounds it reads leaves it, up to summaryAttempts requests in all.
 //
 // It returns the summary and the items it stands for: items, or the
 // first part of them the last request read.
@@ -480,6 +486,11 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 			fork.PromptLast = !providers.DescribesSystemTurns(ctx, prov, model)
 			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
 			m.shapeFork(ctx, sessionID, p.ProviderName, &r)
+			// In auto mode the summary request carries the safeguards
+			// and the dangerous-tool-use beta of the conversation's
+			// calls, without afk-mode (Claude Code 2.1.358, live,
+			// parity run autocompact/failed-tui), and its metadata.
+			m.svc.ShapeSideRequest(ctx, sessionID, &r)
 			sreq.Request = &r
 		}
 		summary, usage, err := Summarize(ctx, sreq)
@@ -487,28 +498,28 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 			return summary, usage, items, nil
 		}
 		lastErr = err
-		tl, tooLong := providers.PromptTooLong(err)
+		_, tooLong := providers.PromptTooLong(err)
 		if !tooLong || ctx.Err() != nil || c.Scope == ScopeFrom {
 			return "", usage, nil, err
 		}
-		// Read fewer rounds: those that cover the gap leave the request
-		// (half of them when the gap is not known).
+		// Read fewer rounds: the newer half of the model's rounds leaves
+		// the request (three of five, one of two), whatever the gap the
+		// refusal names; what stands before the first response stays,
+		// and one round is not cut (Claude Code 2.1.358, live, probes z1
+		// to z4 of 2026-12-29: summary requests of 9, 5 and 3 messages
+		// for four rounds, of 11, 5 and 3 for five, one for one round).
 		rounds := Rounds(read)
-		if len(rounds) < 2 {
+		head := 0
+		if len(rounds) > 0 && len(rounds[0]) > 0 {
+			if _, isResp := responseOf(rounds[0][0]); !isResp {
+				head = 1
+			}
+		}
+		n := len(rounds) - head
+		if n < 2 {
 			break
 		}
-		sizes := make([]int64, len(rounds))
-		for i, r := range rounds {
-			sizes[i] = EstimateMessages(m.svc.HistoryMessages(r))
-		}
-		drop := (len(rounds) + 1) / 2
-		if gap := tl.Gap(); gap > 0 {
-			drop = keepFor(sizes, len(rounds), gap)
-		}
-		if drop >= len(rounds) {
-			drop = len(rounds) - 1
-		}
-		read = flatten(rounds[:len(rounds)-drop])
+		read = flatten(rounds[:len(rounds)-(n+1)/2])
 		if len(seen) == 0 || len(read) < len(items) {
 			// The summary now covers less than the plan: it stands for
 			// what it read (the caller replaces items).
@@ -543,14 +554,19 @@ func (m *Module) shapeFork(ctx context.Context, sessionID, provider string, r *p
 // Code 2.1.351's postTokens (captured), the messages after the
 // compaction (the summary and what is announced again after it),
 // without the system prompt and the tools.
-func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compaction) int64 {
+//
+// coarse is the same in Claude Code's coarse count (coarseTokens),
+// without the tokens-left reminder of the first request, which is not
+// told again: compact_boundary's post_tokens of 2.1.358 (live, probes
+// k1 to k4 of 2026-12-29).
+func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compaction) (estimate, coarse int64) {
 	visible, err := m.hist.VisibleTx(ctx, m.svc.DB().SQL(), sessionID)
 	if err != nil {
-		return 0
+		return 0, 0
 	}
 	fakeItem, err := NewCompactionItem(sessionID, "", c)
 	if err != nil {
-		return 0
+		return 0, 0
 	}
 	last := int64(0)
 	if len(visible) > 0 {
@@ -567,7 +583,7 @@ func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compacti
 	// attachments right after the summary and counts them: the deferred
 	// tools, agent and skill listings, the environment and the model;
 	// the date comes with the next prompt).
-	notices := map[string]int64{}
+	notices, bytes := map[string]int64{}, map[string]int64{}
 	for _, it := range visible {
 		if it.Type != conversation.APISystem || kept[it.Seq] {
 			continue
@@ -576,16 +592,27 @@ func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compacti
 			Kind string `json:"kind"`
 			Text string `json:"text"`
 		}
-		if json.Unmarshal(it.Content, &n) != nil || n.Text == "" || n.Kind == "date" {
+		if json.Unmarshal(it.Content, &n) != nil || n.Text == "" || n.Kind == "" {
+			continue
+		}
+		if n.Kind == "date" {
 			continue
 		}
 		notices[n.Kind] = EstimateText(n.Text) // the latest of each kind
+		if n.Kind != application.ContextSourceTokensReminder {
+			bytes[n.Kind] = (int64(len(n.Text)) + reminderWrap + 2) / 4
+		}
 	}
-	total := EstimateMessages(m.svc.HistoryMessages(view))
+	msgs := m.svc.HistoryMessages(view)
+	total := EstimateMessages(msgs)
 	for _, n := range notices {
 		total += n
 	}
-	return total
+	var again int64
+	for _, n := range bytes {
+		again += n
+	}
+	return total, coarseTokens(msgs) + again
 }
 
 // contextSize returns the best figure for the session's current context:

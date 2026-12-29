@@ -69,6 +69,11 @@ type acPolicy struct {
 	// as the model's default (Sonnet 4.6).
 	AutoWindow   int64 `json:"auto_compact_auto_window"`
 	ModelDefault bool  `json:"context_window_model_default"`
+	// LoadRaise is present while the window is raised for the load.
+	LoadRaise *struct {
+		From int64 `json:"from_window"`
+		To   int64 `json:"to_window"`
+	} `json:"load_raise,omitempty"`
 }
 
 // source is Claude Code's Ag(...).source: env, settings, unknown-model

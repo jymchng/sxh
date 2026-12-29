@@ -64,7 +64,8 @@ func TestStreamJSONAutomaticCompaction(t *testing.T) {
 		withItem(link.Event("message.created", map[string]any{"item_id": "it-9", "turn_id": "turn-1", "type": "compaction"}),
 			state.Item{ID: "it-9", Seq: 9, SessionID: "ses-1", TurnID: "turn-1", Type: "compaction", Content: raw}),
 		link.Event("usage.recorded", map[string]any{"turn_id": "turn-1", "input_tokens": 600, "output_tokens": 8, "purpose": "compaction"}),
-		link.Event("session.compacted", map[string]any{"turn_id": "turn-1", "item_id": "it-9", "automatic": true, "tokens_before": 150000, "tokens_after": 2000}),
+		link.Event("session.compacted", map[string]any{"turn_id": "turn-1", "item_id": "it-9", "automatic": true, "tokens_before": 150000, "tokens_after": 2000,
+			"pre_tokens": 159480, "post_tokens": 22254, "through_seq": 1}),
 		link.Event("session.context_window_raised", map[string]any{"turn_id": "turn-1", "from_window": 400000, "to_window": 631900}),
 	} {
 		s.Apply(e)
@@ -87,8 +88,20 @@ func TestStreamJSONAutomaticCompaction(t *testing.T) {
 		t.Errorf("status lines: %v, %v", lines[2], lines[3])
 	}
 	meta, _ := lines[6]["compact_metadata"].(map[string]any)
-	if meta["trigger"] != "auto" || meta["pre_tokens"] != float64(150000) || meta["post_tokens"] != float64(2000) || meta["cumulative_dropped_tokens"] != float64(148000) {
+	// Claude Code's coarse counts when the daemon gives them, and the
+	// messages kept behind the summary (COMPACT-30).
+	if meta["trigger"] != "auto" || meta["pre_tokens"] != float64(159480) || meta["post_tokens"] != float64(22254) || meta["cumulative_dropped_tokens"] != float64(137226) {
 		t.Errorf("boundary: %v", meta)
+	}
+	kept := ccUUID("it-2")
+	seg, _ := meta["preserved_segment"].(map[string]any)
+	msgs, _ := meta["preserved_messages"].(map[string]any)
+	if seg["head_uuid"] != kept || seg["tail_uuid"] != kept || seg["anchor_uuid"] != lines[7]["uuid"] || msgs["anchor_uuid"] != lines[7]["uuid"] ||
+		fmt.Sprint(msgs["uuids"]) != "["+kept+"]" || fmt.Sprint(msgs["all_uuids"]) != "["+kept+"]" || lines[1]["uuid"] != kept {
+		t.Errorf("preserved: %v, %v (the kept line %v, the summary line %v)", seg, msgs, lines[1]["uuid"], lines[7]["uuid"])
+	}
+	if got := keptLineUUIDs(s.Items(), s.Item("it-9"), 5); got != nil {
+		t.Errorf("nothing was kept after sequence 5: %v", got)
 	}
 	msg, _ := lines[7]["message"].(map[string]any)
 	blocks, _ := msg["content"].([]any)

@@ -55,15 +55,26 @@ func TestProvenanceWithLocalCommandRecord(t *testing.T) {
 	m := &requestMetaModule{}
 	sess := &session.Session{ID: "s1", Config: map[string]string{}}
 	plain := []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "hi"}}}}
-	if p := m.provenance(sess, plain); len(p.Authors) != 1 || p.Authors[0].Author != "typed" {
+	if p := m.provenance(sess, plain, false); len(p.Authors) != 1 || p.Authors[0].Author != "typed" {
 		t.Fatalf("plain: %+v", p)
 	}
 	rec := []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{
 		providers.TextBlock{Text: localCommandCaveat + "\n"}, providers.TextBlock{Text: "hi"}}}}
-	p := m.provenance(sess, rec)
+	p := m.provenance(sess, rec, false)
 	if len(p.Authors) != 3 || p.Authors[0].Author != "app" || p.Authors[1].Author != "other" || p.Authors[2].Author != "typed" ||
 		p.Typed[0] != p.Authors[2].ID || p.Authors[0].ID == p.Authors[1].ID || p.Authors[0].ID == p.Typed[0] {
 		t.Fatalf("after a record: %+v", p)
+	}
+	// OWN-122 (Claude Code 2.1.358, live, parity run
+	// autocompact/failed-tui): a compaction's summary request names the
+	// conversation's prompts as typed, not its own prompt, and no authors.
+	sum := []providers.Message{plain[0], {Role: providers.RoleUser, Blocks: []providers.ContentBlock{
+		providers.TextBlock{Text: summaryPromptHead + "\n\nYour task is to create a detailed summary"}}}}
+	if p := m.provenance(sess, sum, false); len(p.Typed) != 2 || len(p.Authors) != 2 {
+		t.Fatalf("a text that opens like the summary prompt in an ordinary request: %+v", p)
+	}
+	if p := m.provenance(sess, sum, true); len(p.Typed) != 1 || p.Typed[0] != textID("hi") || p.Authors == nil || len(p.Authors) != 0 {
+		t.Fatalf("summary request: %+v", p)
 	}
 }
 
