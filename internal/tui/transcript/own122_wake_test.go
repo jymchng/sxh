@@ -150,3 +150,48 @@ func TestSummaryWaitsForWorkflows(t *testing.T) {
 		}
 	}
 }
+
+// A prompt typed and answered while an agent of an earlier turn runs
+// waits for it too, and the row after the agent's turn counts from that
+// prompt (Claude Code 2.1.358, live: `Waiting for 1 background agent to
+// finish` under both turns, then `Churned for 42s`). A prompt cancelled
+// before any output leaves the turn before it the last one: its
+// waiting row is the live one alone.
+func TestTypedTurnWaitsForAnEarlierAgent(t *testing.T) {
+	m, f := finishedTurn(t)
+	f.call("T1", "k1", "Agent", map[string]any{"description": "Slow helper", "run_in_background": true})
+	f.durable("subagent.started", map[string]any{"child_session_id": "ch", "call_id": "k1", "turn_id": "T1", "description": "Slow helper", "background": true})
+	f.tick(time.Second)
+	f.finish("T1", state.TurnCompleted, "")
+	start := func(id, trigger string) {
+		f.seq++
+		at := f.at
+		turn := &state.Turn{ID: id, SessionID: "S1", Input: "x", Status: state.TurnRunning, StartedAt: &at, CreatedAt: at, UpdatedAt: at}
+		if trigger != "" {
+			turn.Metadata = map[string]string{"trigger": trigger, "source": "subagent"}
+		}
+		f.apply(state.Event{Envelope: events.Envelope{Type: "turn.started", Sequence: f.seq, Payload: mustJSON(f.t, map[string]any{"turn_id": id})}, Turn: turn})
+	}
+	// Cancelled before any output: no item of the turn is left.
+	f.tick(5 * time.Second)
+	start("T2", "")
+	f.finish("T2", state.TurnCancelled, "")
+	if scr := screenText(m, f.s, 100, 24, opts()); strings.Contains(scr, "Waiting for 1 background agent to finish") {
+		t.Fatalf("the waiting row of the last turn shown belongs to the live area:\n%s", scr)
+	}
+	f.tick(5 * time.Second)
+	start("T3", "")
+	f.assistant("T3", "An answer.")
+	f.tick(30 * time.Second)
+	f.finish("T3", state.TurnCompleted, "")
+	f.tick(11 * time.Second)
+	f.sync(f.durable("subagent.completed", map[string]any{"child_session_id": "ch", "status": "completed"}))
+	start("T4", "task_notification")
+	f.assistant("T4", "The agent is done.")
+	f.tick(time.Second)
+	f.finish("T4", state.TurnCompleted, "")
+	scr := screenText(m, f.s, 100, 30, opts())
+	if strings.Count(scr, "Waiting for 1 background agent to finish") != 2 || !strings.Contains(scr, " for 42s · done ") {
+		t.Fatalf("both turns wait; the last row counts 30 s + 11 s + 1 s:\n%s", scr)
+	}
+}

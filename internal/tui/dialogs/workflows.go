@@ -94,6 +94,14 @@ type Workflows struct {
 // panel was opened from.
 type WorkflowBackToTasksMsg struct{}
 
+// NewWorkflowsOn builds the dialog on one run (the panel row of a
+// workflow opens it; esc closes it).
+func NewWorkflowsOn(taskID string) *Workflows {
+	d := NewWorkflows()
+	d.mode, d.taskID = wfDetail, taskID
+	return d
+}
+
 // NewWorkflowsRun builds the dialog on one run, opened from the
 // Background dialog.
 func NewWorkflowsRun(taskID string) *Workflows {

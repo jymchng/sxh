@@ -1188,7 +1188,33 @@ func isLastTurn(s *state.Session, t *state.Turn) bool {
 		return false
 	}
 	last := s.LastTurn()
+	if last != nil && last.ID != t.ID && last.Status == state.TurnCancelled {
+		// A turn cancelled before any output was taken out of the
+		// conversation (session.rewound): the turn before it is the
+		// last one shown. Without this the row `Waiting for 1
+		// background agent to finish` of that turn showed beside the
+		// live one after Esc (Claude Code 2.1.358, live: one row).
+		ts := s.Turns()
+		for i := len(ts) - 1; i >= 0; i-- {
+			if ts[i].Status == state.TurnCancelled && !turnHasItems(s, ts[i].ID) {
+				continue
+			}
+			return ts[i].ID == t.ID
+		}
+		return false
+	}
 	return last != nil && last.ID == t.ID
+}
+
+// turnHasItems reports a conversation item of the turn.
+func turnHasItems(s *state.Session, turnID string) bool {
+	items := s.Items()
+	for i := len(items) - 1; i >= 0; i-- {
+		if items[i].TurnID == turnID {
+			return true
+		}
+	}
+	return false
 }
 
 // UserRecordAfter reports a user record after turn t ended: a prompt, or
@@ -1525,27 +1551,22 @@ func trimRightSpaces(l sline) sline {
 }
 
 // wfAtTurnEnd counts the dynamic workflows that were running when the
-// turn ended: the ones its own calls started, and for the turn a
-// finished agent or workflow started the ones of the turns before it.
+// turn ended, whichever turn started them.
 func wfAtTurnEnd(s *state.Session, t *state.Turn) int {
 	if s == nil || t == nil || t.CompletedAt == nil {
 		return 0
 	}
 	n := 0
 	for _, w := range s.Workflows() {
-		if w.StartedAt.IsZero() || !w.StartedAt.Before(*t.CompletedAt) {
+		if w.StartedAt.IsZero() || w.StartedAt.After(*t.CompletedAt) {
 			continue
-		}
-		mine := t.Metadata["trigger"] == wakeTrigger
-		if call := s.ToolCallItem(w.CallID); call != nil && call.TurnID == t.ID {
-			mine = true
 		}
 		ended := w.EndedAt
 		if ended == nil && !w.Running() && w.DurationMs > 0 {
 			e := w.StartedAt.Add(time.Duration(w.DurationMs) * time.Millisecond)
 			ended = &e
 		}
-		if mine && (w.Running() || ended != nil && ended.After(*t.CompletedAt)) {
+		if w.Running() || ended != nil && ended.After(*t.CompletedAt) {
 			n++
 		}
 	}
@@ -1560,12 +1581,12 @@ func bgAtTurnEnd(s *state.Session, t *state.Turn) int {
 	}
 	n := wfAtTurnEnd(s, t)
 	for _, a := range s.Agents().All() {
-		// The turn a finished agent started waits for the agents of
-		// the turns before it too (Claude Code 2.1.358, live: two
-		// agents, the first one's wake-up turn ends with `Waiting for 1
-		// background agent to finish`).
-		mine := a.TurnID == t.ID ||
-			(t.Metadata["trigger"] == wakeTrigger && !a.StartedAt.IsZero() && a.StartedAt.Before(*t.CompletedAt))
+		// A turn waits for the agents of the turns before it too
+		// (Claude Code 2.1.358, live: two agents, the first one's
+		// wake-up turn ends with `Waiting for 1 background agent to
+		// finish`; so does a prompt typed and answered while an agent
+		// of an earlier turn runs).
+		mine := a.TurnID == t.ID || (!a.StartedAt.IsZero() && a.StartedAt.Before(*t.CompletedAt))
 		if mine && a.Background && !a.Teammate && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
 			n++
 		}
