@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/homestore"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/pkg/client"
 )
@@ -90,4 +91,20 @@ func TestJobStateOfAnInterruptedAndAStoppedTurn(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("session.job_state states %v", states)
+}
+
+// A daemon that closes right after a turn ended cuts the lookups of the
+// job state's writer short. A finished session was then kept as blocked,
+// as one without a prompt is, and stood under Needs input ("answer
+// question") in the next daemon's agents view (ci, 2026-12-29).
+func TestJobStateIsNotWrittenFromLookupsCutShort(t *testing.T) {
+	e := setup(t, nil)
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"Hello."}})
+	e.turn(t, "hi")
+	want := map[string]string{"state": "done", "tempo": "idle"}
+	e.jobIs(t, "a finished turn", want)
+	cut, cancel := context.WithCancel(context.Background())
+	cancel()
+	homestore.FromServices(e.d.App).OnEvent(cut, "turn.completed", e.sid)
+	e.jobIs(t, "after a write that was cut short", want)
 }
