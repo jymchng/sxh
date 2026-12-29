@@ -660,7 +660,7 @@ func runSetupHooks(ctx context.Context, link daemonlink.Link, caps daemonlink.Ca
 		// stream-json has the hook's two lines.
 		res.Messages = nil
 		if res.Ran > 0 {
-			o.setupFrom = &from
+			o.setupFrom, o.setupTrigger = &from, trigger
 		}
 	}
 	for _, m := range res.Messages {

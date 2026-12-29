@@ -404,7 +404,7 @@ func TestDeferredResultHasNoTiming(t *testing.T) {
 // (live, parity runs oddhooks/setup-sys and setup-fail).
 func TestHeadlessSetupHookLinesBeforeInit(t *testing.T) {
 	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
-		c.Hooks.Setup = config.HookList{{Matcher: "init", Command: `echo '{"systemMessage": "setup sys"}'; echo oops >&2`}}
+		c.Hooks.Setup = config.HookList{{Command: `echo '{"systemMessage": "setup sys"}'; echo oops >&2`}}
 	}})
 	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"done"}})
 	ctx := context.Background()
@@ -438,7 +438,7 @@ func TestHeadlessSetupHookLinesBeforeInit(t *testing.T) {
 		t.Fatal("no Setup hook ran: the run has no events to read their lines from")
 	}
 	var out bytes.Buffer
-	r := headlessRun{link: link, caps: caps, sid: info.ID, out: &out, errw: &errw, format: formatStreamJSON, verbose: true, cc: newCCOut(info.ID), setupFrom: o.setupFrom}
+	r := headlessRun{link: link, caps: caps, sid: info.ID, out: &out, errw: &errw, format: formatStreamJSON, verbose: true, cc: newCCOut(info.ID), setupFrom: o.setupFrom, setupTrigger: o.setupTrigger}
 	if code := r.run(ctx, "go", make(chan os.Signal)); code != exitOK {
 		t.Fatalf("exit %d: %s", code, out.String())
 	}

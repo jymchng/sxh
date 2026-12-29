@@ -1449,6 +1449,8 @@ func (r headlessRun) ccHook(e state.Event) {
 		name += ":" + p.Matcher
 	case p.Event == "SessionStart":
 		name += ":" + r.startSource()
+	case p.Event == "Setup" && r.setupTrigger != "":
+		name += ":" + r.setupTrigger
 	}
 	key := hookKey(p.Event, p.TurnID, p.Tool)
 	id, open := r.cc.hooksOpen[key]

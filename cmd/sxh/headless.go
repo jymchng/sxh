@@ -420,7 +420,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
 		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, piped: o.printPiped, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
-		cc: newCCOut(sid), waitBackground: !streamIn, setupFrom: o.setupFrom}
+		cc: newCCOut(sid), waitBackground: !streamIn, setupFrom: o.setupFrom, setupTrigger: o.setupTrigger}
 	if c, ok := link.(*daemonlink.Client); ok && !planned && !streamIn && o.promptTool == "" && caps.Features[featureSessionOpen] {
 		// The model check and the run's attach in one session.open
 		// (startup_open.go, PERF-BOOT-10).
@@ -486,6 +486,10 @@ type headlessRun struct {
 	// hooks ran (options.setupFrom); the run's first turn writes their
 	// stream lines and sets it to -1.
 	setupFrom *int64
+	// setupTrigger: what ran them ("init", "maintenance"): Claude Code
+	// names their lines by it (hook_name "Setup:init"; live, 2.1.358,
+	// parity run oddhooks/setup-sys).
+	setupTrigger string
 	// modelSignal holds the unknown-model signal line until the run's
 	// first model request (warnUnknownModel, modelRequested); nil: the
 	// line is printed at once.
