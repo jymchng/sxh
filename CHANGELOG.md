@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.128 — 2026-12-29 — background agents in print mode, and compaction
+## v0.1.128 — 2026-12-30 — background agents in print mode, and compaction
 
 ### Print mode and the SDK
 
