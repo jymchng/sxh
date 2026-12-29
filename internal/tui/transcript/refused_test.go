@@ -93,4 +93,31 @@ func TestRefusedCallShowsTheWholeRefusal(t *testing.T) {
 			t.Errorf("want %q in:\n%s", want, scr)
 		}
 	}
+	// dontAsk mode's refusal: the advice to the model is not drawn.
+	m, f = refusedFx(t, refusedCall{"Write", map[string]any{"file_path": "w.txt", "content": "x\n"},
+		"Permission to use Write has been denied because sxh is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools.", "permission"})
+	scr = screenText(m, f.s, 120, 20, opts())
+	if want := "  ⎿ \u00a0Error: Permission to use Write has been denied because sxh is running in don't ask mode.\n"; !strings.Contains(scr, want) || strings.Contains(scr, "IMPORTANT") {
+		t.Errorf("want %q and no advice in:\n%s", want, scr)
+	}
+}
+
+// A note to the model between two calls does not end their group
+// (Claude Code 2.1.358, live, parity run oddnorun/mixed).
+func TestNoteToTheModelDoesNotEndAGroup(t *testing.T) {
+	m := New()
+	f := newFx(t).withModel(m)
+	f.at = t0.Add(-time.Minute)
+	f.startTurn("T1", "go")
+	f.call("T1", "c1", "Bash", map[string]any{"command": "rm -rf build1"})
+	f.resultWith("T1", "c1", "Permission to use Bash has been denied.", true, map[string]any{"refused": "permission"})
+	f.item("T1", state.ItemAPISystem, map[string]any{"text": "The user hasn't heard from you in a while."})
+	f.runTool("T1", "c2", "Bash", map[string]any{"command": "ls sub"}, "inner.txt", false)
+	f.item("T1", state.ItemAPISystem, map[string]any{"text": "Another note."})
+	f.assistant("T1", "All done here.")
+	f.finish("T1", state.TurnCompleted, "")
+	scr := screenText(m, f.s, 120, 20, opts())
+	if want := "  Listed 1 directory, did not run 1 other call\n  ⎿ \u00a0$ rm -rf build1\n  ⎿ \u00a01 action not run · permission denied\n"; !strings.Contains(scr, want) {
+		t.Errorf("want %q in:\n%s", want, scr)
+	}
 }

@@ -707,7 +707,13 @@ func toolRows(v toolView, c RenderCtx) []sline {
 			return append(append(append(exitRows(*v.exitCode, out, c), note...), timeoutRows(v, c)...), notes...)
 		}
 		if v.refused && !c.O.Detailed {
-			// The whole refusal, broken at words.
+			// The whole refusal, broken at words; of a refusal with
+			// advice for the model ("Permission to use Write has been
+			// denied because … is running in don't ask mode.
+			// IMPORTANT: …") the sentence before the advice.
+			if i := strings.Index(out, ". IMPORTANT: "); i >= 0 {
+				out = out[:i+1]
+			}
 			wide := c
 			wide.O.Detailed = true
 			return append(append(append(outputRows(out, true, wide), note...), timeoutRows(v, c)...), notes...)

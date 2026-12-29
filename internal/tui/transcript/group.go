@@ -375,8 +375,14 @@ func (m *Model) groupInto(out, in []block) []block {
 		// PreToolUse and PostToolUse hooks still reads "Committed …,
 		// read 1 file, listed 1 directory").
 		j := i + 1
-		for j < len(in) && in[j].turnID == in[i].turnID && (m.memberKind(&in[j]) != gkNone || silentHookRow(&in[j])) {
+		// Nor does a note to the model that is not drawn (Claude Code
+		// 2.1.358, live, parity run oddnorun/mixed: the "hasn't heard
+		// from you in a while" note between two calls of one group).
+		for j < len(in) && in[j].turnID == in[i].turnID && (m.memberKind(&in[j]) != gkNone || silentHookRow(&in[j]) || silentNote(&in[j])) {
 			j++
+		}
+		for j > i+1 && silentNote(&in[j-1]) {
+			j-- // a note after the last call is not the group's
 		}
 		for j > i+1 && silentHookRow(&in[j-1]) && !hookOfMember(in[i:j-1], &in[j-1]) {
 			j-- // a hook row of a later call stays with that call
@@ -394,6 +400,19 @@ func (m *Model) groupInto(out, in []block) []block {
 		i = j
 	}
 	return out
+}
+
+// silentNote reports a note the daemon gave the model in the middle of
+// a turn (an api_system item with a text and no kind): it has no row.
+func silentNote(b *block) bool {
+	if b.kind != blockItem || b.item.Missing || b.item.Type != state.ItemAPISystem {
+		return false
+	}
+	var v struct {
+		Kind string `json:"kind"`
+		Text string `json:"text"`
+	}
+	return json.Unmarshal(b.item.Content, &v) == nil && v.Kind == "" && v.Text != ""
 }
 
 // silentHookRow reports the row of a hook that ran and said nothing.
