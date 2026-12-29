@@ -487,16 +487,25 @@ func estimateTokens(s, ext string) int {
 // (Claude Code falls back to it when the count fails; an
 // OpenAI-compatible provider has nothing to count with).
 func (r *reader) tokensOf(content, ext string, maxTokens int) int {
+	return r.tokensAs(content, content, ext, maxTokens)
+}
+
+// tokensAs is tokensOf for a text that is counted in another form
+// (counted: with its line numbers, for a read with allow_large): the
+// estimate of the text itself decides whether it is counted at all
+// (Claude Code 2.1.358, live, parity run oddread3: 5000 short lines
+// read with allow_large are not sent to count_tokens, 20000 are).
+func (r *reader) tokensAs(content, counted, ext string, maxTokens int) int {
 	est := estimateTokens(content, ext)
 	if float64(est) <= float64(maxTokens)/4 {
 		return est
 	}
 	if count := tools.TokenCounterFrom(r.ctx); count != nil {
-		if n, ok := count(r.ctx, content); ok {
+		if n, ok := count(r.ctx, counted); ok {
 			return n
 		}
 	}
-	return est
+	return estimateTokens(counted, ext)
 }
 
 // textFile is what a text read saw.
@@ -571,7 +580,7 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 		counted = numberLines(content, tf.startLine)
 		paged, fitLines = counted, strings.Split(counted, "\n")
 	}
-	tokens := r.tokensOf(counted, ext, tokenCap)
+	tokens := r.tokensAs(content, counted, ext, tokenCap)
 	over := tokens > maxTokens
 	roomWas := maxTokens
 	if large {
