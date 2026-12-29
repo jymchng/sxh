@@ -30,7 +30,7 @@ func TestCommandHookSaysAsync(t *testing.T) {
 	if err := os.WriteFile(gate, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if o := <-done; o.SystemMessage != "later" || o.Async || !o.JSON {
+	if o := <-done; o.SystemMessage != "later" || o.Async || !o.JSON || !o.Background {
 		t.Errorf("what it said in the background: %+v", o)
 	}
 	r.Wait()

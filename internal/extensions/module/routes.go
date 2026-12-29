@@ -67,6 +67,7 @@ var Features = []string{
 	// permission_prompt_tool_at_call: a permission prompt tool that does
 	// not exist ends the turn at its first tool call (prompt_tool.go).
 	FeaturePromptToolAtCall,
+	"hook_background",
 	// plugin_options: plugin.options.get/set (a plugin's userConfig and
 	// its MCPB servers' user_config, saved as Claude Code 2.1.351 does)
 	// and PluginInfo.options / option_servers.

@@ -1472,6 +1472,10 @@ func (r headlessRun) ccHook(e state.Event) {
 		Hook     string `json:"hook"`
 		// NoVerdict: the hook did not check the call, which went on.
 		NoVerdict bool `json:"no_verdict"`
+		// Background: the hook ran in the background. Claude Code
+		// 2.1.358 writes no informational line for what it says (live,
+		// parity run oddhooks/pre-async-slow).
+		Background bool `json:"background"`
 		// Stopped: continue: false; SystemMessage: systemMessage.
 		Stopped       bool   `json:"stopped"`
 		SystemMessage string `json:"system_message"`
@@ -1486,7 +1490,7 @@ func (r headlessRun) ccHook(e state.Event) {
 	// answer (2.1.358, live, parity runs oddhooks/start-ctx and
 	// setup-sys; the line would also put the init before the hook's
 	// response).
-	if p.SystemMessage != "" && !alwaysHookEvents[p.Event] {
+	if p.SystemMessage != "" && !alwaysHookEvents[p.Event] && !p.Background {
 		who := p.Event
 		if p.Tool != "" {
 			who += ":" + p.Tool

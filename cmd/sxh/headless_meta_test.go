@@ -197,6 +197,12 @@ func TestHookStreamLines358(t *testing.T) {
 	if got := lines(); len(got) != 1 || got[0]["subtype"] != "informational" || got[0]["content"] != "PreToolUse:Bash says: a system message" || got[0]["level"] != "notice" {
 		t.Errorf("systemMessage: %v", got)
 	}
+	// Nor is what a hook that ran in the background says
+	// (oddhooks/pre-async-slow).
+	r.ccHook(hook(`{"event":"PreToolUse","tool":"Bash","system_message":"later","background":true}`))
+	if got := lines(); len(got) != 0 {
+		t.Errorf("a background hook's systemMessage: %v", got)
+	}
 	// What a SessionStart or Setup hook says is not written, and its
 	// two lines stay together before the init (a-stream-sequence-oddhooks,
 	// parity runs oddhooks/start-ctx and setup-sys).

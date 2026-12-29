@@ -85,6 +85,9 @@ type Outcome struct {
 	// Async: the hook was started in the background (its own outcome is
 	// delivered later through Runner.AsyncDone).
 	Async bool
+	// Background: the outcome of a hook that ran in the background (what
+	// AsyncDone receives).
+	Background bool
 	// AnswerHeld: the hook is one of the person's own in a session
 	// under CLAUDE_CODE_RESTRICT_PERSONAL_CONFIG, so its answer was
 	// held to what cannot grant; HeldDropped names what was ignored.
@@ -380,7 +383,9 @@ func (r *Runner) runWatched(ctx context.Context, h Hook, dir string, payload Pay
 		defer cancel()
 		rw := <-done
 		rw.stdout = afterAsyncAnswer(rw.stdout)
-		r.AsyncDone(h.Event, payload, finish(rw))
+		o := finish(rw)
+		o.Background = true
+		r.AsyncDone(h.Event, payload, o)
 	}()
 	return Outcome{Hook: h, ExitCode: 0, Async: true}
 }
@@ -920,6 +925,7 @@ func (r *Runner) runAsync(ctx context.Context, h Hook, dir string, payload Paylo
 			r.Once(h)
 		}
 		if r.AsyncDone != nil {
+			o.Background = true
 			r.AsyncDone(h.Event, payload, o)
 		}
 	}()

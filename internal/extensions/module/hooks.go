@@ -120,6 +120,11 @@ func (m *Module) record(sessionID, turnID, tool, callID string, o hooks.Outcome)
 	if o.Invalid {
 		payload["invalid_json"] = true
 	}
+	// A hook that ran in the background (feature hook_background):
+	// `sxh -p` has no "<hook> says:" line for it.
+	if o.Background {
+		payload["background"] = true
+	}
 	// The guard did not check the action: `sxh -p` says so once per
 	// hook, which hook names.
 	if o.NoVerdict() {
