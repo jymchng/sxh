@@ -367,6 +367,11 @@ commit stamp counts as a development build and never updates itself
   fails the compaction ("Failed to generate conversation summary - the
   model's reply has no <summary> block"); sxh keeps that reply as the
   summary, since OpenAI-compatible models often leave the tags out.
+- **Restrictions of a malformed frontmatter stay** (safety). A skill or
+  command whose frontmatter is not YAML is read as having none, as in
+  Claude Code 2.1.358, but sxh keeps `disable-model-invocation: true`
+  and `disallowed-tools` as far as they can be read: a typing error on
+  another line does not lift them (`restrictionsOf`).
 - **Root and bypass permissions** (owner decision, 2026-12-08). As in
   Claude Code 2.1.337, `--dangerously-skip-permissions` (or the
   bypassPermissions mode) run as root exits with code 1 and Claude

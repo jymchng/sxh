@@ -107,10 +107,7 @@ func ParseFrontmatter(doc string) (Frontmatter, string) {
 		}
 	}
 
-	if yamlBroken(head) {
-		return fm, body
-	}
-
+	broken := yamlBroken(head)
 	var key string
 	var block []string // lines of a block scalar
 	blockMode := false
@@ -159,12 +156,31 @@ func ParseFrontmatter(doc string) (Frontmatter, string) {
 			fm[key] = []string{unquote(val)}
 		}
 	}
+	if broken {
+		fm = restrictionsOf(fm)
+	}
 	return fm, body
+}
+
+// restrictionsOf is what stays of a frontmatter that is not YAML: the
+// keys that keep a skill or command from something, as far as they could
+// be read. Claude Code 2.1.358 drops the whole frontmatter; sxh does not
+// lift a restriction its author wrote because another line is malformed
+// (docs/differences-from-cc.md).
+func restrictionsOf(fm Frontmatter) Frontmatter {
+	out := Frontmatter{}
+	if fm.Bool("disable-model-invocation", false) {
+		out["disable-model-invocation"] = []string{"true"}
+	}
+	if v := fm.List("disallowed-tools"); len(v) > 0 {
+		out["disallowed-tools"] = v
+	}
+	return out
 }
 
 // yamlBroken reports whether a frontmatter is not YAML even with its
 // odd values quoted. Claude Code 2.1.358 then reads the file as if it
-// had no frontmatter: a skill is listed by its text's first line (live,
+// had no frontmatter (sxh keeps its restrictions, restrictionsOf): a skill is listed by its text's first line (live,
 // capture cc-2.1.358/extensions-runtime, case sk1 `brokenyaml`:
 // "description: [unclosed" followed by an indented "bad: : :"). A lone
 // "description: [unclosed" is kept (`onebad` of sk3): before it gives
