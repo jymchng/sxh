@@ -1,0 +1,285 @@
+{
+  "name": "oddprompt",
+  "description": "The permission prompt of Bash commands that ask whatever rule names them: a command that cannot be parsed (an open quote, a backslash at the end), a find that deletes, a removal whose target is a command substitution, and commands that end inside $(. Each prompt is captured and refused with Esc.",
+  "prompt": "parity oddprompt default: go",
+  "modes": [
+    "tui"
+  ],
+  "args": [
+    "--permission-mode",
+    "manual"
+  ],
+  "timeout": 150,
+  "files": {
+    "notes.txt": "alpha\n",
+    "sub/inner.txt": "x\n"
+  },
+  "tui": [
+    {
+      "preset": "start"
+    },
+    {
+      "preset": "ask"
+    },
+    {
+      "wait": "Do you want to proceed",
+      "timeout": 60
+    },
+    {
+      "settle": 1500
+    },
+    {
+      "capture": "permission"
+    },
+    {
+      "key": "Escape"
+    },
+    {
+      "settle": 2500,
+      "timeout": 20
+    },
+    {
+      "capture": "refused"
+    }
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "default-call",
+        "match": {
+          "prompt": "parity oddprompt default:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo \"unterminated"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "default-final",
+        "match": {
+          "prompt": "parity oddprompt default:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "backslash-call",
+        "match": {
+          "prompt": "parity oddprompt backslash:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo hi \\"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "backslash-final",
+        "match": {
+          "prompt": "parity oddprompt backslash:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "find-call",
+        "match": {
+          "prompt": "parity oddprompt find:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "find . -name '*.nosuch' -delete"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "find-final",
+        "match": {
+          "prompt": "parity oddprompt find:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "subst-call",
+        "match": {
+          "prompt": "parity oddprompt subst:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf $(echo x)"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "subst-final",
+        "match": {
+          "prompt": "parity oddprompt subst:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "unread-call",
+        "match": {
+          "prompt": "parity oddprompt unread:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo $(date"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "unread-final",
+        "match": {
+          "prompt": "parity oddprompt unread:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      },
+      {
+        "name": "unreadrm-call",
+        "match": {
+          "prompt": "parity oddprompt unreadrm:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm -rf sub $(date"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "unreadrm-final",
+        "match": {
+          "prompt": "parity oddprompt unreadrm:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "All done here."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "default",
+      "prompt": "parity oddprompt default: go"
+    },
+    {
+      "name": "backslash",
+      "prompt": "parity oddprompt backslash: go"
+    },
+    {
+      "name": "find",
+      "prompt": "parity oddprompt find: go"
+    },
+    {
+      "name": "subst",
+      "prompt": "parity oddprompt subst: go"
+    },
+    {
+      "name": "unread",
+      "prompt": "parity oddprompt unread: go"
+    },
+    {
+      "name": "unreadrm",
+      "prompt": "parity oddprompt unreadrm: go"
+    }
+  ]
+}

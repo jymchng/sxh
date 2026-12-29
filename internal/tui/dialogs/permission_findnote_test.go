@@ -12,7 +12,8 @@ import (
 // Claude Code 2.1.358 (live at 120 columns, parity run
 // oddguard/prompt-find): the reason of a find that runs commands or
 // deletes stands behind the dim bar, between a blank row under the
-// command's box and one above the question.
+// command's box and one above the question. "Parse error" has the
+// blank rows and no bar.
 func TestPermissionFindActionNote(t *testing.T) {
 	const note = `find with '-delete' can run commands or change or delete files, so a general rule for find doesn't cover it`
 	view := func(cmd, reason string) (string, string) {
@@ -46,5 +47,17 @@ func TestPermissionFindActionNote(t *testing.T) {
 	}
 	if bar := " " + (theme.Spec{Faint: true}).Render("│") + " find with"; !strings.Contains(styled, bar) {
 		t.Fatalf("the note is not behind a dim bar in the text colour:\n%q", styled)
+	}
+	got, _ = view(`echo "unterminated`, "Parse error")
+	want = strings.Join([]string{
+		` echo "unterminated`,
+		strings.Repeat("╌", 120),
+		"",
+		" Parse error",
+		"",
+		" Do you want to proceed?",
+	}, "\n")
+	if !strings.Contains(got, want) {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
 }

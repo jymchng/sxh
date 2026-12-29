@@ -910,6 +910,12 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 		extra = append(extra, "")
 	} else if reason != "" || autoBlock != "" {
+		if a.Reason == parseErrorReason && !sp.ownReason {
+			// Claude Code 2.1.358 (live at 120 columns, parity runs
+			// oddprompt/default and backslash): a blank row between the
+			// command's box and "Parse error".
+			extra = append(extra, "")
+		}
 		if reason != "" {
 			extra = append(extra, Indent(reason, w, 1)...)
 		}
@@ -1347,6 +1353,10 @@ const (
 	worktreeTrustTool   = state.WorktreeTrustTool
 	sandboxNetworkTitle = "Network request outside of sandbox"
 )
+
+// parseErrorReason is the daemon's reason for a shell command that
+// cannot be parsed (internal/permissions ParseErrorText).
+const parseErrorReason = "Parse error"
 
 // findActionReason reports the daemon's reason for a find that runs
 // commands or deletes (internal/permissions findActionText). Claude
