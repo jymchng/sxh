@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/permissions/automode"
 	"github.com/sxh-io/sxh/internal/settings"
 	"os"
@@ -987,5 +988,32 @@ func TestL3OldClaudeModelHasNoAutoMode(t *testing.T) {
 	err := cl.Do(ctx, "session.configure", map[string]any{"session_id": sid, "provider": "ant", "model": "claude-haiku-4-5", "permission_mode": "auto"}, nil)
 	if err == nil || !strings.Contains(err.Error(), "auto mode unavailable for this model") {
 		t.Errorf("model and auto mode in one call: %v", err)
+	}
+}
+
+// PERF-DMN-18: the start mode of a session being created is chosen with
+// the session's own flag settings (`sxh --settings '{"model": …}'`),
+// which are read from what it is created with: its row is not stored yet.
+func TestL3StartModeFollowsTheNewSessionsOwnModel(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Providers.Default = "ant"
+		c.Providers.Registry["ant"] = config.ProviderConfig{Type: "anthropic", BaseURL: "http://127.0.0.1:9", Model: "claude-opus-5-6"}
+	}})
+	for _, c := range []struct{ settings, want string }{
+		{"", client.ModeAuto},
+		{`{"model":"claude-sonnet-4-5"}`, ""},
+		{`{"model":"claude-sonnet-4-6"}`, client.ModeAuto},
+	} {
+		opts := application.CreateOptions{Name: "s", WorkspacePath: t.TempDir(), Interactive: true}
+		if c.settings != "" {
+			opts.Config = map[string]string{application.ConfigSettings: c.settings}
+		}
+		sess, err := d.App.SessionCreateWith(context.Background(), opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := sess.Config["permission_mode"]; got != c.want {
+			t.Errorf("settings %s: starts in %q, want %q", c.settings, got, c.want)
+		}
 	}
 }

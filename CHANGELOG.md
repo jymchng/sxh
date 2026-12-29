@@ -65,6 +65,9 @@
 - SDK sessions: a `PreToolUse` callback hook could be asked about a tool
   call before the call's own line was written; it is now always asked
   after it, as in Claude Code.
+- Fixed: a model named in `--settings` was not looked at when a new session's
+  start mode was chosen; a model without auto mode now starts in manual mode.
+  Opening a session reads the database less.
 
 ## v0.1.125 — 2026-12-29 — a full comparison with Claude Code 2.1.358
 
