@@ -1,0 +1,31 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   ~/ws/proj
+
+❯ zce go
+
+● CronCreate(* * * * *: zcx one)
+  ⎿  Scheduled 06d1886f (* * * * *, next run 2:07 AM)
+
+● CronCreate(*/5 * * * *: zcx five)
+  ⎿  Scheduled 4bbcdf8a (Every 5 minutes, next run 2:12 AM)
+
+● CronList
+  ⎿  06d1886f * * * * * (one-shot) [session-only], next run 2:07 AM: zcx one
+     4bbcdf8a Every 5 minutes (recurring) [session-only], next run 2:12 AM: zcx five
+
+● zce made
+
+✻ Sautéed for 1s · done 2:06 AM
+
+∷ Running scheduled task (Dec 29 2:07am)
+
+● zce fired answer
+
+✻ Churned for 0s · done 2:07 AM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)

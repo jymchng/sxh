@@ -25,3 +25,29 @@ Files are `<screen>-<columns>.txt`, taken at 60x20, 80x24, 120x40 and
 
 The request facts (the refusal text after Esc, the interrupted turn's
 request) were read from the stand-in's request log, which is not kept.
+
+## Background work (the automation round's list, checked here)
+
+Settings `permissions.allow` for Bash, Agent, Workflow, CronCreate and
+CronList, `disableAutoMode`, `--permission-mode acceptEdits`,
+`CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK=1`; 120x40 unless the name says
+otherwise. One prompt starts a background agent (answering after 45 or
+100 s), a workflow with one agent and a background `sleep 70`.
+
+| File | Screen |
+|---|---|
+| `workflow-rows.txt` | the turn's rows and the list below the prompt, 8 s in |
+| `workflows-running.txt` | `/workflows` while the run runs |
+| `workflow-finished.txt` | after the agent and the workflow ended (the shell still runs) |
+| `workflow-all-done.txt` | after everything ended and an agent's view was opened and left |
+| `tasks-running.txt`, `tasks-agent-row.txt`, `tasks-earlier-row.txt` | `/tasks`: the first row, the agent's row and the `Earlier` row selected |
+| `tasks-agent-detail.txt` | Enter on the agent's row |
+| `tasks-workflow-panel.txt` | Enter on the workflow's row |
+| `tasks-completed.txt` | `/tasks` after everything ended |
+| `panel-running.txt`, `panel-workflow-selected.txt`, `panel-workflow-enter.txt` | the list below the prompt: ↓ once, ↓ four times, Enter on the workflow's row |
+| `panel-finished.txt`, `panel-finished-selected.txt`, `panel-finished-enter.txt` | the same after the end: the row alone, ↓, Enter |
+| `stop-from-detail.txt` | `x` in an agent's detail (one agent, 170 s) |
+| `stop-interrupted-prompt.txt` | a prompt cancelled with Esc while an agent of the turn before runs |
+| `typed-turn-waits.txt` | a prompt answered while that agent runs, then the agent's end |
+| `cron-rows.txt` | CronCreate twice, CronList, and the one-shot job's run |
+| `stop-blocked-<columns>.txt` | `/goal` with a check that never passes, after nine checks, at 76 to 120 columns |
