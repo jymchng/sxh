@@ -123,6 +123,10 @@ var Features = []string{
 	// mcp.list carries issue and skills.list display_name: what /mcp
 	// and /plugin show as Claude Code 2.1.358 does.
 	"screens_358",
+	// skills.list carries commands (the folder commands, which
+	// skillOverrides switches too) and mcp.list retrying_after.
+	"command_overrides",
+	"mcp_retrying",
 	// plugin.list carries each plugin's usage_count, last_used_at and
 	// last_used_num_startups (Claude Code's pluginUsage) and the client's
 	// num_startups, for /plugin's "Not used recently" group.

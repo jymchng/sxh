@@ -1,0 +1,39 @@
+latec => ok
+simpli => ok
+simpl => ok
+security-revi => ok
+security-rev => ok
+o => ok
+caz => ok
+ca => ok
+cart => ok
+utwoxx => ok
+Latecmd => ok
+keybindings-hel => ok
+keybindings-h => ok
+Skill {"skill": "latec"} |err
+    "<tool_use_error>Unknown skill: latec. Did you mean latecmd?</tool_use_error>"
+Skill {"skill": "simpli"} |err
+    "<tool_use_error>Unknown skill: simpli. Did you mean simplify?</tool_use_error>"
+Skill {"skill": "simpl"} |err
+    "<tool_use_error>Unknown skill: simpl</tool_use_error>"
+Skill {"skill": "security-revi"} |err
+    "<tool_use_error>Unknown skill: security-revi. Did you mean security-review?</tool_use_error>"
+Skill {"skill": "security-rev"} |err
+    "<tool_use_error>Unknown skill: security-rev</tool_use_error>"
+Skill {"skill": "o"} |err
+    "<tool_use_error>Unknown skill: o. Did you mean one?</tool_use_error>"
+Skill {"skill": "caz"} |err
+    "<tool_use_error>Unknown skill: caz. Did you mean car?</tool_use_error>"
+Skill {"skill": "ca"} |err
+    "<tool_use_error>Unknown skill: ca. Did you mean car?</tool_use_error>"
+Skill {"skill": "cart"} |err
+    "<tool_use_error>Unknown skill: cart. Did you mean car?</tool_use_error>"
+Skill {"skill": "utwoxx"} |err
+    "<tool_use_error>Unknown skill: utwoxx. Did you mean utwo?</tool_use_error>"
+Skill {"skill": "Latecmd"} |err
+    "<tool_use_error>Unknown skill: Latecmd. Did you mean latecmd?</tool_use_error>"
+Skill {"skill": "keybindings-hel"} |err
+    "<tool_use_error>Unknown skill: keybindings-hel. Did you mean keybindings-help?</tool_use_error>"
+Skill {"skill": "keybindings-h"} |err
+    "<tool_use_error>Unknown skill: keybindings-h</tool_use_error>"

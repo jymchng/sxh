@@ -1,0 +1,40 @@
+
+
+❯ do T_TWO
+
+● Skill(two)
+  ⎿  Loaded skill
+
+● ok
+
+✻ Churned for 1s · done 1:53 AM
+
+❯ do T_ONE
+
+● Skill(one)
+  ⎿  Loaded skill
+
+● ok
+
+✻ Churned for 1s · done 1:53 AM
+
+❯ do T_LATE
+
+● Skill(/latecmd)
+  ⎿  Loaded skill
+
+● ok
+
+✻ Churned for 1s · done 1:53 AM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Skills
+  4 skills
+
+  ⌕ Search skills…
+
+  ❯ ✔ latecmd   project · < 20 tokens
+    ✔ one       project · < 20 tokens
+    ✔ two       project · < 20 tokens
+    ✔ utwo      user · < 20 tokens
+
+  ↑/↓ to navigate · space to change · / to search · t to sort · esc to close

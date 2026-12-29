@@ -816,8 +816,17 @@ Defaults kept after the audit (each owner question answered "keep"):
   sources you add and nothing from Anthropic. Enabling a plugin outside a marketplace keeps sxh's
   trust prompt, and uninstall always asks. The Installed tab lists
   plugins, MCP servers and skills as Claude Code's does; a plugin is
-  turned on or off at once, through the trust prompt (owner decision),
-  and there is no built-in plugins row.
+  turned on or off at once, through the trust prompt (owner decision).
+  Its last row, `All 9 built-in plugins →`, counts sxh's own built-in
+  plugins (Claude Code 2.1.358 says 12: sxh has no Privacy, Plugin
+  feature flags and Steady feature flags, see "init" below), and its
+  name column is as wide as sxh's longest built-in name (17 cells;
+  20 in Claude Code, for "Plugin feature flags"). With the directory
+  left out, the Marketplaces tab has no `⚠ Anthropic Directory   not
+  loaded` / `Built in` row (and so no `d to turn off` footer), and
+  neither it nor Discover shows `Couldn't load marketplace
+  'anthropic-plugin-directory'` when the network is away (2026-12-29,
+  captures cc-2.1.358/extensions-tui).
 - **MCP server logs** are under
   `~/.sxh/cache/<workspace slug>/mcp-logs-<server>/` in place of
   `~/.cache/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`, and their
@@ -1600,3 +1609,9 @@ are:
   sxh keeps the stricter reading, so rules and overrides written before
   the folder named the skill keep their hold. Deny and allow rules are
   read as Claude Code reads them (knowledge/07, "A skill's two names").
+- a skill whose frontmatter `name` holds a tab or another control
+  character, a hidden format character (a bidi mark, a zero-width
+  space) or an angle bracket is refused with a line that names it.
+  Claude Code 2.1.358 keeps the skill under its folder's name (live,
+  case sk16; knowledge/07, "Fourth round"). sxh keeps the refusal: a
+  name that reads as another one is not to be passed over in silence.

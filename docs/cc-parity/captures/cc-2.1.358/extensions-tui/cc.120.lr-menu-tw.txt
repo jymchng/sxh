@@ -1,0 +1,40 @@
+
+
+❯ second T_B
+  ⎿  4 skills available
+
+● ok
+
+✻ Worked for 0s · done 1:53 AM
+
+❯ do T_TWO
+
+● Skill(two)
+  ⎿  Loaded skill
+
+● ok
+
+✻ Churned for 1s · done 1:53 AM
+
+❯ do T_ONE
+
+● Skill(one)
+  ⎿  Loaded skill
+
+● ok
+
+✻ Churned for 1s · done 1:53 AM
+
+❯ do T_LATE
+
+● Skill(/latecmd)
+  ⎿  Loaded skill
+
+
+  ❯ /two                        Second skill made later (project)
+    /utwo                       User skill made later (user)
+    /btw                        Ask a side question without interrupting Claude
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ /tw
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

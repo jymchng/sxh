@@ -290,6 +290,12 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 			taken[s.Name] = true
 		}
 	}
+	for _, c := range snap.offCommands {
+		if !taken[c.Name] {
+			res.Disabled = append(res.Disabled, dto.CommandInfo{Name: c.Name, Kind: string(c.Kind), Scope: string(c.Scope), Source: c.Source})
+			taken[c.Name] = true
+		}
+	}
 	return res, nil
 }
 
@@ -664,6 +670,10 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 			u := usage[s.Name]
 			res.Skills[i].UsageCount, res.Skills[i].LastUsedAt = u.UsageCount, u.LastUsedAt
 		}
+		for i, s := range res.Commands {
+			u := usage[s.Name]
+			res.Commands[i].UsageCount, res.Commands[i].LastUsedAt = u.UsageCount, u.LastUsedAt
+		}
 	}()
 	for _, s := range snap.skills {
 		context := ""
@@ -683,7 +693,33 @@ func (m *Module) SkillsList(ctx context.Context, sessionID string) (dto.SkillsLi
 			res.Skills[len(res.Skills)-1].EstimatedTokens = bundledTokens(s.Name)
 		}
 	}
+	// The commands of the user's and the project's folders: Claude Code
+	// 2.1.358 lists them with the skills in /skills and /plugin (live,
+	// capture cc-2.1.358/extensions-tui).
+	for _, c := range append(append([]extensions.Command(nil), snap.commands...), snap.offCommands...) {
+		if !folderCommand(c) || snap.reduced == application.ReducedBare {
+			continue
+		}
+		if _, dup := snap.skill(c.Name); dup {
+			continue
+		}
+		s := extensions.Skill{Name: c.Name, Description: c.Description, Body: c.Body}
+		res.Commands = append(res.Commands, dto.SkillInfo{
+			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint, AllowedTools: c.AllowedTools, Model: c.Model,
+			Active: true, Scope: string(c.Scope), Source: c.Source, Path: c.Path, Dir: filepath.Dir(c.Path),
+			ModelInvocable: !c.DisableModelInvocation, UserInvocable: c.Override != extensions.OverrideOff,
+			EstimatedTokens: s.EstimatedTokens(), Override: c.Override,
+		})
+	}
+	sort.SliceStable(res.Commands, func(i, j int) bool { return res.Commands[i].Name < res.Commands[j].Name })
 	return res, nil
+}
+
+// folderCommand: a command file of the user's or the project's command
+// folder (not a plugin's, a bundled one or a workflow).
+func folderCommand(c extensions.Command) bool {
+	return pluginOf(c.Source) == "" && c.Kind == extensions.KindCommand && c.Prompt == nil &&
+		(c.Scope == extensions.ScopeUser || c.Scope == extensions.ScopeProject)
 }
 
 // HooksList implements hooks.list.
@@ -861,11 +897,15 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 	}
 	info.Status = string(st.Status)
 	info.Error = st.Error
-	if st.Status == mcp.StatusFailed && e.cfg.Transport() == "stdio" {
+	failure := st.Error
+	if st.Status == mcp.StatusConnecting && st.RetryOf != "" {
+		info.RetryingAfter, failure = st.RetryOf, st.RetryOf
+	}
+	if (st.Status == mcp.StatusFailed || info.RetryingAfter != "") && e.cfg.Transport() == "stdio" {
 		// Claude Code's /mcp says "CONNECTION_CLOSED: Connection
 		// closed" for a server whose process ended (2.1.358, live); its
 		// other codes were not seen there and keep sxh's text.
-		if code, text := stdioFailure(e.cfg.Command, st.Error); code == "CONNECTION_CLOSED" {
+		if code, text := stdioFailure(e.cfg.Command, failure); code == "CONNECTION_CLOSED" {
 			info.Issue = code + ": " + text
 		}
 	}
