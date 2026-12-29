@@ -1,0 +1,20 @@
+  line moving along. Sentence number 30 of the streamed
+  answer keeps the line moving along.
+
+✻ Baked for 22s · done 1:39 AM
+
+❯ do the slow step
+
+❯ queued one
+
+❯ queued two
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+✻ Whatchamacalliting…
+  ⎿  Tip: shift+tab to cycle between manual mode,
+     auto-accept edit mode, and plan mode
+
+────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

@@ -101,7 +101,11 @@ func (m *Model) restoreInterrupted(input string) {
 	if !m.comp.ForgetLastPrompt(input) {
 		m.comp.ForgetLastPrompt(last)
 	}
+	// Several prompts come back as a draft of several lines: the editor
+	// notice shows as for a typed second line (2.1.358, live).
+	was := m.draftMultiline()
 	m.comp.SetValue(input)
+	m.draftEditorHint(was)
 }
 
 // sentPrompt is the prompt last sent from the composer and its turn. The
