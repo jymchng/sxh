@@ -706,6 +706,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		// The tools count tokens with the provider and model of this
 		// call (Read sizes a large file with count_tokens).
 		toolCtx := tools.WithTokenCounter(ctx, tokenCounter(cs.Provider, cs.Request.Model))
+		toolCtx = tools.WithReadRoom(toolCtx, hooks.readRoom(ctx, cs))
 		toolCtx = tools.WithResponse(toolCtx, &tools.ResponseFlags{Calls: len(uses)})
 		toolCtx = tools.WithToolPool(toolCtx, asm.pool)
 		var batch []ToolBatchCall

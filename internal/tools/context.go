@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"math"
 	"strings"
+	"sync"
 )
 
 // Effect classifies what a tool can do. Permission modes and loop tool
@@ -213,4 +215,72 @@ func WithTokenCounter(ctx context.Context, count TokenCounter) context.Context {
 func TokenCounterFrom(ctx context.Context) TokenCounter {
 	c, _ := ctx.Value(tokenCounterKey{}).(TokenCounter)
 	return c
+}
+
+// ReadRoom is the room a Read with allow_large has in a response's
+// calls: 70% of the tokens left before the conversation is compacted,
+// shared by the large reads of the same response (Claude Code 2.1.358,
+// live: "allow_large had room for N tokens this turn"). The agent loop
+// installs one per response; the zero value has no room.
+type ReadRoom struct {
+	mu sync.Mutex
+	// Left is the tokens left before compaction when the response's
+	// calls started.
+	Left int64
+	// taken is what the large reads of the response returned so far.
+	taken int64
+}
+
+// readRoomShare is the share of what is left that large reads may fill.
+const readRoomShare = 0.7
+
+// Tokens is the room now.
+func (r *ReadRoom) Tokens() int {
+	if r == nil {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.tokens()
+}
+
+func (r *ReadRoom) tokens() int {
+	n := math.Round(readRoomShare * float64(r.Left-r.taken))
+	if n < 0 {
+		return 0
+	}
+	return int(n)
+}
+
+// Take charges a read of tokens to the room when it fits (ok), and
+// returns the room before it.
+func (r *ReadRoom) Take(tokens int) (room int, ok bool) {
+	if r == nil {
+		return 0, false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	room = r.tokens()
+	if tokens > room {
+		return room, false
+	}
+	r.taken += int64(tokens)
+	return room, true
+}
+
+type readRoomKey struct{}
+
+// WithReadRoom returns ctx carrying the room of a response's large
+// reads (nil: ctx itself; Read then lifts its limits by a fixed size).
+func WithReadRoom(ctx context.Context, r *ReadRoom) context.Context {
+	if r == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, readRoomKey{}, r)
+}
+
+// ReadRoomFrom returns the room installed on ctx (nil: none).
+func ReadRoomFrom(ctx context.Context) *ReadRoom {
+	r, _ := ctx.Value(readRoomKey{}).(*ReadRoom)
+	return r
 }

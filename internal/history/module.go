@@ -55,6 +55,9 @@ type Module struct {
 	pending map[string][]pendingSnap
 	// calib is the last provider-reported context size per session.
 	calib map[string]calibration
+	// anchors are the usage anchors of the last two responses per
+	// session (readroom.go).
+	anchors map[string]anchorPair
 	// counts keeps the answers of /context's token counts by what was
 	// counted (context_count.go).
 	counts map[string]int
@@ -86,6 +89,21 @@ type pendingSnap struct {
 
 // calibration is the real input size of a session's last model call and
 // the estimate of the request that produced it.
+// responseAnchor is what a response's usage says of the context: its
+// prompt and output tokens, and how many messages its request had.
+type responseAnchor struct {
+	total    int64
+	messages int
+}
+
+// anchorPair keeps the anchors of a session's last two responses
+// (readroom.go: the calls of a response are measured from the response
+// before it).
+type anchorPair struct {
+	last, prev       responseAnchor
+	hasLast, hasPrev bool
+}
+
 type calibration struct {
 	real     int64
 	estimate int64
@@ -97,6 +115,7 @@ func New() *Module {
 	return &Module{
 		pending: map[string][]pendingSnap{},
 		calib:   map[string]calibration{},
+		anchors: map[string]anchorPair{},
 		autoAt:  map[string]int{},
 		track:   map[string]*autoTrack{},
 		queries: map[string]*sideQuery{},
@@ -124,6 +143,7 @@ func (m *Module) Init(s *application.Services) error {
 		HistoryViews:    []agent.HistoryView{compactionView},
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{m.autoCompact},
 		AfterModelCall:  []func(context.Context, *agent.CallState, *agent.ModelResult){m.recordCalibration, m.noteRequest},
+		ReadRoom:        []func(context.Context, *agent.CallState) (int64, bool){m.readRoom},
 		OnPromptTooLong: []func(context.Context, *agent.CallState, providers.TooLong, error) bool{m.reactiveCompact},
 		BeforeToolCall:  []func(context.Context, *agent.ToolCallInfo) (*tools.Result, error){m.beforeTool},
 		AfterToolCall:   []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.afterTool},

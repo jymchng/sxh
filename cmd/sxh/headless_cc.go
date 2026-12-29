@@ -1730,9 +1730,11 @@ func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMe
 			refusal("file_not_found")
 		case strings.HasPrefix(text, "EISDIR: "):
 			refusal("is_folder")
-		case strings.HasPrefix(text, "File content (") && strings.Contains(text, ") exceeds maximum allowed tokens ("):
-			// The lines asked for are over the token limit (live
-			// 2.1.358, parity runs readbig and oddread2).
+		case strings.HasPrefix(text, "File content (") && strings.Contains(text, ") exceeds maximum allowed tokens ("),
+			strings.HasPrefix(text, "The requested line range contains over "):
+			// The lines asked for are over the token limit, or over
+			// the size a range may have (live 2.1.358, parity runs
+			// readbig and oddread2).
 			refusal("part_too_large")
 		case strings.HasPrefix(text, "File content (") && strings.Contains(text, ") exceeds maximum allowed size ("):
 			// The file is over the size limit: its size in bytes.

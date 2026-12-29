@@ -417,6 +417,11 @@ type Hooks struct {
 	// wins (a deferred tool that is not loaded answers with Claude Code's
 	// "Load the tool first" text).
 	UnavailableFuncs []func(ctx context.Context, info TurnInfo, name string, input json.RawMessage) string
+	// ReadRoom gives the tokens left before the conversation is
+	// compacted when the calls of a response start (ok false: not
+	// known): the room of its reads with allow_large (tools.ReadRoom).
+	// The first that knows wins.
+	ReadRoom []func(ctx context.Context, cs *CallState) (left int64, ok bool)
 	// UnavailableData give the data of that error result: the first one
 	// that returns some wins (a not-loaded deferred tool's refused
 	// input carries the validator's issue list, tools.DataInputIssues).
@@ -544,6 +549,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.FinalToolFilters = append(out.FinalToolFilters, x.FinalToolFilters...)
 		out.UnavailableFuncs = append(out.UnavailableFuncs, x.UnavailableFuncs...)
 		out.UnavailableData = append(out.UnavailableData, x.UnavailableData...)
+		out.ReadRoom = append(out.ReadRoom, x.ReadRoom...)
 		out.LateTools = append(out.LateTools, x.LateTools...)
 		out.HeldHooks = append(out.HeldHooks, x.HeldHooks...)
 		for k, v := range x.UnavailableTexts {
@@ -759,6 +765,23 @@ func (h *Hooks) unavailableText(ctx context.Context, info TurnInfo, name string,
 		}
 	}
 	return UnavailableToolText(name)
+}
+
+// readRoom is the room of the large reads of a response's calls (nil:
+// not known).
+func (h *Hooks) readRoom(ctx context.Context, cs *CallState) *tools.ReadRoom {
+	if h == nil {
+		return nil
+	}
+	for _, f := range h.ReadRoom {
+		if f == nil {
+			continue
+		}
+		if left, ok := f(ctx, cs); ok {
+			return &tools.ReadRoom{Left: left}
+		}
+	}
+	return nil
 }
 
 // unavailableData is the data of the error result of a call to a
