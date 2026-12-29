@@ -1,6 +1,6 @@
 {
   "name": "oddagent",
-  "description": "A background agent's lines while it works: in print mode, beside a foreground agent, and in an SDK run after the turn's result (the notification turn, a second message, the input closed meanwhile).",
+  "description": "A background agent's lines while it works: in print mode, beside a foreground agent, and in an SDK run after the turn's result (the notification turn, a second message, the input closed meanwhile), and the same SDK runs with a background command.",
   "prompt": "parity oddagent bg: go",
   "modes": [
     "stream-json"

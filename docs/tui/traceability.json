@@ -8235,9 +8235,9 @@
   },
   "HEAD-47": {
     "impl": "cmd/sxh/headless_idle.go (followIdle, startedTurn, streamState, backgroundEvent), headless.go (run: idle, followBG), headless_sdk.go (runSDK, idleWake), headless_output.go (no first-request fields)",
-    "notes": "2026-12-29 (OWN-122): parity runs oddagent/sdk, sdk-second, sdk-close and oddrefuse/sub-sdkset, mate-sdkset; known.json a-sdk-background-agent removed.",
+    "notes": "2026-12-29 (OWN-122): parity runs oddagent/sdk, sdk-second, sdk-close, sdk-shell, sdk-shell-close and oddrefuse/sub-sdkset, mate-sdkset; known.json a-sdk-background-agent removed.",
     "status": "done",
-    "tests": "TestSDKFollowsBackgroundAgent"
+    "tests": "TestSDKFollowsBackgroundAgent, TestRewindWritesTheLinesOfTheCommandsItStops"
   },
   "PERM-48": {
     "impl": "internal/permissions/automode.go (autoReviewed), rules.go, check.go (SkillForks); internal/tools/about.go; internal/extensions/module/mcp_skill_version.go",

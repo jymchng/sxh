@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Generates tests/parity/scenarios/oddagent.json: what print mode and an SDK
 run write of a background agent while it works (docs/cc-parity/knowledge/
-06-agents-and-background.md, "A background agent's lines as they happen").
+06-agents-and-background.md, "An agent's lines in stream-json as it
+works"; 15-headless-and-sdk.md, "a background agent after the turn's
+result").
 
 Usage: python3 scripts/parity/gen-oddagent.py tests/parity/scenarios
 """
@@ -105,7 +107,7 @@ variants = [
 ]
 s = {
     "name": "oddagent",
-    "description": "A background agent's lines while it works: in print mode, beside a foreground agent, and in an SDK run after the turn's result (the notification turn, a second message, the input closed meanwhile).",
+    "description": "A background agent's lines while it works: in print mode, beside a foreground agent, and in an SDK run after the turn's result (the notification turn, a second message, the input closed meanwhile), and the same SDK runs with a background command.",
     "prompt": N + " bg: go",
     "modes": ["stream-json"],
     "args": ARGS,
