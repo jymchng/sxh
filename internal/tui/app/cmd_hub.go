@@ -850,7 +850,21 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		if ws == "" {
 			ws = m.o.Workspace
 		}
-		name := dispatchTitle(r.Text)
+		// "@rev task" (OWN-129): the session starts as the agent rev,
+		// through the launcher's own `--agent` path (Options.StartAs).
+		// The task with its mention as text is what the session gets
+		// when that path is not taken (asMention).
+		agent, task, asMention := r.Agent, r.Text, r.Text
+		if agent != "" {
+			asMention = "@agent-" + agent + " " + r.Text
+		}
+		startAs := m.o.StartAs
+		if startAs == nil || m.o.Role != daemonlink.RoleApprover {
+			// As for the launch environment: a view that is not an
+			// approver itself starts nothing as one.
+			agent, task = "", asMention
+		}
+		name := dispatchTitle(task)
 		if r.Shell {
 			name = dispatchTitle("! " + r.Text)
 		}
@@ -886,6 +900,14 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 		return async(func() func(*Model) tea.Cmd {
 			var info state.SessionInfo
 			var err error
+			if agent != "" {
+				// A folder `sxh --agent` would ask about first is not
+				// started in as an agent from here: nobody answers the
+				// trust prompt in the view.
+				if _, need, terr := TrustNeeded(ctx, link, caps, ws); need || terr != nil {
+					agent, task, name = "", asMention, dispatchTitle(asMention)
+				}
+			}
 			if eager {
 				// HUB-10 /isolate worktree: a new git worktree and a session in it.
 				err = link.Call(ctx, "session.create_worktree", map[string]any{"name": name, "workspace_path": ws, "idempotency_key": newIdemKey()}, &info)
@@ -897,6 +919,24 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				// Before the first turn: its commands see this shell's
 				// PATH, virtualenv, ... as the launcher's session does.
 				_, envErr = daemonlink.ApplyLaunchEnv(ctx, link, caps, info.ID, environ)
+			}
+			if err == nil && agent != "" && !agentDefined(ctx, link, info.ID, agent) {
+				// The new session's folder has no such agent (the menu
+				// lists those of the view's own): the mention stays text.
+				agent, task, name = "", asMention, dispatchTitle(asMention)
+				_ = asAttached(ctx, link, own, info.ID, daemonlink.RoleController, func() error {
+					return link.Call(ctx, "session.update", map[string]any{"session_id": info.ID, "name": name}, nil)
+				})
+			}
+			if err == nil && agent != "" {
+				// What `sxh --agent <name>` does to the session it made,
+				// by the launcher's own code and nothing else: the view
+				// writes no settings itself. One short attachment, as
+				// asAttached.
+				unlock := briefAttach(info.ID)
+				err = startAs(ctx, link, caps, info.ID, agent)
+				_ = link.Detach(ctx, info.ID)
+				unlock()
 			}
 			if err == nil {
 				err = asAttached(ctx, link, own, info.ID, daemonlink.RoleController, func() error {
@@ -927,7 +967,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 						// "/" menu: the new session runs it.
 						return runInSession(ctx, link, caps, info.ID, ws, r.Command, r.Args)
 					}
-					_, err := link.Submit(ctx, info.ID, r.Text, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
+					_, err := link.Submit(ctx, info.ID, task, daemonlink.SubmitOptions{IdempotencyKey: newIdemKey()})
 					return err
 				})
 			}
@@ -935,7 +975,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 				h := m.hub()
 				if err != nil {
 					if h != nil {
-						h.DispatchFailed(r.Text, rpcErrText(err), r.Shell)
+						h.DispatchFailed(asMention, rpcErrText(err), r.Shell)
 					}
 					return nil
 				}
@@ -943,7 +983,7 @@ func (m *Model) hubIntent(msg tea.Msg) tea.Cmd {
 					m.toasts.Show("the new session's commands do not get this shell's environment: "+rpcErrText(envErr), m.now, 5*time.Second)
 				}
 				if h != nil {
-					h.Dispatched(info.ID, name, m.now, r.Text)
+					h.Dispatched(info.ID, name, m.now, task)
 					if r.Shell && shellJob {
 						h.DispatchedJob(info.ID)
 					}
@@ -1353,6 +1393,25 @@ type hubDecidedMsg struct {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// agentDefined reports whether the session lists an agent of that name
+// (agent.definitions.list); false when the list cannot be read.
+func agentDefined(ctx context.Context, link daemonlink.Link, sid, agent string) bool {
+	var res struct {
+		Definitions []struct {
+			Name string `json:"name"`
+		} `json:"definitions"`
+	}
+	if link.Call(ctx, "agent.definitions.list", map[string]any{"session_id": sid}, &res) != nil {
+		return false
+	}
+	for _, d := range res.Definitions {
+		if d.Name == agent {
+			return true
+		}
+	}
+	return false
+}
 
 // dispatchTitle names a dispatched session after its first line.
 func dispatchTitle(text string) string {

@@ -158,6 +158,9 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		AttachedClients: d.connectedClients(s.ID),
 		Model:           s.Config[ConfigModel],
 	}
+	if name := movedAgentName(s); name != "" {
+		f.Name, f.NameSource = name, "auto"
+	}
 	if cmds := session.HubCommands(s.Metadata); len(cmds) > 0 {
 		f.PendingCommand = oneLine(cmds[0], intentMax)
 	}
@@ -247,6 +250,37 @@ func (m *AgentsModule) factsOf(ctx context.Context, s *session.Session, d *hubDa
 		m.hubStateOf(ctx, s, d, &f)
 	}
 	return f
+}
+
+// movedAgentName is the name of a row for a session that was started in
+// a terminal as an agent (`sxh --agent rev`) and has no name of its
+// own yet: the agent's. Claude Code 2.1.358 names the job of such a
+// session after its agent when it is moved to the agents view (live,
+// captures cc-2.1.358/session-marks/agent-view.txt and the job's
+// state.json: `name: rev`, `nameSource: auto`); sxh listed it by its
+// prompt. A job started in the background (`--bg`, a task of the view)
+// is named after its task instead, there and here. The agent is the one
+// of the session's flag settings, as for the header's mark; `claude`,
+// the agent of Claude Code's own view tasks, reads `sxh`.
+func movedAgentName(s *session.Session) string {
+	if src := s.Metadata[session.MetaNameSource]; strings.TrimSpace(s.Name) != "" && (src == "user" || src == "auto") {
+		return ""
+	}
+	if s.Kind == session.KindSubagent || s.Config[ConfigBackground] == "true" || s.Metadata["background"] != "" || s.Metadata["started_from"] != "" {
+		return ""
+	}
+	var flag struct {
+		Agent string `json:"agent"`
+	}
+	if text := s.Config[ConfigSettings]; text == "" || json.Unmarshal([]byte(text), &flag) != nil {
+		return ""
+	}
+	switch name := strings.TrimSpace(flag.Agent); name {
+	case "claude":
+		return "sxh"
+	default:
+		return name
+	}
 }
 
 // intentMax bounds the intent and prompt texts of an overview row

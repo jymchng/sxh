@@ -113,6 +113,13 @@ type Options struct {
 	// /clear; SHELL-1). nil sends none (--no-shell-env, role below
 	// approver).
 	LaunchEnviron []string
+	// StartAs makes the new session sid run as the agent of that name,
+	// as the launcher's `--agent <name>` does for the session it
+	// starts: the launcher gives its own code for it, so that a task
+	// "@name ..." typed in the agents view gets what `sxh --agent name`
+	// gets and nothing else. It removes the session when it fails. nil:
+	// such a task is sent with its mention as text.
+	StartAs func(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid, agent string) error
 	// Hub opens the agent hub as the first screen (sxh agents).
 	Hub bool
 	// Resumed: the launch continued an existing session (-c, -r); a
