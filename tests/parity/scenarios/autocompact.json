@@ -6,6 +6,7 @@
   "stream-json"
  ],
  "timeout": 240,
+ "ci": true,
  "script": {
   "rules": []
  },

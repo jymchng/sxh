@@ -42,7 +42,7 @@ V = [
 scenario = {
     "name": "autocompact",
     "description": "Automatic compaction in the middle of a print run, by the usage the stub reports: a compaction that keeps the last round, one that fails, one that fails at the blocking limit, one of the whole conversation, and a window raised for load.",
-    "prompt": "parity autocompact: go", "modes": ["stream-json"], "timeout": 240,
+    "prompt": "parity autocompact: go", "modes": ["stream-json"], "timeout": 240, "ci": True,
     "script": {"rules": []},
     "variants": [{"name": n, "prompt": "parity autocompact %s: go" % n, "args": a, "script": script(n, c, s)} for n, a, c, s in V],
 }
