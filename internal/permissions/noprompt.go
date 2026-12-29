@@ -119,7 +119,11 @@ func askMessage(q Query, v Verdict) string {
 		// A background job among several operations: the operations are
 		// named (Claude Code 2.1.358 -p, live, parity runs oddbg5 and
 		// oddbg7: `echo a | cat &`, `sleep 0.1 & echo a | wc -l`).
-		if why := operationsReason(q.Resource, false); why != approvalText {
+		// Without a pipe the question about the background job stays
+		// (same version, parity run oddbg: `echo a && echo b &`,
+		// `sleep 0.1 &` then `echo next` on the next line,
+		// `sleep 0.1 & sleep 0.1; echo end`).
+		if why := operationsReason(q.Resource, false); why != approvalText && hasPipe(q.Resource) {
 			return why
 		}
 	}
@@ -347,4 +351,34 @@ func uncheckedTextReason(cmd string) string {
 		}
 	}
 	return ""
+}
+
+// hasPipe reports a `|` between two commands of cmd, outside quotes
+// (`||` and `|&`'s second character are not one).
+func hasPipe(cmd string) bool {
+	quote := byte(0)
+	for i := 0; i < len(cmd); i++ {
+		c := cmd[i]
+		switch {
+		case quote == '\'':
+			if c == '\'' {
+				quote = 0
+			}
+		case c == '\\':
+			i++
+		case quote == '"':
+			if c == '"' {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '|':
+			if i+1 < len(cmd) && cmd[i+1] == '|' {
+				i++
+				continue
+			}
+			return true
+		}
+	}
+	return false
 }

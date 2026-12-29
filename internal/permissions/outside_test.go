@@ -447,6 +447,10 @@ func TestPrintModeRefusalWords358(t *testing.T) {
 	for cmd, want := range map[string]string{
 		"echo a | cat &":             multi + "cat &",
 		"sleep 0.1 & echo a | wc -l": multi + "sleep 0.1 & echo a",
+		// A background job with no pipe keeps its own question (oddbg).
+		"echo a && echo b &":              backgroundText,
+		"sleep 0.1 &\necho next":          backgroundText,
+		"sleep 0.1 & sleep 0.1; echo end": backgroundText,
 	} {
 		q.Resource = cmd
 		if got := askMessage(q, Verdict{Effect: Ask, Reason: backgroundText}); got != want {

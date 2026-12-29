@@ -1,6 +1,6 @@
 {
   "name": "oddbash",
-  "description": "Bash on unusual commands and arguments.",
+  "description": "Bash on unusual commands and arguments. The step after the command that is moved to the background (sleep 3 with a timeout of 500 ms) waits 5 seconds, so that its notification does not move with the speed of the steps after it.",
   "prompt": "parity oddbash: go",
   "modes": [
     "stream-json"
@@ -147,10 +147,30 @@
         }
       },
       {
-        "name": "s07-Bash",
+        "name": "s06-wait",
         "match": {
           "prompt": "parity oddbash",
           "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 5",
+                "description": "Wait until the command of the step before, moved to the background after 500 ms, has ended: its notification then comes at one place in both programs"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s07-Bash",
+        "match": {
+          "prompt": "parity oddbash",
+          "step": 8,
           "tools": true
         },
         "reply": {
@@ -170,7 +190,7 @@
         "name": "s08-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 8,
+          "step": 9,
           "tools": true
         },
         "reply": {
@@ -190,7 +210,7 @@
         "name": "s09-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 9,
+          "step": 10,
           "tools": true
         },
         "reply": {
@@ -210,7 +230,7 @@
         "name": "s10-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 10,
+          "step": 11,
           "tools": true
         },
         "reply": {
@@ -230,7 +250,7 @@
         "name": "s11-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 11,
+          "step": 12,
           "tools": true
         },
         "reply": {
@@ -249,7 +269,7 @@
         "name": "s12-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 12,
+          "step": 13,
           "tools": true
         },
         "reply": {
@@ -268,7 +288,7 @@
         "name": "s13-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 13,
+          "step": 14,
           "tools": true
         },
         "reply": {
@@ -287,7 +307,7 @@
         "name": "s14-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 14,
+          "step": 15,
           "tools": true
         },
         "reply": {
@@ -306,7 +326,7 @@
         "name": "s15-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 15,
+          "step": 16,
           "tools": true
         },
         "reply": {
@@ -325,7 +345,7 @@
         "name": "s16-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 16,
+          "step": 17,
           "tools": true
         },
         "reply": {
@@ -344,7 +364,7 @@
         "name": "s17-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 17,
+          "step": 18,
           "tools": true
         },
         "reply": {
@@ -363,7 +383,7 @@
         "name": "s18-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 18,
+          "step": 19,
           "tools": true
         },
         "reply": {
@@ -382,7 +402,7 @@
         "name": "s19-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 19,
+          "step": 20,
           "tools": true
         },
         "reply": {
@@ -401,7 +421,7 @@
         "name": "s20-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 20,
+          "step": 21,
           "tools": true
         },
         "reply": {
@@ -420,7 +440,7 @@
         "name": "s21-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 21,
+          "step": 22,
           "tools": true
         },
         "reply": {
@@ -439,7 +459,7 @@
         "name": "s22-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 22,
+          "step": 23,
           "tools": true
         },
         "reply": {
@@ -458,7 +478,7 @@
         "name": "s23-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 23,
+          "step": 24,
           "tools": true
         },
         "reply": {
@@ -477,7 +497,7 @@
         "name": "s24-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 24,
+          "step": 25,
           "tools": true
         },
         "reply": {
@@ -496,7 +516,7 @@
         "name": "s25-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 25,
+          "step": 26,
           "tools": true
         },
         "reply": {
@@ -515,7 +535,7 @@
         "name": "s26-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 26,
+          "step": 27,
           "tools": true
         },
         "reply": {
@@ -534,7 +554,7 @@
         "name": "s27-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 27,
+          "step": 28,
           "tools": true
         },
         "reply": {
@@ -553,7 +573,7 @@
         "name": "s28-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 28,
+          "step": 29,
           "tools": true
         },
         "reply": {
@@ -572,7 +592,7 @@
         "name": "s29-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 29,
+          "step": 30,
           "tools": true
         },
         "reply": {
@@ -591,7 +611,7 @@
         "name": "s30-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 30,
+          "step": 31,
           "tools": true
         },
         "reply": {
@@ -610,7 +630,7 @@
         "name": "s31-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 31,
+          "step": 32,
           "tools": true
         },
         "reply": {
@@ -629,7 +649,7 @@
         "name": "s32-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 32,
+          "step": 33,
           "tools": true
         },
         "reply": {
@@ -648,7 +668,7 @@
         "name": "s33-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 33,
+          "step": 34,
           "tools": true
         },
         "reply": {
@@ -667,7 +687,7 @@
         "name": "s34-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 34,
+          "step": 35,
           "tools": true
         },
         "reply": {
@@ -686,7 +706,7 @@
         "name": "s35-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 35,
+          "step": 36,
           "tools": true
         },
         "reply": {
@@ -706,7 +726,7 @@
         "name": "s36-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 36,
+          "step": 37,
           "tools": true
         },
         "reply": {
@@ -726,7 +746,7 @@
         "name": "s37-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 37,
+          "step": 38,
           "tools": true
         },
         "reply": {
@@ -746,7 +766,7 @@
         "name": "s38-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 38,
+          "step": 39,
           "tools": true
         },
         "reply": {
@@ -763,7 +783,7 @@
         "name": "s39-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 39,
+          "step": 40,
           "tools": true
         },
         "reply": {
@@ -782,7 +802,7 @@
         "name": "s40-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 40,
+          "step": 41,
           "tools": true
         },
         "reply": {
@@ -804,7 +824,7 @@
         "name": "s41-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 41,
+          "step": 42,
           "tools": true
         },
         "reply": {
@@ -823,7 +843,7 @@
         "name": "s42-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 42,
+          "step": 43,
           "tools": true
         },
         "reply": {
@@ -842,7 +862,7 @@
         "name": "s43-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 43,
+          "step": 44,
           "tools": true
         },
         "reply": {
@@ -861,7 +881,7 @@
         "name": "s44-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 44,
+          "step": 45,
           "tools": true
         },
         "reply": {
@@ -880,7 +900,7 @@
         "name": "s45-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 45,
+          "step": 46,
           "tools": true
         },
         "reply": {
@@ -899,7 +919,7 @@
         "name": "s46-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 46,
+          "step": 47,
           "tools": true
         },
         "reply": {
@@ -918,7 +938,7 @@
         "name": "s47-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 47,
+          "step": 48,
           "tools": true
         },
         "reply": {
@@ -937,7 +957,7 @@
         "name": "s48-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 48,
+          "step": 49,
           "tools": true
         },
         "reply": {
@@ -956,7 +976,7 @@
         "name": "s49-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 49,
+          "step": 50,
           "tools": true
         },
         "reply": {
@@ -975,7 +995,7 @@
         "name": "s50-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 50,
+          "step": 51,
           "tools": true
         },
         "reply": {
@@ -994,7 +1014,7 @@
         "name": "s51-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 51,
+          "step": 52,
           "tools": true
         },
         "reply": {
@@ -1013,7 +1033,7 @@
         "name": "s52-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 52,
+          "step": 53,
           "tools": true
         },
         "reply": {
@@ -1032,7 +1052,7 @@
         "name": "s53-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 53,
+          "step": 54,
           "tools": true
         },
         "reply": {
@@ -1051,7 +1071,7 @@
         "name": "s54-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 54,
+          "step": 55,
           "tools": true
         },
         "reply": {
@@ -1060,7 +1080,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "echo \u00e9 \u2713 \u65e5\u672c"
+                "command": "echo é ✓ 日本"
               }
             }
           ]
@@ -1070,7 +1090,7 @@
         "name": "s55-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 55,
+          "step": 56,
           "tools": true
         },
         "reply": {
@@ -1089,7 +1109,7 @@
         "name": "s56-Bash",
         "match": {
           "prompt": "parity oddbash",
-          "step": 56,
+          "step": 57,
           "tools": true
         },
         "reply": {
@@ -1108,7 +1128,7 @@
         "name": "final",
         "match": {
           "prompt": "parity oddbash",
-          "step": 57,
+          "step": 58,
           "tools": true
         },
         "reply": {
