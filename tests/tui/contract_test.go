@@ -172,7 +172,9 @@ var (
 	// Exit line on the main screen:
 	// "Resume this session with:" then "sxh --resume <id> (still running)"
 	// matched with white space removed (resumeID); ids are "ses_<hex>".
-	resumeLineFlat = regexp.MustCompile(`sxh--resume(ses_[0-9A-Za-z]+)`)
+	// The launch flags are repeated before --resume (OWN-122: `sxh
+	// --socket <path> --no-autostart --resume <id>`).
+	resumeLineFlat = regexp.MustCompile(`sxh[-\w./:=+@]*?--resume(ses_[0-9A-Za-z]+)`)
 
 	// Warning row while the daemon is unreachable:
 	// "⚠ sxh-daemon connection lost · reconnecting in 4s".

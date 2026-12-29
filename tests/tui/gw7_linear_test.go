@@ -136,7 +136,7 @@ func TestLinearScreenReaderScenarios(t *testing.T) {
 		// group: Ctrl+C ends it before it records the exit code. The exit
 		// line is the proof there.
 		deadline := time.Now().Add(40 * time.Second)
-		for !strings.Contains(string(term.Output()), "sxh --resume ") {
+		for !strings.Contains(string(term.Output()), " --resume ses_") {
 			if time.Now().After(deadline) {
 				t.Fatalf("no exit line after the second Ctrl+C:\n%s", term.Screen().Framed())
 			}
