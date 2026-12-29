@@ -4,7 +4,10 @@
 package extensions
 
 import (
+	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
 // Frontmatter is the parsed YAML-subset header of a command or skill
@@ -104,6 +107,10 @@ func ParseFrontmatter(doc string) (Frontmatter, string) {
 		}
 	}
 
+	if yamlBroken(head) {
+		return fm, body
+	}
+
 	var key string
 	var block []string // lines of a block scalar
 	blockMode := false
@@ -154,3 +161,44 @@ func ParseFrontmatter(doc string) (Frontmatter, string) {
 	}
 	return fm, body
 }
+
+// yamlBroken reports whether a frontmatter is not YAML even with its
+// odd values quoted. Claude Code 2.1.358 then reads the file as if it
+// had no frontmatter: a skill is listed by its text's first line (live,
+// capture cc-2.1.358/extensions-runtime, case sk1 `brokenyaml`:
+// "description: [unclosed" followed by an indented "bad: : :"). A lone
+// "description: [unclosed" is kept (`onebad` of sk3): before it gives
+// up, Claude Code quotes the values of "key: value" lines that hold one
+// of {}[]*&#!|>%@` or ": " (the pattern is in the bundle's string
+// table) and reads the YAML again.
+func yamlBroken(head string) bool {
+	var n yaml.Node
+	if yaml.Unmarshal([]byte(head), &n) == nil {
+		return false
+	}
+	lines := strings.Split(head, "\n")
+	for i, line := range lines {
+		m := yamlKeyLine.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		v := m[2]
+		if len(v) >= 2 && (v[0] == '"' && v[len(v)-1] == '"' || v[0] == '\'' && v[len(v)-1] == '\'') {
+			continue
+		}
+		// (a block scalar's mark stays: what Claude Code does with one
+		// in a frontmatter it reads a second time was not seen)
+		if t := strings.TrimSpace(v); strings.HasPrefix(t, "|") || strings.HasPrefix(t, ">") {
+			continue
+		}
+		if yamlOdd.MatchString(v) {
+			lines[i] = m[1] + `: "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(v) + `"`
+		}
+	}
+	return yaml.Unmarshal([]byte(strings.Join(lines, "\n")), &n) != nil
+}
+
+var (
+	yamlKeyLine = regexp.MustCompile(`^([a-zA-Z_-]+):\s+(.+)$`)
+	yamlOdd     = regexp.MustCompile("[{}\\[\\]*&#!|>%@`]|: ")
+)

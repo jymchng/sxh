@@ -66,3 +66,23 @@ func TestProvenanceWithLocalCommandRecord(t *testing.T) {
 		t.Fatalf("after a record: %+v", p)
 	}
 }
+
+// Claude Code 2.1.358 (live, cases sk2, sk3 and sk15): a named command
+// within two edits is offered as the closest, capitals counted, the
+// first in the list of two as near.
+func TestUnknownCommandClosest(t *testing.T) {
+	named := []string{"uskill", "Has_Upper", "a.b", "pskill", "pc", "aaa", "zzz", "plug:psk", "init"}
+	for name, want := range map[string]string{
+		"psk": "pc", "pcmd": "pc", "has_upper": "Has_Upper", "zz": "zzz", "aab": "a.b",
+		"hel": "", "modle": "", "inner": "", "upper": "",
+	} {
+		got := UnknownCommandNote(name, named, 3)
+		sentence := "so it did not run. The closest available command is /" + want + ". Ask the user before running it. Slash commands available in this session: /uskill,"
+		if want == "" {
+			sentence = "so it did not run. Slash commands available in this session: /uskill,"
+		}
+		if !strings.Contains(got, sentence) {
+			t.Errorf("/%s: want %q in:\n%s", name, sentence, got)
+		}
+	}
+}

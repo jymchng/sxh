@@ -1,6 +1,12 @@
 package permissions
 
-import "testing"
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/tools"
+)
 
 // A skill's two names (its folder's and its frontmatter's) and the
 // rules: a deny or ask rule on either covers a call by either, in every
@@ -27,8 +33,22 @@ func TestSkillRulesAndTheTwoNames(t *testing.T) {
 				// Under an allow rule on the whole tool, so that only the
 				// rule under test can stop the call.
 				rules := append(scoped(t, "user", "Skill", Allow), scoped(t, "local", rule, effect)...)
-				if v := call(typed, false, rules...); v.Effect != effect {
+				v := call(typed, false, rules...)
+				if v.Effect != effect {
 					t.Errorf("%s %s, called as %q: %s (%s)", effect, rule, typed, v.Effect, v.Reason)
+				}
+				if effect != Deny {
+					continue
+				}
+				// What the model is told (Claude Code 2.1.358, live,
+				// case sk4): one text, but for the rule
+				// `Skill(skill:<name>)` and a call by that very name.
+				want := SkillDeniedByRule
+				if name := strings.TrimPrefix(strings.TrimSpace(typed), "/"); rule == "Skill(skill:"+name+")" {
+					want = "Permission to use Skill with skill:" + name + " has been denied."
+				}
+				if got := (&Service{}).modelDenial(context.Background(), tools.CheckRequest{Tool: "Skill", Resource: typed}, v.Reason); got != want {
+					t.Errorf("deny %s, called as %q: the model is told %q, want %q", rule, typed, got, want)
 				}
 			}
 		}
