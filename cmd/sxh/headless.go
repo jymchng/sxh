@@ -912,8 +912,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 		*r.setupFrom = -1
 	}
-	if last := r.sdk.lastSeen(); r.idle && last > 0 && last < cursor {
-		// What happened since the run's last turn read its last event.
+	if last := r.sdk.lastSeen(); last > 0 && last < cursor && adoptID == "" && setupTo == 0 &&
+		(r.idle || (r.followBG && r.cc != nil && r.cc.bgEver)) {
+		// What happened since the run's last turn (or idle run) read
+		// its last event: between two runs of an input stream that
+		// started background work no event is skipped, or an agent that
+		// ended just then would never get its task_notification.
 		cursor = last
 	}
 	r.sdk.seen(cursor) // what the run reads from here on, not what the snapshot is ahead of it

@@ -228,6 +228,10 @@ func callActivity(name string, args json.RawMessage) string {
 		}
 		return verb + arg
 	}
+	file := ""
+	if in.Path != "" {
+		file = filepath.Base(in.Path)
+	}
 	switch name {
 	case "Bash":
 		if d := one(in.Description); d != "" {
@@ -235,11 +239,11 @@ func callActivity(name string, args json.RawMessage) string {
 		}
 		return with("Running ", in.Command)
 	case "Read":
-		return with("Reading ", filepath.Base(in.Path))
+		return with("Reading ", file)
 	case "Write":
-		return with("Writing ", filepath.Base(in.Path))
+		return with("Writing ", file)
 	case "Edit":
-		return with("Editing ", filepath.Base(in.Path))
+		return with("Editing ", file)
 	case "Glob":
 		return with("Finding ", in.Pattern)
 	case "Grep":
