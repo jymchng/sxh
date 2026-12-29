@@ -249,22 +249,31 @@ scen("oddbg7", "Bash with background jobs: which commands and words the question
 # their end (OWN-122). Every target is a name inside the run's own
 # workspace that does not exist: a command that ran by mistake removes
 # nothing.
-scen("oddguard", "Bash: rm whose target is a command substitution, commands that end inside $( ${ $(( or a quote, a backtick or a backslash, beside the ordinary removals that run. Variants: with an allow rule for Bash, without one, without one in acceptEdits, with one in dontAsk, with rules on the commands only.", [
+scen("oddguard", "Bash: rm whose target is a command substitution, commands that end inside $( ${ $(( or a quote, a backtick or a backslash, beside the ordinary removals that run; find with an action that runs commands or deletes, substitutions in a path or a redirection, and xargs. Variants: with an allow rule for Bash, without one, without one in acceptEdits, with one in dontAsk, with rules on the commands only (rm, echo, cat, find). `ls sub` stands between the groups so that no variant has twenty refusals in a row.", [
     # rm with a recursive option on a substitution: asks whatever the rules
     B("rm -rf sub2 $(echo x)"), B("rm -rf `echo x`"), B("rm -r \"$(echo x)\""), B("command rm -rf $(echo x)"),
     B("bash -c 'rm -rf $(echo x)'"), B("cd sub && rm -rf $(echo x)"), B("rm -rf ${X:-$(echo x)}"),
+    B("ls sub"),
     # ordinary removals
     B("rm -rf build"), B("rm \"$f\""), B("rm $(echo x)"), B("rm -f $(echo x)"), B("rm -rf \"sub2/$(echo x)\""),
     B("rmdir $(echo x)"), B("find . -name '*.nosuch' -delete"),
+    B("ls sub"),
     # the line ends inside a substitution
     B("echo $(date"), B("echo ${X"), B("echo $((1+"), B("rm -rf sub $(date"), B("echo ok; rm -rf sub \"$(date"),
     # the line ends inside a quote or a backtick, or with a backslash
-    B("echo \"unterminated"), B("echo `date"), B("echo hi \\"), B("cat notes.txt \\"), B("echo hi \\\\"), B("echo 'x"),
-], files={"notes.txt": "alpha\n", "sub/inner.txt": "x\n"}, args=["--allowedTools", "Bash,Read"], variants=[
-    {"name": "allowed"},
-    {"name": "norule", "args": ["--allowedTools", "Read"]},
-    {"name": "accept-norule", "args": ["--allowedTools", "Read", "--permission-mode", "acceptEdits"]},
-    {"name": "dontask", "args": ["--allowedTools", "Bash,Read", "--permission-mode", "dontAsk"]},
-    {"name": "prefix", "args": ["--allowedTools", "Bash(rm:*),Bash(echo:*),Bash(cat:*),Read"]},
+    B("echo \"unterminated"), B("echo `date"), B("echo hi \\"), B("cat notes.txt \\"), B("echo hi \\\\"),
+    B("ls sub"),
+    # find that runs commands; substitutions in other places; xargs
+    B("find . -name '*.nosuch' -exec cat {} \\;"), B("find . -name '*.nosuch'"), B("echo $(echo sub)"), B("rm sub2/$(echo x)"),
+    B("mkdir \"nosuchdir/$(echo x)\""), B("echo x > \"nosuchdir/$(echo x)\""), B("ls | xargs -I{} echo {}"), B("ls | xargs -I {} echo {}"),
+    B("echo y | xargs echo"),
+    # the line ends inside a single quote: Claude Code runs it, sxh asks (the last step, so that nothing after it moves)
+    B("echo 'x"),
+], files={"notes.txt": "alpha\n", "sub/inner.txt": "x\n"}, args=["--allowedTools", "Read"], variants=[
+    # A variant's arguments come after the scenario's.
+    {"name": "allowed", "args": ["--allowedTools", "Bash"]},
+    {"name": "norule"},
+    {"name": "accept-norule", "args": ["--permission-mode", "acceptEdits"]},
+    {"name": "dontask", "args": ["--allowedTools", "Bash", "--permission-mode", "dontAsk"]},
+    {"name": "prefix", "args": ["--allowedTools", "Bash(rm:*),Bash(echo:*),Bash(cat:*),Bash(find:*)"]},
 ])
-

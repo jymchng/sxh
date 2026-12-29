@@ -1091,6 +1091,14 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			if r != nil && src == r.Source && runsWithOptions(q.Resource, "cp") {
 				return done(finish(Ask, SourceWorkingDirs, "", cpOptionsAskText))
 			}
+			// Nor a find that runs commands or writes files (Claude Code
+			// 2.1.358, live: not Bash(find:*), not a rule that names
+			// the command whole; unreadable.go).
+			if r != nil && src == r.Source {
+				if act := findAction(q.Resource); act != "" {
+					return done(finish(Ask, SourceWorkingDirs, "", findActionText(act)))
+				}
+			}
 		}
 		v := done(finish(e, src, id, reason))
 		v.UserAsk = v.Effect == Ask && explicitAsk(r)

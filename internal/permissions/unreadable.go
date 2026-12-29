@@ -60,6 +60,8 @@ type scanWord struct {
 	// whole: the word is nothing but command substitutions ($(…), `…`,
 	// or a ${…} that has one), quoted or not.
 	whole bool
+	// inQuotes: a command substitution stands inside "…" in the word.
+	inQuotes bool
 }
 
 // shellScan reads a command line for what it leaves open and for the
@@ -100,6 +102,8 @@ type wordBuild struct {
 	val          strings.Builder
 	started      bool
 	subst, other bool
+	// quoted: a substitution was read inside "…".
+	quoted bool
 }
 
 func (w *wordBuild) lit(s string) {
@@ -130,7 +134,7 @@ func (sc *shellScan) commands(inSubst bool) bool {
 	)
 	endWord := func() {
 		if w.started {
-			words = append(words, scanWord{val: w.val.String(), whole: w.subst && !w.other})
+			words = append(words, scanWord{val: w.val.String(), whole: w.subst && !w.other, inQuotes: w.quoted})
 		}
 		w = wordBuild{}
 	}
@@ -322,8 +326,13 @@ func (sc *shellScan) double(w *wordBuild) {
 			sc.i += 2
 		case '`':
 			sc.backtick(w)
+			w.quoted = true
 		case '$':
+			before := w.subst
+			w.subst = false
 			sc.dollar(w, true)
+			w.quoted = w.quoted || w.subst
+			w.subst = w.subst || before
 		default:
 			w.lit(s[sc.i : sc.i+1])
 			sc.i++
@@ -592,4 +601,105 @@ func parseError(cmd string) bool {
 		return false
 	}
 	return shellFault(cmd) == faultParse
+}
+
+// The actions of find that run commands or write files: a rule on find
+// does not cover them, only a rule on the whole tool does (Claude Code
+// 2.1.358, live: Bash(find:*), and a rule naming the command whole,
+// under -p in the default and acceptEdits modes).
+var findActions = map[string]bool{"-delete": true, "-exec": true, "-execdir": true, "-ok": true, "-okdir": true,
+	"-fprint": true, "-fprint0": true, "-fprintf": true, "-fls": true}
+
+// findAction is the first such action of a find in cmd ("" for none).
+func findAction(cmd string) string {
+	if withoutUnreadable || !strings.Contains(cmd, "find") {
+		return ""
+	}
+	for _, c := range scanShell(cmd).cmds {
+		words := ownWords(c)
+		if len(words) == 0 || path.Base(words[0].val) != "find" {
+			continue
+		}
+		for _, w := range words[1:] {
+			if findActions[w.val] {
+				return w.val
+			}
+		}
+	}
+	return ""
+}
+
+// findActionText is Claude Code's question about it.
+func findActionText(action string) string {
+	return "find with '" + action + "' can run commands or change or delete files, so a general rule for find doesn't cover it"
+}
+
+// Claude Code's words for a command with a command substitution that no
+// rule on the whole tool allows (2.1.358 -p, live, 2026-12-29).
+const (
+	nestedReason = "A nested command in this command can't be checked before it runs"
+	// targetSuffix follows the command's name (rm, mkdir, cp, …).
+	targetSuffix = " target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated"
+	// redirectSubstReason: `echo x > "dir/$(echo x)"`.
+	redirectSubstReason = "A file named by a variable or nested command can't be checked before it runs"
+)
+
+// targetCommands are the commands whose targets Claude Code names so.
+// Seen: rm, mkdir, cp. touch and mv with a target that is nothing but
+// the substitution get the sentence about quoted text.
+var targetCommands = map[string]bool{"rm": true, "rmdir": true, "mkdir": true, "cp": true, "mv": true, "touch": true}
+
+// substitutionReason is what Claude Code's print mode says of a command
+// with a command substitution ("" when cmd has none it names):
+//
+//   - outside quotes (`echo $(date)`, `rm sub/$(echo x)`, backticks):
+//     nestedReason;
+//   - inside the double quotes of a redirection's target:
+//     redirectSubstReason;
+//   - inside double quotes, as part of a target of rm, mkdir, cp, …
+//     (`rm -rf "sub/$(echo x)"`): the sentence about the target;
+//   - inside double quotes otherwise (`echo "$(date)"`, `rm "$(echo
+//     x)"`): quotedReason, from uncheckedTextReason.
+func substitutionReason(cmd string) string {
+	if !strings.ContainsAny(cmd, "$`") {
+		return ""
+	}
+	// Outside quotes.
+	quote := byte(0)
+	for i := 0; i < len(cmd); i++ {
+		c := cmd[i]
+		switch {
+		case c == '\\' && quote != '\'':
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '`', c == '$' && strings.HasPrefix(cmd[i:], "$(") && !strings.HasPrefix(cmd[i:], "$(("):
+			return nestedReason
+		}
+	}
+	for _, r := range parseShell(cmd).Redirects {
+		if strings.Contains(r, "$(") || strings.Contains(r, "`") {
+			return redirectSubstReason
+		}
+	}
+	for _, c := range scanShell(cmd).cmds {
+		words := ownWords(c)
+		if len(words) == 0 {
+			continue
+		}
+		name := path.Base(words[0].val)
+		if !targetCommands[name] {
+			continue
+		}
+		for _, w := range words[1:] {
+			if w.inQuotes && !w.whole {
+				return name + targetSuffix
+			}
+		}
+	}
+	return ""
 }

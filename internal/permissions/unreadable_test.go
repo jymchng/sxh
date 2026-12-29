@@ -150,6 +150,7 @@ func unreadableRuleSets(t *testing.T, cmd string) map[string]RuleSet {
 		"prefix rules":  {Settings: append(append(rule("Bash(rm:*)", Allow), rule("Bash(echo:*)", Allow)...), rule("Bash(cat:*)", Allow)...)},
 		"ask Bash":      {Settings: rule("Bash", Ask)},
 		"deny rm":       {Settings: append(rule("Bash(rm:*)", Deny), rule("Bash", Allow)...)},
+		"find rule":     {Settings: append(rule("Bash(find:*)", Allow), rule("Bash(ls:*)", Allow)...)},
 		"default allow": {Default: Allow},
 		"default deny":  {Default: Deny},
 	}
@@ -165,6 +166,7 @@ var guardedCommands = []string{
 	"rm -rf $(echo x)", "rm -rf sub2 `echo x`", "sudo rm -r \"$(echo x)\"", "bash -c 'rm -rf $(echo x)'",
 	"echo $(date", "echo ${X", "echo $((1+", "rm -rf sub $(date", `echo ok; rm -rf sub "$(date`,
 	`echo "unterminated`, "echo `date", `echo hi \`, `cat notes.txt \`, "echo 'x",
+	"find . -name '*.nosuch' -delete", `find . -name '*.nosuch' -exec cat {} \;`, "find . -fprint out", "ls | xargs -I{} echo {}",
 }
 
 // With these checks no verdict is more permissive than without them, in
@@ -254,5 +256,115 @@ func TestUnreadableVerdicts(t *testing.T) {
 		if v.Effect != c.effect || (c.reason != "" && v.Reason != c.reason) {
 			t.Errorf("%s, %s, %q: %s (%q), want %s (%q)", c.mode, c.rules, c.cmd, v.Effect, v.Reason, c.effect, c.reason)
 		}
+	}
+}
+
+// Claude Code 2.1.358 (live, -p): a find that runs commands or writes
+// files asks under any rule but one on the whole tool, with its text.
+func TestFindActionsNeedTheWholeTool(t *testing.T) {
+	for cmd, act := range map[string]string{
+		"find . -name '*.nosuch' -delete":            "-delete",
+		`find . -name '*.nosuch' -exec cat {} \;`:    "-exec",
+		"find . -name '*.nosuch' -exec cat {} +":     "-exec",
+		`find . -name '*.nosuch' -execdir cat {} \;`: "-execdir",
+		`find . -name '*.nosuch' -ok rm {} \;`:       "-ok",
+		`find . -name '*.nosuch' -okdir cat {} \;`:   "-okdir",
+		"find . -name '*.nosuch' -fprint out":        "-fprint",
+		"find . -name '*.nosuch' -fprintf out x":     "-fprintf",
+		"find . -name '*.nosuch' -fls out":           "-fls",
+		"find . -name '*.nosuch' -fprint0 out":       "-fprint0",
+		"cd sub && find . -delete":                   "-delete",
+		"find . -name '*.nosuch'":                    "",
+		"find . -name '*.nosuch' -print0":            "",
+		"find . -newer notes.txt -ls":                "",
+		"echo find -delete":                          "",
+	} {
+		if got := findAction(cmd); got != act {
+			t.Errorf("%q: action %q, want %q", cmd, got, act)
+		}
+		if act == "" {
+			continue
+		}
+		want := "find with '" + act + "' can run commands or change or delete files, so a general rule for find doesn't cover it"
+		for _, rules := range []string{"find rule", "exact rule", "no rule"} {
+			for _, mode := range []Mode{ModeDefault, ModeAcceptEdits} {
+				sets := unreadableRuleSets(t, cmd)
+				sets["find rule"] = RuleSet{Settings: mustRules(t, "Bash(find:*)", "Bash(cd:*)")}
+				query := q(mode, "Bash", shellFx, cmd)
+				query.PrintMode = true
+				v := Evaluate(query, sets[rules])
+				if v.Effect != Ask || askMessage(query, v) != want {
+					t.Errorf("%s, %s, %q: %s, %q", mode, rules, cmd, v.Effect, askMessage(query, v))
+				}
+			}
+		}
+		if v := Evaluate(q(ModeDefault, "Bash", shellFx, cmd), unreadableRuleSets(t, cmd)["Bash"]); v.Effect != Allow {
+			t.Errorf("Bash rule, %q: %s", cmd, v.Effect)
+		}
+	}
+	// A find without such an action stays under its rule.
+	if v := Evaluate(q(ModeDefault, "Bash", shellFx, "find . -name '*.go' -newer go.mod"), RuleSet{Settings: mustRules(t, "Bash(find:*)")}); v.Effect != Allow {
+		t.Errorf("plain find under Bash(find:*): %s", v.Effect)
+	}
+}
+
+func mustRules(t *testing.T, texts ...string) []PolicyRule {
+	t.Helper()
+	var out []PolicyRule
+	for _, text := range texts {
+		rs, err := ParseRule(text, Allow, RuleContext{WorkspaceRoot: "/work/proj", Home: "/home/u"})
+		if err != nil {
+			t.Fatalf("rule %q: %v", text, err)
+		}
+		out = append(out, rs...)
+	}
+	return out
+}
+
+// Claude Code 2.1.358 -p (live, parity run oddguard and one command a
+// step): what the model is told of a command with a substitution that
+// is asked about.
+func TestSubstitutionTexts(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"echo $(date +%Y)":                   nestedReason,
+		"ls $(echo sub)":                     nestedReason,
+		"echo `date +%Y`":                    nestedReason,
+		"rm $(echo x)":                       nestedReason,
+		"rm -f $(echo x)":                    nestedReason,
+		"rmdir $(echo x)":                    nestedReason,
+		"rm sub2/$(echo x)":                  nestedReason,
+		"touch $(echo x.nosuch)":             nestedReason,
+		`rm "$(echo x)"`:                     quotedReason,
+		`touch "$(echo x)"`:                  quotedReason,
+		`mv "$(echo x)" y.nosuch`:            quotedReason,
+		`echo "$(date +%Y)"`:                 quotedReason,
+		`rm -rf "sub2/$(echo x)"`:            "rm" + targetSuffix,
+		`rm -rf "$(echo x)/y"`:               "rm" + targetSuffix,
+		`mkdir "nosuchdir/$(echo x)"`:        "mkdir" + targetSuffix,
+		`cp notes.txt "nosuchdir/$(echo x)"`: "cp" + targetSuffix,
+		`echo x > "nosuchdir/$(echo x)"`:     redirectSubstReason,
+		`rm "$f"`:                            "A variable in this command can't be checked before it runs",
+		`echo "unterminated`:                 ParseErrorText,
+	} {
+		query := q(ModeDefault, "Bash", shellFx, cmd)
+		query.PrintMode = true
+		v := Evaluate(query, RuleSet{})
+		if got := askMessage(query, v); v.Effect != Ask || got != want {
+			t.Errorf("%q: %s, %q, want %q", cmd, v.Effect, got, want)
+		}
+	}
+	if !strings.HasSuffix("rm"+targetSuffix, "rm target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated") {
+		t.Error(targetSuffix)
+	}
+}
+
+// Claude Code 2.1.358 (live): `ls | xargs -I{} echo {}` asks about its
+// xargs; with the word apart it runs as the read-only command it is.
+func TestXargsReplaceWordApart(t *testing.T) {
+	if ReadOnlyShellCommand("ls | xargs -I{} echo {}") {
+		t.Error("xargs -I{} is taken for read-only")
+	}
+	if !ReadOnlyShellCommand("ls | xargs -I {} echo {}") || !ReadOnlyShellCommand("echo y | xargs echo") {
+		t.Error("xargs -I {} or plain xargs echo is not read-only any more")
 	}
 }

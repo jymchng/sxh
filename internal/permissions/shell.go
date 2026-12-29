@@ -677,7 +677,7 @@ func stdbufOption(a string) bool {
 
 // stripXargs removes xargs and its options; the wrapped command is the
 // rest. The options are the ones Claude Code accepts for xargs: -I and -E
-// with a word, -n, -P, -L and -s with a number, -d with one character, and
+// with a word of its own (not -I{}), -n, -P, -L and -s with a number, -d with one character, and
 // the switches -0, -t, -r and -x. -i and -e (optional arguments) and any
 // other option keep xargs in place.
 func stripXargs(argv []string) (rest []string, ok bool) {
@@ -702,6 +702,12 @@ func stripXargs(argv []string) (rest []string, ok bool) {
 				return nil, false
 			}
 			val := a[j+1:]
+			if val != "" && (c == 'I' || c == 'E') && !withoutUnreadable {
+				// Claude Code 2.1.358 (live, parity run oddguard): `ls |
+				// xargs -I{} echo {}` asks about "xargs -I{} echo {}";
+				// with the word apart (-I {}) it runs.
+				return nil, false
+			}
 			if val == "" {
 				i++
 				if i >= len(argv) {

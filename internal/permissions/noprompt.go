@@ -148,6 +148,21 @@ func askMessage(q Query, v Verdict) string {
 			if why := variableReason(q.Resource); why != "" {
 				return why
 			}
+			if q.PrintMode {
+				// A find that runs commands or writes, then a command
+				// substitution, come before the path (Claude Code
+				// 2.1.358 -p, live, parity run oddguard: `rm $(echo
+				// x)`, `rm -rf "sub2/$(echo x)"`, `find . -delete`).
+				if act := findAction(q.Resource); act != "" {
+					return findActionText(act)
+				}
+				if why := substitutionReason(q.Resource); why != "" {
+					return why
+				}
+				if uncheckedTextReason(q.Resource) == quotedReason {
+					return quotedReason
+				}
+			}
 			// A write outside the working directories is named the same
 			// way (Claude Code 2.1.351 -p, live: `touch /var/tmp/x`
 			// refused with "touch in '/var/tmp/x' needs approval. The

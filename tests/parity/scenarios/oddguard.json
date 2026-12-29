@@ -1,13 +1,13 @@
 {
   "name": "oddguard",
-  "description": "Bash: rm whose target is a command substitution, commands that end inside $( ${ $(( or a quote, a backtick or a backslash, beside the ordinary removals that run. Variants: with an allow rule for Bash, without one, without one in acceptEdits, with one in dontAsk, with rules on the commands only.",
+  "description": "Bash: rm whose target is a command substitution, commands that end inside $( ${ $(( or a quote, a backtick or a backslash, beside the ordinary removals that run; find with an action that runs commands or deletes, substitutions in a path or a redirection, and xargs. Variants: with an allow rule for Bash, without one, without one in acceptEdits, with one in dontAsk, with rules on the commands only (rm, echo, cat, find). `ls sub` stands between the groups so that no variant has twenty refusals in a row.",
   "prompt": "parity oddguard: go",
   "modes": [
     "stream-json"
   ],
   "args": [
     "--allowedTools",
-    "Bash,Read"
+    "Read"
   ],
   "timeout": 240,
   "script": {
@@ -158,7 +158,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "rm -rf build"
+                "command": "ls sub"
               }
             }
           ]
@@ -177,7 +177,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "rm \"$f\""
+                "command": "rm -rf build"
               }
             }
           ]
@@ -196,7 +196,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "rm $(echo x)"
+                "command": "rm \"$f\""
               }
             }
           ]
@@ -215,7 +215,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "rm -f $(echo x)"
+                "command": "rm $(echo x)"
               }
             }
           ]
@@ -234,7 +234,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "rm -rf \"sub2/$(echo x)\""
+                "command": "rm -f $(echo x)"
               }
             }
           ]
@@ -253,7 +253,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "rmdir $(echo x)"
+                "command": "rm -rf \"sub2/$(echo x)\""
               }
             }
           ]
@@ -272,7 +272,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "find . -name '*.nosuch' -delete"
+                "command": "rmdir $(echo x)"
               }
             }
           ]
@@ -291,7 +291,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "echo $(date"
+                "command": "find . -name '*.nosuch' -delete"
               }
             }
           ]
@@ -310,7 +310,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "echo ${X"
+                "command": "ls sub"
               }
             }
           ]
@@ -329,7 +329,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "echo $((1+"
+                "command": "echo $(date"
               }
             }
           ]
@@ -348,7 +348,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "rm -rf sub $(date"
+                "command": "echo ${X"
               }
             }
           ]
@@ -367,7 +367,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "echo ok; rm -rf sub \"$(date"
+                "command": "echo $((1+"
               }
             }
           ]
@@ -386,7 +386,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "echo \"unterminated"
+                "command": "rm -rf sub $(date"
               }
             }
           ]
@@ -405,7 +405,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "echo `date"
+                "command": "echo ok; rm -rf sub \"$(date"
               }
             }
           ]
@@ -424,7 +424,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "echo hi \\"
+                "command": "echo \"unterminated"
               }
             }
           ]
@@ -443,7 +443,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "cat notes.txt \\"
+                "command": "echo `date"
               }
             }
           ]
@@ -462,7 +462,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "echo hi \\\\"
+                "command": "echo hi \\"
               }
             }
           ]
@@ -481,6 +481,234 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
+                "command": "cat notes.txt \\"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s25-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 25,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo hi \\\\"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s26-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 26,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls sub"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s27-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 27,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "find . -name '*.nosuch' -exec cat {} \\;"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s28-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 28,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "find . -name '*.nosuch'"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s29-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 29,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo $(echo sub)"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s30-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 30,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "rm sub2/$(echo x)"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s31-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 31,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "mkdir \"nosuchdir/$(echo x)\""
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s32-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 32,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo x > \"nosuchdir/$(echo x)\""
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s33-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 33,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls | xargs -I{} echo {}"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s34-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 34,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls | xargs -I {} echo {}"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s35-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 35,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo y | xargs echo"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s36-Bash",
+        "match": {
+          "prompt": "parity oddguard",
+          "step": 36,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
                 "command": "echo 'x"
               }
             }
@@ -491,7 +719,7 @@
         "name": "final",
         "match": {
           "prompt": "parity oddguard",
-          "step": 25,
+          "step": 37,
           "tools": true
         },
         "reply": {
@@ -511,20 +739,18 @@
   },
   "variants": [
     {
-      "name": "allowed"
-    },
-    {
-      "name": "norule",
+      "name": "allowed",
       "args": [
         "--allowedTools",
-        "Read"
+        "Bash"
       ]
+    },
+    {
+      "name": "norule"
     },
     {
       "name": "accept-norule",
       "args": [
-        "--allowedTools",
-        "Read",
         "--permission-mode",
         "acceptEdits"
       ]
@@ -533,7 +759,7 @@
       "name": "dontask",
       "args": [
         "--allowedTools",
-        "Bash,Read",
+        "Bash",
         "--permission-mode",
         "dontAsk"
       ]
@@ -542,7 +768,7 @@
       "name": "prefix",
       "args": [
         "--allowedTools",
-        "Bash(rm:*),Bash(echo:*),Bash(cat:*),Read"
+        "Bash(rm:*),Bash(echo:*),Bash(cat:*),Bash(find:*)"
       ]
     }
   ]
