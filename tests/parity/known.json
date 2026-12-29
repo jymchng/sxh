@@ -627,10 +627,10 @@
  {
   "id": "c-agent-race",
   "class": "c",
-  "field": "^(stdout\\.sequence|stdout\\[result/success#\\d+\\]\\.(permission_denials\\(len\\)|modelUsage\\.[^.]+\\.(inputTokens|outputTokens)|model_usage_since_last_result\\.[^.]+\\.(inputTokens|outputTokens)))$",
-  "run": "^((agent|teams)\\.stream-json|oddagent/(bg\\.stream-json|sdk\\.sdk)|oddrefuse/(sub|mate)-(pp|ppset)\\.stream-json|oddrefuse/(sub|mate)-sdkset\\.sdk)$",
+  "field": "^stdout\\.sequence$",
+  "run": "^(agent|teams)\\.stream-json$",
   "title": "Whether the background agent or the main turn answers first",
-  "note": "The stub answers the subagent's and the main turn's requests at once, so which ends first is a race; the rule is the same since classa (2026-12-18): a turn that ends while a background agent runs has its result held and written before the next result or at the end of the run (Claude Code 2.1.351 probed with a subagent reply 2.5 s slow: main text, subagent text, task_updated, task_notification, init, the notification turn's text, then both results; captures cc-2.1.351/classa/held-result.jsonl). Each program's sequence in these runs is one of the two orders. Since 2026-12-29 both programs write a background agent's lines as they happen (oddagent, oddrefuse), so the place of the lead's text and of its result among the agent's lines is the same race, and in an SDK run (result written at once) so is what the first result counts: the requests the agent had finished by then (modelUsage, model_usage_since_last_result; the run's totals are equal) and the calls it had been refused by then (permission_denials; a refusal between the two turns is in neither result on both sides). Each stream's own order is asserted by cmd/sxh TestStreamJSONAgentLinesAsTheyHappen and TestSDKFollowsBackgroundAgent.",
+  "note": "The stub answers the subagent's and the main turn's requests at once, so which ends first is a race; the rule is the same since classa (2026-12-18): a turn that ends while a background agent runs has its result held and written before the next result or at the end of the run (Claude Code 2.1.351 probed with a subagent reply 2.5 s slow: main text, subagent text, task_updated, task_notification, init, the notification turn's text, then both results; captures cc-2.1.351/classa/held-result.jsonl). Each program's sequence in these runs is one of the two orders.",
   "location": "cmd/sxh/headless.go (holdResult)"
  },
  {
