@@ -872,6 +872,13 @@ func (c *sdkCtl) serveHook(w http.ResponseWriter, r *http.Request, cid string) {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<20))
 	var input map[string]any
 	_ = json.Unmarshal(body, &input)
+	if ev, _ := input["hook_event_name"].(string); ev == "PreToolUse" && input["agent_id"] == nil {
+		// A subagent's calls are not waited for: their lines are written
+		// later, if at all.
+		if id, _ := input["tool_use_id"].(string); id != "" {
+			c.awaitCall(r.Context(), id)
+		}
+	}
 	req := map[string]any{"subtype": "hook_callback", "callback_id": cid, "input": input}
 	if tu, ok := input["tool_use_id"].(string); ok {
 		req["tool_use_id"] = tu

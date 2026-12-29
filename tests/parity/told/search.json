@@ -33,7 +33,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "touch -d '2020-01-01' b.txt; touch -d '2021-01-01' a.txt; touch -d '2019-01-01' sub/c.txt; touch -d '2022-01-01' 'sp ace.txt' x.js y.ts; echo ok",
+        "command": "touch -d '2020-01-01' b.txt; touch -d '2021-01-01' a.txt; touch -d '2019-01-01' sub/c.txt; touch -d '2022-01-01' 'sp ace.txt' x.js; touch -d '2023-01-01' y.ts; echo ok",
         "description": "d"
        }
       }
