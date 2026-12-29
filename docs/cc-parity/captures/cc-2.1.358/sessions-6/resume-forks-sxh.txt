@@ -1,0 +1,11 @@
+  Resume session
+  ⌕ type to search
+    ws
+  ❯ say hi (Branch 2)
+    21 minutes ago · HEAD · 28.9KB
+    say hi (Branch)
+    21 minutes ago · HEAD · 28.5KB
+    say hi
+    21 minutes ago · HEAD · 90.4KB
+  space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to
+  rename · ctrl+e to archive · esc to close

@@ -386,8 +386,6 @@ Besides these, `"command:<name>"` runs the slash command `/<name>` (for example 
 | `resume:preview` | `space` | `resume` | Preview the highlighted session |
 | `resume:archive` | `ctrl+e` | `resume` | Archive the highlighted session |
 | `resume:show_archived` | `ctrl+s` | `resume` | Show or hide archived sessions |
-| `resume:expand` | `right` | `resume` | Expand a session's forks |
-| `resume:collapse` | `left` | `resume` | Collapse a session's forks |
 | `select:prev` | `up`, `ctrl+p` | `rewind-confirm` | Previous option |
 | `select:next` | `down`, `ctrl+n` | `rewind-confirm` | Next option |
 | `select:accept` | `enter` | `rewind-confirm` | Choose the highlighted option |

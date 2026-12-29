@@ -787,6 +787,25 @@ Owner decisions on the command audit (2026-12-09):
   resume hint has Claude Code's form, plus the " (still running)" suffix
   and the line saying the session keeps running in sxh-daemon, because an
   sxh session outlives the terminal.
+- **`/exit` never repeats a prompt text** (2026-12-29). Claude Code
+  2.1.358 repeats the launch flags in the resume line
+  (`claude --permission-mode default --resume <id>`), and sxh does the
+  same, by the same rule: a flag whose value a shell would not read as
+  itself is left out whole, so inline JSON (`--settings`, `--mcp-config`,
+  `--agents`) is never printed. Claude Code still repeats
+  `--system-prompt` and `--append-system-prompt` when the text is one
+  plain word; sxh never repeats these two, since a prompt may hold a
+  secret and the line stays in the terminal's scrollback. sxh's own
+  launch flags (`--socket`, `--daemon-settings`, …) are repeated by the
+  same rule.
+- **`/resume` offers `ctrl+e to archive`** (2026-12-29). Claude Code
+  2.1.358's hint is `space to preview · enter to resume · ctrl+a to show
+  all projects · ctrl+b to only show current branch · ctrl+r to rename ·
+  esc to close`. sxh adds `ctrl+e to archive` (and `ctrl+s to show
+  archived` once a session is archived): archiving a session is the
+  daemon's way to put it away, and the picker is where one does it. The
+  `→ to expand` of sxh's fork groups is gone: Claude Code lists each
+  fork as a row of its own, and so does sxh.
 - **Skill and command names follow Claude Code's precedence**, one rule
   for every source. A user skill beats a project skill, any skill beats a
   legacy command file, and your own skill or command beats a bundled skill
