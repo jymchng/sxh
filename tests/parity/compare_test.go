@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/tests/parity/stub"
 )
@@ -187,5 +188,29 @@ func TestSignalTagNormalized(t *testing.T) {
 	b := n.text(`[sxh:unrecognized_model] {"model":"gpt-4","query_source":"sdk"}`)
 	if a != b || !strings.HasPrefix(a, "[<product>:unrecognized_model]") {
 		t.Fatalf("%q / %q", a, b)
+	}
+}
+
+// TestRunZone: no run crosses midnight in its own time zone.
+func TestRunZone(t *testing.T) {
+	for at, want := range map[string]string{
+		"2026-12-28T12:00:00Z": "UTC", "2026-12-28T23:44:00Z": "UTC", "2026-12-28T23:46:00Z": "Etc/GMT+6",
+		"2026-12-28T23:59:59Z": "Etc/GMT+6", "2026-12-29T00:00:00Z": "UTC",
+	} {
+		now, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		z := runZone(now)
+		if z != want {
+			t.Errorf("%s: zone %s, want %s", at, z, want)
+		}
+		loc, err := time.LoadLocation(z)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a, b := now.In(loc), now.In(loc).Add(15*time.Minute); a.Day() != b.Day() {
+			t.Errorf("%s: midnight falls into the run in %s", at, z)
+		}
 	}
 }
