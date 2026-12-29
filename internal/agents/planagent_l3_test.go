@@ -8,6 +8,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
+	"github.com/sxh-io/sxh/internal/settings"
 )
 
 // An agent whose file says `permissionMode: plan`, started from a
@@ -57,6 +58,12 @@ func TestPlanAgentIsToldPlanMode(t *testing.T) {
 // "Cannot write to <path> while in plan mode." sxh did not offer the
 // tool there and answered "No such tool available".
 func TestPlanAgentExitPlanModeInAPrintRun(t *testing.T) {
+	// A print run denies instead of prompting (cmd/sxh launch flags).
+	file := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(file, []byte(`{"permissions":{"denyInsteadOfPrompting":true}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(settings.EnvUserFile, file)
 	h := start(t, allowTools)
 	if err := os.MkdirAll(h.userDir, 0o755); err != nil {
 		t.Fatal(err)
