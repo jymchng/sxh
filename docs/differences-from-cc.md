@@ -1636,6 +1636,11 @@ are:
   sxh keeps the stricter reading, so rules and overrides written before
   the folder named the skill keep their hold. Deny and allow rules are
   read as Claude Code reads them (knowledge/07, "A skill's two names").
+- the end of a streamable-HTTP MCP session: sxh sends one `DELETE`
+  with the session id when it closes the client, the protocol's own
+  way to end a session; Claude Code 2.1.358 sends none (live, case
+  mc11; knowledge/08, "SSE and WebSocket servers on localhost"; kept,
+  2026-12-29);
 - a skill whose frontmatter `name` holds a tab or another control
   character, a hidden format character (a bidi mark, a zero-width
   space) or an angle bracket is refused with a line that names it.

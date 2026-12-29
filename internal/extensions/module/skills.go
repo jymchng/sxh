@@ -645,6 +645,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 		l.m.armPluginMonitors(ctx, l.sessionID, l.snap, sk.Name) // BG-20: on-skill-invoke
 	}
 	out := builtin.LoadedSkill{Name: sk.Name, Dir: sk.Dir, Path: sk.Path, Source: skillSourceLabel(sk), AllowedTools: len(sk.AllowedTools)}
+	out.Command = strings.HasSuffix(sk.Path, ".md") && filepath.Base(sk.Path) != "SKILL.md"
 	cc, inCall := tools.CallFrom(ctx)
 	run := extensions.ShellFunc(nil)
 	if inCall && l.sessionID != "" {
