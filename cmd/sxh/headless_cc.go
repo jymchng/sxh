@@ -5,6 +5,8 @@ import (
 	"crypto/sha1"
 	"encoding/json"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/ccprompt"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/handback"
@@ -15,7 +17,6 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/sxh-io/sxh/internal/permissions"
 	"strings"
 	"time"
 
@@ -332,6 +333,10 @@ type ccCall struct {
 	// missing: the call named a tool the session does not have (its
 	// result is "No such tool available").
 	missing bool
+	// onlyReads: the daemon's word that a shell call only reads
+	// (only_reads of the tool_call item). For the count of tool_calls
+	// only; no permission decision reads it.
+	onlyReads bool
 }
 
 // ccToolCalls is Claude Code 2.1.351's tool_calls of a result, written
@@ -363,15 +368,12 @@ var readOnlyTools = map[string]bool{
 // readOnlyBash reports a Bash call whose command only reads: Claude
 // Code 2.1.358 counts it as read_only, run or refused (live, parity
 // scenario oddkinds: `ls /etc` refused for its path is read_only,
-// `echo $HOME` that ran is may_change).
+// `echo $HOME` that ran is may_change). The daemon says so in the call's
+// item (only_reads, feature tool_call_only_reads): the client does not
+// read shell commands (ARCH-01). An older daemon says nothing and the
+// call counts as may_change, the more careful of the two.
 func readOnlyBash(call ccCall) bool {
-	if call.name != "Bash" {
-		return false
-	}
-	var in struct {
-		Command string `json:"command"`
-	}
-	return json.Unmarshal(call.input, &in) == nil && permissions.ReadOnlyShellKind(in.Command)
+	return call.name == "Bash" && call.onlyReads
 }
 
 // toolCallCounts is the result's tool_calls: nil when no call was refused.
@@ -1805,7 +1807,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			args = json.RawMessage(`{}`)
 		}
 		var resp struct {
-			ResponseID string `json:"response_id"`
+			ResponseID string          `json:"response_id"`
+			CalledAs   string          `json:"called_as"`
+			CalledArgs json.RawMessage `json:"called_arguments"`
+			OnlyReads  bool            `json:"only_reads"`
 		}
 		_ = json.Unmarshal(it.Content, &resp)
 		c.written[it.ID] = true
@@ -1815,8 +1820,8 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		if _, seen := c.calls[id]; !seen && parent == nil {
 			c.mainCalls = append(c.mainCalls, id)
 		}
-		c.calls[id] = ccCall{name: name, input: args}
-		r.emit(assistant(resp.ResponseID, map[string]any{"type": "tool_use", "id": id, "name": name, "input": args}))
+		c.calls[id] = ccCall{name: name, input: args, onlyReads: resp.OnlyReads}
+		r.emit(assistant(resp.ResponseID, toolUseAsCalled(id, name, args, resp.CalledAs, resp.CalledArgs)))
 		if parent == nil {
 			r.ccStreamFlush(false)
 		}
@@ -2323,9 +2328,54 @@ func (r headlessRun) warnUnknownModel(ctx context.Context) {
 		return
 	}
 	if msg := unknownModelLine(ml); msg != "" {
-		fmt.Fprintln(r.errw, msg)
+		// The sentence is for a reader: json and stream-json output
+		// get the signal line alone (Claude Code 2.1.358, live:
+		// --model gpt-4 in the three formats).
+		if r.format == formatText {
+			fmt.Fprintln(r.errw, msg)
+		}
 		fmt.Fprintln(r.errw, unrecognizedModelSignal(ml.Session.Model))
+		return
 	}
+	if r.format == formatText {
+		if msg := modelNotice(ml, time.Now()); msg != "" {
+			fmt.Fprintln(r.errw, msg)
+		}
+	}
+}
+
+// modelNotice is Claude Code 2.1.358's stderr line of a text -p run
+// for a Claude model that is retired, soon to be, or replaced by the
+// latest Opus ("" otherwise, and on a provider that does not speak the
+// Anthropic API, whose models are its own). Live, one run a model id:
+// docs/cc-parity/captures/cc-2.1.358/model-notices.
+func modelNotice(ml client.ModelList, now time.Time) string {
+	if ml.Session == nil || !anthropicKind(ml) {
+		return ""
+	}
+	asked := ml.Session.Configured
+	if asked == "" {
+		asked = ml.Session.Model
+	}
+	if _, ok := claudemodel.LegacyRemap(asked); ok {
+		if ml.Session.Model == asked {
+			return "" // kept: the provider lists it, or the switch is set
+		}
+		return "⚠ " + asked + " is automatically remapped to " + ccprompt.ModelName(ml.Session.Model) +
+			" (the latest Opus). Set CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP=1 to keep the requested model."
+	}
+	return claudemodel.RetirementNotice(asked, now)
+}
+
+// anthropicKind reports a session whose provider speaks the Anthropic
+// API.
+func anthropicKind(ml client.ModelList) bool {
+	for _, p := range ml.Providers {
+		if p.Name == ml.Session.Provider {
+			return p.Type == "anthropic"
+		}
+	}
+	return false
 }
 
 // unrecognizedModelSignal is the line Claude Code 2.1.337 (a4e) writes
@@ -2348,7 +2398,7 @@ func unknownModelLine(ml client.ModelList) string {
 	if _, ok := ml.Find(provider, model); ok {
 		return ""
 	}
-	listed := false
+	listed, builtIn := false, false
 	for _, m := range ml.Models {
 		if m.Provider == provider {
 			listed = true
@@ -2362,12 +2412,20 @@ func unknownModelLine(ml client.ModelList) string {
 			return ""
 		}
 		// A list that is not complete (no configured or discovered
-		// models: only the default model) cannot say a model is unknown.
+		// models: only the default model) cannot say a model is
+		// unknown. A provider that speaks the Anthropic API is then
+		// asked Claude Code's own list of Claude model ids (2.1.358,
+		// live: claude-opus-5-7, claude-2.1, gpt-4 and my-opus-proxy are
+		// not recognized, claude-3-haiku-20240307 is). Any other kind of
+		// provider serves models of its own: no line.
 		if !p.Authoritative {
-			return ""
+			if p.Type != "anthropic" || claudemodel.Recognized(model) {
+				return ""
+			}
+			builtIn = true
 		}
 	}
-	if !listed {
+	if !listed && !builtIn {
 		return ""
 	}
 	// Claude Code 2.1.337 (unknown-model notice M, suggestion h): at
@@ -3288,4 +3346,18 @@ var turnLimitNote = regexp.MustCompile(`^NOTE: this agent stopped at its (\d+)-t
 // session does not have.
 func noSuchTool(out string) bool {
 	return strings.HasPrefix(strings.TrimPrefix(out, "<tool_use_error>"), "Error: No such tool available: ")
+}
+
+// toolUseAsCalled is the tool_use block of the output: a call the model
+// made by an older name of the tool is printed as it was made (Claude
+// Code 2.1.358, live, parity run oddtools: KillShell {"shell_id":"x"}
+// stays KillShell in the stream-json output).
+func toolUseAsCalled(id, name string, args json.RawMessage, calledAs string, calledArgs json.RawMessage) map[string]any {
+	if calledAs != "" {
+		name = calledAs
+		if len(calledArgs) > 0 {
+			args = calledArgs
+		}
+	}
+	return map[string]any{"type": "tool_use", "id": id, "name": name, "input": args}
 }

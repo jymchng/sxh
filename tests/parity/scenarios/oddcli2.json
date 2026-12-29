@@ -7,7 +7,9 @@
   ],
   "timeout": 60,
   "files": {
-    "notes.txt": "alpha\n"
+    "notes.txt": "alpha\n",
+    "b.txt": "beta\n",
+    "sub/one.txt": "1\n"
   },
   "script": {
     "rules": [
@@ -400,6 +402,640 @@
       ],
       "modes": [
         "text"
+      ]
+    },
+    {
+      "name": "model-retired",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--model",
+        "claude-3-5-haiku-20241022"
+      ],
+      "modes": [
+        "text",
+        "json"
+      ]
+    },
+    {
+      "name": "model-soon",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--model",
+        "claude-opus-4-5"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-remap",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--model",
+        "claude-opus-4-1"
+      ],
+      "modes": [
+        "text",
+        "json"
+      ]
+    },
+    {
+      "name": "model-opus4",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--model",
+        "claude-opus-4"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-claude3",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--model",
+        "claude-3-haiku-20240307"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-unknown-stream",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--model",
+        "gpt-4"
+      ],
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "model-unknown-claude",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--model",
+        "claude-opus-5-7"
+      ],
+      "modes": [
+        "text",
+        "json"
+      ]
+    },
+    {
+      "name": "model-dated",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--model",
+        "claude-opus-5-6-20261001"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "deny-settings",
+      "args": [],
+      "settings": {
+        "permissions": {
+          "deny": [
+            "NoSuch",
+            "LS",
+            "Read(x)"
+          ],
+          "ask": [
+            "Zed"
+          ],
+          "allow": [
+            "Nope",
+            "Bash"
+          ]
+        }
+      },
+      "modes": [
+        "text",
+        "json"
+      ]
+    },
+    {
+      "name": "deny-settings-cli",
+      "args": [
+        "--disallowedTools",
+        "NoSuch",
+        "Other"
+      ],
+      "settings": {
+        "permissions": {
+          "deny": [
+            "NoSuch",
+            "LS",
+            "Read(x)"
+          ],
+          "ask": [
+            "Zed"
+          ],
+          "allow": [
+            "Nope",
+            "Bash"
+          ]
+        }
+      },
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "deny-flag-settings",
+      "args": [
+        "--settings",
+        "{\"permissions\": {\"deny\": [\"NoSuch2\"]}}"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "disallowed-unknown-json",
+      "args": [
+        "--disallowedTools",
+        "NoSuch",
+        "Bash(echo"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "budget-big",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--max-budget-usd",
+        "5"
+      ],
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "mcp-dead-http",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--mcp-config",
+        "{\"mcpServers\": {\"h\": {\"type\": \"http\", \"url\": \"http://127.0.0.1:9/mcp\"}}}"
+      ],
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "mcp-dead-exit",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--mcp-config",
+        "{\"mcpServers\": {\"e\": {\"command\": \"false\"}}}"
+      ],
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "verbose-text",
+      "args": [
+        "--allowedTools",
+        "Bash",
+        "--verbose"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "chapters-on",
+      "args": [],
+      "prompt": "parity chapters: go",
+      "env": {
+        "CLAUDE_CODE_ENABLE_CHAPTERS": "1"
+      },
+      "script": {
+        "rules": [
+          {
+            "name": "mark",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Marking."
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "Setting up",
+                    "summary": "First steps of the work"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "mark2",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "A title that is far longer than the forty characters the schema asks for"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "summary": "no title"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "done",
+            "match": {
+              "prompt": "parity chapters",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Chapters marked."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "modes": [
+        "text",
+        "stream-json"
+      ]
+    },
+    {
+      "name": "chapters-off",
+      "args": [],
+      "prompt": "parity chapters: go",
+      "script": {
+        "rules": [
+          {
+            "name": "mark",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Marking."
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "Setting up",
+                    "summary": "First steps of the work"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "mark2",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "A title that is far longer than the forty characters the schema asks for"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "summary": "no title"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "done",
+            "match": {
+              "prompt": "parity chapters",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Chapters marked."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "chapters-tui",
+      "args": [],
+      "prompt": "parity chapters: go",
+      "env": {
+        "CLAUDE_CODE_ENABLE_CHAPTERS": "1"
+      },
+      "script": {
+        "rules": [
+          {
+            "name": "mark",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Marking."
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "Setting up",
+                    "summary": "First steps of the work"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "mark2",
+            "match": {
+              "prompt": "parity chapters",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "title": "A title that is far longer than the forty characters the schema asks for"
+                  }
+                },
+                {
+                  "type": "tool_use",
+                  "name": "MarkChapter",
+                  "input": {
+                    "summary": "no title"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "done",
+            "match": {
+              "prompt": "parity chapters",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Chapters marked."
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "preset": "ask"
+        },
+        {
+          "wait": "Chapters marked",
+          "timeout": 60
+        },
+        {
+          "settle": 1500
+        },
+        {
+          "capture": "marked"
+        }
+      ],
+      "modes": [
+        "tui"
+      ]
+    },
+    {
+      "name": "at-two",
+      "args": [
+        "--allowedTools",
+        "Bash"
+      ],
+      "prompt": "parity oddcli2: read @notes.txt and @b.txt",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "at-dir",
+      "args": [
+        "--allowedTools",
+        "Bash"
+      ],
+      "prompt": "parity oddcli2: list @sub",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "at-file-tui",
+      "args": [
+        "--allowedTools",
+        "Bash"
+      ],
+      "prompt": "parity oddcli2: read @notes.txt",
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "type": "parity oddcli2: read @notes.txt "
+        },
+        {
+          "settle": 800
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "wait": "answer",
+          "timeout": 60
+        },
+        {
+          "settle": 1500
+        },
+        {
+          "capture": "read"
+        }
+      ],
+      "modes": [
+        "tui"
+      ]
+    },
+    {
+      "name": "deny-malformed",
+      "args": [],
+      "settings": {
+        "permissions": {
+          "deny": [
+            "bash(ls)",
+            "Bash(",
+            "NoSuch"
+          ],
+          "allow": [
+            "read"
+          ]
+        }
+      },
+      "modes": [
+        "text"
+      ]
+    },
+    {
+      "name": "model-retired-tui",
+      "args": [
+        "--model",
+        "claude-3-5-haiku-20241022"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "start"
+        }
+      ],
+      "modes": [
+        "tui"
+      ]
+    },
+    {
+      "name": "model-soon-tui",
+      "args": [
+        "--model",
+        "claude-opus-4-5"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "start"
+        }
+      ],
+      "modes": [
+        "tui"
+      ]
+    },
+    {
+      "name": "model-remap-tui",
+      "args": [
+        "--model",
+        "claude-opus-4-1"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "start"
+        }
+      ],
+      "modes": [
+        "tui"
+      ]
+    },
+    {
+      "name": "model-unknown-claude-tui",
+      "args": [
+        "--model",
+        "claude-opus-5-7"
+      ],
+      "tui": [
+        {
+          "preset": "start"
+        },
+        {
+          "settle": 2000
+        },
+        {
+          "capture": "start"
+        }
+      ],
+      "modes": [
+        "tui"
       ]
     }
   ]

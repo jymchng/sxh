@@ -72,6 +72,9 @@ func init() {
 	// end-conversation.txt): the boxed notice says the conversation
 	// ended.
 	RegisterTool("EndConversation", ToolRenderer{Title: "EndConversation", Hidden: true})
+	// Nor for MarkChapter's (2.1.358 with CLAUDE_CODE_ENABLE_CHAPTERS,
+	// live, parity run oddcli2/chapters-tui).
+	RegisterTool("MarkChapter", ToolRenderer{Title: "MarkChapter", Hidden: true})
 	// Nor for ToolSearch's (2.1.358, live: a `select:` query and a
 	// keyword query, brief and detailed views).
 	RegisterTool("ToolSearch", ToolRenderer{Title: "ToolSearch", Hidden: true})

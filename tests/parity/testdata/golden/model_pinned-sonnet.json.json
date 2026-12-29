@@ -552,11 +552,11 @@
  "exit_code": 0,
  "stdout": {
   "api_error_status": null,
-  "duration_api_ms": 104,
-  "duration_ms": 883,
+  "duration_api_ms": 296,
+  "duration_ms": 892,
   "fast_mode_disabled_reason": "sdk_opt_in_required",
   "fast_mode_state": "off",
-  "first_content_frame_ms": 793,
+  "first_content_frame_ms": 791,
   "is_error": false,
   "modelUsage": {
    "x-sonnet[1m]": {
@@ -610,10 +610,10 @@
   },
   "subtype": "success",
   "terminal_reason": "completed",
-  "time_to_request_ms": 773,
+  "time_to_request_ms": 594,
   "total_cost_usd": 0.0006000000000000001,
-  "ttft_ms": 794,
-  "ttft_stream_ms": 793,
+  "ttft_ms": 792,
+  "ttft_stream_ms": 788,
   "type": "result",
   "usage": {
    "cache_creation": {
@@ -639,5 +639,5 @@
   },
   "uuid": "\u003cuuid\u003e"
  },
- "stderr": "[claude-code:unrecognized_model] {\"model\":\"x-sonnet[1m]\",\"query_source\":\"sdk\"}"
+ "stderr": "[\u003cproduct\u003e:unrecognized_model] {\"model\":\"x-sonnet[1m]\",\"query_source\":\"sdk\"}"
 }

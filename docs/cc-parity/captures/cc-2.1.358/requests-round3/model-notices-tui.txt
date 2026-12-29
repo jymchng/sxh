@@ -1,0 +1,49 @@
+## oddcli2_model-retired-tui.tui (screen "start", empty rows cut)
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Haiku 3.5 · API Usage Billing
+ ▝▝   ▝▝   <run>/ws
+⚠ Claude 3.5 Haiku retired February 19, 2026 · /model to switch
+                             ⚠ Claude 3.5 Haiku was retired on February 19, 2026. Consider switching to a newer model.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+## oddcli2_model-soon-tui.tui (screen "start", empty rows cut)
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 4.5 · API Usage Billing
+ ▝▝   ▝▝   <run>/ws
+⚠ Claude Opus 4.5 retires January 22, 2027 · /model to switch
+                                                                                                      ● high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents
+## oddcli2_model-remap-tui.tui (screen "start", empty rows cut)
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 4.1 · API Usage Billing
+ ▝▝   ▝▝   <run>/ws
+⚠ Claude Opus 4.1 now runs as the latest Opus · /model to change
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+                                                                                                    ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents
+## oddcli2_model-unknown-claude-tui.tui (screen "start", empty rows cut)
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  claude-opus-5-7 · API Usage Billing
+ ▝▝   ▝▝   <run>/ws
+⚠ Model "claude-opus-5-7" isn't recognized · context assumed to be 1m tokens · update Claude Code, or see
+  https://code.claude.com/docs/en/model-config
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky actions and
+▎ prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+                                                                                                      ● high · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents

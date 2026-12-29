@@ -315,6 +315,14 @@ func (c *Catalog) Resolve(ctx context.Context, provider, model string) (info Mod
 			}
 		}
 	}
+	if low := strings.ToLower(strings.TrimSpace(model)); low != model && s.Type == "anthropic" &&
+		!claudemodel.IsAlias(model) && claudemodel.Recognized(low) {
+		// A Claude model id in another case is the id (Claude Code
+		// 2.1.358, live, parity run oddcli/model-odd9: --model
+		// CLAUDE-OPUS-5-6 sends claude-opus-5-6). A name it does not
+		// recognize is sent as typed.
+		return c.Resolve(ctx, provider, low)
+	}
 	if id, ok := c.claudeAlias(ctx, s, ms, model, false); ok {
 		for _, m := range ms {
 			if m.ID == id {
@@ -323,7 +331,50 @@ func (c *Catalog) Resolve(ctx context.Context, provider, model string) (info Mod
 		}
 		return c.synth(s, id, ""), true, auth
 	}
+	if id, ok := c.legacyRemap(ctx, s, ms, model); ok {
+		for _, m := range ms {
+			if m.ID == id {
+				return m, true, auth
+			}
+		}
+		return c.synth(s, id, ""), true, auth
+	}
 	return c.synth(s, model, ""), false, auth
+}
+
+// EnvKeepLegacyModel keeps a model id that Claude Code would run as
+// the latest Opus (claudemodel.LegacyRemap).
+const EnvKeepLegacyModel = "CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP"
+
+// legacyRemap is the model that runs in place of an Opus 4 or Opus 4.1
+// id on an anthropic provider, as Claude Code 2.1.358 does (live:
+// `--model claude-opus-4-1` sends claude-opus-5-6 and says
+// "claude-opus-4-1 is automatically remapped to Opus 5.6 (the latest
+// Opus). Set CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP=1 to keep the
+// requested model."). A provider whose list names the id keeps it: the
+// callers look the list up first.
+func (c *Catalog) legacyRemap(ctx context.Context, s *ProviderSpec, ms []ModelInfo, model string) (string, bool) {
+	if s.Type != "anthropic" {
+		return "", false
+	}
+	to, ok := claudemodel.LegacyRemap(model)
+	if !ok {
+		return "", false
+	}
+	if v, _ := netx.LookupFor(ctx)(EnvKeepLegacyModel); envTruthy(v) {
+		return "", false
+	}
+	return c.claudeAlias(ctx, s, ms, to, false)
+}
+
+// envTruthy reads a switch as Claude Code reads its own: 1, true, yes
+// or on, in any case.
+func envTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }
 
 // ResolveAlias is the model id a Claude Code alias (sonnet, best,

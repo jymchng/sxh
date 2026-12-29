@@ -55,6 +55,12 @@ func LookupClaudeModel(model string) (ClaudeModel, bool) {
 		m = m[i:]
 	}
 	m = strings.TrimSuffix(strings.SplitN(m, "@", 2)[0], "-v1:0")
+	switch m {
+	case "claude-opus-4", "claude-sonnet-4":
+		// The id without a minor version (Claude Code 2.1.358, live:
+		// --model claude-opus-4 is told as "Opus 4").
+		m += "-0"
+	}
 	for pass := 0; pass < 2; pass++ {
 		for _, r := range claudeModels {
 			if m == r[0] || m == r[1] {
@@ -95,7 +101,19 @@ func ModelNotice(model string) string {
 	}
 	// The name as /model gives it: "Opus 4.6 (1M context)" for
 	// claude-opus-4-6[1m] (live 2.1.351, parity model/opus-4-6-1m).
-	s := "You are powered by the model named " + ModelName(model) + ". The exact model ID is " + model + "."
+	// Claude Code 2.1.358 (live, parity runs oddcli/model-odd3, odd8 and
+	// oddcli2/model-retired): the 3.5 models are named "Claude 3.5
+	// Sonnet" and "Claude 3.5 Haiku" here (the banner keeps "Haiku
+	// 3.5"), and a model whose window is 1M by itself is given its id
+	// without the [1m] tag (claude-opus-5-6[1m] is "claude-opus-5-6").
+	name, id := ModelName(model), model
+	if v, family, old := strings.Cut(cm.Name, " 3."); old && !strings.Contains(family, " ") {
+		name = "Claude 3." + family + " " + v
+	}
+	if base, long := claudemodel.StripLong(model); base != model && !long {
+		id = base
+	}
+	s := "You are powered by the model named " + name + ". The exact model ID is " + id + "."
 	if cm.KnowledgeCutoff != "" {
 		s += " Assistant knowledge cutoff is " + cm.KnowledgeCutoff + "."
 	}

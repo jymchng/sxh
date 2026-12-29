@@ -280,3 +280,28 @@ func TestHeadlessConversationEnded(t *testing.T) {
 		t.Errorf("assistant message: error %v api_error %v params %v", m["error"], m["api_error"], m["api_error_params"])
 	}
 }
+
+// OWN-122: a print run whose prompt sxh-daemon did not take because
+// the connection was lost never exits 0, in any output format, and
+// says so on stderr.
+func TestLostConnectionAtSubmitNeverExitsZero(t *testing.T) {
+	for _, format := range []string{"", formatJSON, formatStreamJSON} {
+		f := daemonlink.NewFake()
+		f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1", Name: "calc"}}
+		f.SubmitFn = func(string, string, daemonlink.SubmitOptions) (state.Turn, error) {
+			return state.Turn{}, daemonlink.ErrDisconnected
+		}
+		var out, errw bytes.Buffer
+		r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: format, cc: newCCOut("ses-1")}
+		done := make(chan int, 1)
+		go func() { done <- r.run(context.Background(), "hi", make(chan os.Signal)) }()
+		select {
+		case code := <-done:
+			if code == exitOK || !strings.Contains(errw.String(), "sxh: submit: sxh-daemon connection lost") {
+				t.Errorf("format %q: status %d, stderr %q", format, code, errw.String())
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("format %q: the run did not end", format)
+		}
+	}
+}
