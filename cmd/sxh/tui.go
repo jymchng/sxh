@@ -752,6 +752,18 @@ func launch(o *options) int {
 	if code := applySessionFlags(ctx, link, caps, sid, o); code != 0 {
 		return code
 	}
+	// --agent with a name the session has no agent of: Claude Code
+	// 2.1.358 refuses the launch in the terminal too (live, captures
+	// cc-2.1.358/session-marks/agent-unknown.txt: the same line as under
+	// -p, exit 1). Before, sxh started and named the missing agent in
+	// its header.
+	if msg := unknownAgentFlag(ctx, link, sid, o.agent); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+		if !o.cont && !o.resume.set {
+			discardSession(ctx, link, sid) // the session this launch made is not left behind
+		}
+		return exitError
+	}
 	if o.initOnly {
 		return exitOK // --init-only: the Setup and SessionStart hooks ran
 	}
@@ -981,7 +993,7 @@ func launch(o *options) int {
 		hubRows.WaitFor(hubOverviewWait)
 	}
 	info, err := app.Run(runCtx, app.Options{
-		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o),
+		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o), StartAs: startAsAgent,
 		ModeFromFlag: o.permModeFlag,
 		Term:         tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile), NoHistory: o.noPersist, Unsaved: unsaved,

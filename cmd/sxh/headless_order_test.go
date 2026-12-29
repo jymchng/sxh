@@ -129,6 +129,18 @@ func TestForegroundCommandTaskLines(t *testing.T) {
 	if got := lines(); len(got) != 2 || got[0]["task_id"] != "prc_7" || got[1]["task_id"] != "prc_7" {
 		t.Errorf("a process told first: %v", got)
 	}
+	// The daemon's word that a call runs, and its process, may come after
+	// the call's result (a very short command on a busy machine): the
+	// command is not begun again, which would write a task_started line
+	// that nothing ends (seen live, oddbg7, 2026-12-29).
+	r.cc.calls["c8"] = ccCall{name: "Bash", input: json.RawMessage(`{"command":"A=1 &"}`)}
+	r.fgEnd("c8", false)
+	begin("c8", `{"command":"A=1 &"}`)
+	r.fgProcess("c8", "prc_8")
+	r.fgBegin("c5", false) // moved to the background above
+	if len(r.cc.fg.byCall) != 0 || len(r.cc.fg.process) != 0 {
+		t.Errorf("an ended command is watched again: %v %v", r.cc.fg.byCall, r.cc.fg.process)
+	}
 	// Moved before three seconds, or by a daemon that does not tell the
 	// process: its task starts then.
 	fgTaskAfter = time.Hour

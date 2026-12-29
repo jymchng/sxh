@@ -41,6 +41,7 @@ Capability strings (`runtime.capabilities.features`):
 | `stop_records` | a user's stop (`turn.cancel`, `agent.cancel`) keeps the reply so far as an `assistant_message` and records `context {source: "interrupt"}`; a tool running then gets the refusal result (§9.1) |
 | `approval_notes` | the note given with a "Yes" to a tool call (`permission.approve {note}`) is a `context` item of source `approval_note` after the call's result; the model gets it after the result, clients show it as the user's prompt (§9.2) |
 | `tool_result_media` | `tool_result` items may carry `parts` (text, image and document blocks the model received), `read` (a `Read` summary) and `notebook` (a `NotebookEdit` summary) (§2, "Media and read summaries") |
+| `tool_result_mcp` | a `tool_result` item of an MCP tool's call may carry `mcp_error_source`, `structured_content`, `resource_links` and `mcp_meta` (§2, "Results of MCP tools") |
 | `mention_attachments` | the files, folders, MCP resources and agents a prompt names with `@` are read into the turn; `user_message` items carry `attachments`, `mention_images`, `mention_notes` and `mentions` (§8.2) |
 | `image_input` | `turn.submit {input}` takes `{type: "image"}` blocks, inline or sent before with `input.image.upload`; the model gets them as image blocks of the user message (§8.1) |
 | `image_errors` | an image that cannot be sent (damaged, unreadable) no longer refuses the prompt: `input.image.upload` answers with `error`, the `user_message` item's image has `error` instead of `data`, and the model gets `[Image could not be processed: <error>]` in its place (§8.1) |
@@ -460,6 +461,45 @@ mode writes these as Claude Code's `file.notText`, `file.content`,
 `file.truncatedByTokenCap`, `tool_result_meta.file_refusal {reason:
 "too_large", bytes}` and NotebookEdit's `original_file` and
 `updated_file`.
+
+**Results of MCP tools.** Feature `tool_result_mcp`. The `tool_result`
+item of an MCP tool's call carries what the server's answer held beside
+the text:
+
+- `parts`: the blocks the model reads (feature `tool_result_media`),
+  one text block for each of the server's, an image as an image block
+  followed by the file it was saved to. A text block that is empty or
+  white space alone is left out. Audio and a resource's binary content
+  are saved to the session's `tool-results` folder, and their block is
+  the text `[Audio from <server>] Binary content (<type>, <n> bytes)
+  saved to <path>` or `[Resource from <server> at <uri>] Binary content
+  (…) saved to <path>`; a resource that is a picture is the text
+  `[Resource from <server> at <uri>] ` and the image.
+- `structured_content`: the result's `structuredContent`, which is then
+  what the model reads (its JSON without spaces), whatever blocks came
+  with it. One that is not an object makes the call fail with Claude
+  Code's text (`MCP server "<name>" returned a malformed result that
+  failed schema validation: …`).
+- `resource_links`: the result's links to resources, `[{uri, name,
+  title?, description?, mimeType?}]`.
+- `mcp_meta`: the result's `_meta`.
+- `mcp_error_source`, on a failed call: `downstream_error` (the tool
+  answered with `isError`, or the server with a JSON-RPC error),
+  `downstream_unreachable` (a time limit, a connection that closed or
+  was not there: the call may have run), `user_auth` (the server wants a
+  sign-in) or `other`.
+
+A failure with pictures keeps them: `parts` holds its text, then the
+images. The Anthropic adapter sends such a result without `is_error`,
+after a text block `This tool call failed.`, as Claude Code does.
+
+`sxh -p --output-format stream-json` writes these as Claude Code does:
+the message's content is the list of blocks (a structured content: its
+text; a result that says nothing: `(<tool> completed with no output)`),
+`tool_use_result` is the same list, or `{content, structuredContent}`,
+or `{content, resourceLinks?, _meta?}` when the result has links or a
+`_meta`, and `tool_result_meta.mcp_error_source` names the source of a
+failure.
 
 With the feature `tool_allowed_rule`, `allowed_by` is also `"rule_parts"` (a shell
 line of several commands, each allowed by a rule of its own) and

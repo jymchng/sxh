@@ -94,6 +94,10 @@ const (
 	// InterruptSegment is `esc to interrupt`: the cycle hint after the
 	// mode shows only when this hint fits beside it.
 	InterruptSegment = "interrupt"
+	// AgentsLeadSegment is the agents hint of a session that runs in the
+	// background (registered by the hub package): it stands before the
+	// key hints, and `? for shortcuts` is not shown beside it.
+	AgentsLeadSegment = "agents.lead"
 	// TasksSegment is the background-tasks pill (`1 shell`, registered by
 	// the hub package): with it Claude Code shows neither the cycle hint
 	// after a mode nor `? for shortcuts`.
@@ -224,7 +228,7 @@ func parts(c Ctx, segs []Segment) (left []part, right []string) {
 	// (`⏸ manual mode on · /tasks to see subagents · ← for agents`).
 	sub := false
 	for _, p := range left {
-		sub = sub || p.name == "subagents.hint"
+		sub = sub || p.name == "subagents.hint" || p.name == AgentsLeadSegment
 	}
 	if pill || sub {
 		for i := len(fallbacks) - 1; i >= 0; i-- {

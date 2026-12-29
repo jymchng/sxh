@@ -8089,6 +8089,12 @@
     "status": "done",
     "tests": "internal/application: TestNamesTodoTool; internal/runtime/agent: TestCallByAnOlderNameGoesBackAsCalled; cmd/sxh: TestToolUseAsCalled"
   },
+  "TOOL-138": {
+    "impl": "internal/tools/context.go (ReadRoom, WithReadRoom); internal/tools/builtin/read.go (limits, room, largeBytes, tokensAs), read_notebook.go; internal/runtime/agent/hooks.go (Hooks.ReadRoom), loop.go; internal/history/readroom.go (readRoom, contextAtCalls, estimateSince), module.go, compact.go (the usage of the last two responses); cmd/sxh/headless_cc.go (file_refusal part_too_large of a range over the byte limit)",
+    "notes": "Seventh round against Claude Code 2.1.358 (2026-12-29); parity runs oddread3, oddread2, readbig. The room was a fixed 100000 tokens before. A notebook read with allow_large was not probed.",
+    "status": "done",
+    "tests": "internal/tools: TestReadRoom; internal/tools/builtin: TestReadAllowLargeRoom; internal/history: TestContextAtCalls; parity run oddread3"
+  },
   "HEAD-35": {
     "impl": "internal/server/dispatch.go (runtime.health waits for no request); internal/runtime/agent/loop.go (only_reads); cmd/sxh/headless_cc.go (readOnlyBash); cmd/sxh/profile.go (warnCLIRules); internal/mcp/redact.go (RedactURLs)",
     "notes": "A print run outlasts an MCP server that never answers: the liveness probe is not held behind turn.submit on a session's socket. The client reads a Bash call's kind from the daemon (only_reads, feature tool_call_only_reads; ARCH-01). A --disallowedTools rule that is not applied is told in every output format. URL secrets are redacted in MCP server errors; OWN-122",
@@ -8208,6 +8214,12 @@
     "notes": "Sixth round against Claude Code 2.1.358 (2026-12-29); parity runs oddread, oddread2, oddbash, oddbash2, oddedit, oddedit2, oddtools, oddsearch, readbig, sandbox, oddbg3, oddbg7, oddhooks, mcphang/search and the sdk runs.",
     "status": "done",
     "tests": "internal/tools: TestCheckInputIssues, TestExecutorInputIssues, TestExecutorResultDecisionData; internal/shellline: TestNoOutputExpected; internal/tools/builtin: TestReadFileLimits, TestNotebookEditLikeClaudeCode; internal/extensions/module: TestNotLoadedText; internal/interactions: TestQuestionResultTexts; cmd/sxh: TestCCReadResultFields, TestCCBashAndNotebookResultFields, TestCCResultMetaFields, TestCCToolUseMeta, TestCCToolResultObjects"
+  },
+  "HEAD-45": {
+    "impl": "internal/extensions/module/mcp_calls.go (callResultIn, resourceLinks), mcp_images.go (contentParts, blockText, saveMCPBlob), mcp_toolsearch.go (notLoadedFailed once a tool, notLoadedText, filterListedSearch), ops.go (annotation_title); internal/providers/anthropic/anthropic.go (a failure with pictures); internal/runtime/agent/hooks.go (withCaseHint, ServerToolNames, ListingFilters, NoCaseHint), loop.go (toolResultItem); internal/interactions/interactions.go (QuestionAnswer.Partial); internal/tools/builtin/send_message.go; cmd/sxh/headless_cc.go (ccMCPResult, ccMCPError, ccMCPBlocks, ccToolUseMeta, ccShownName, ccToolNames, ccQuestionParts, ccSendInput, ccAllowedByRule), headless_sdk_init.go (sdkQuestionAnswers); docs/protocol/turns.md, interactions.md, extensions.md",
+    "notes": "Seventh round against Claude Code 2.1.358 (2026-12-29); parity runs oddmcp, oddnames, oddsend, sdkask. Features tool_result_mcp, question_partial_answer, mcp_tool_annotation_title. Known difference b-mcp-empty-text-block (a text block that says nothing is not sent) waits for an owner decision.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestMCPCallResultShapes, TestNotLoadedHintOncePerTool; internal/providers/anthropic: TestMCPFailureWithPicture; internal/runtime/agent: TestUnavailableToolCaseHint; internal/interactions: TestPartialAnswer; internal/tools/builtin: TestSendMessageBroadcastRefused; cmd/sxh: TestCCMCPResult, TestCCToolUseMeta, TestCCQuestionParts, TestSDKQuestionAnswers; tests/parity: TestRequestShapes/runs/sdkask"
   },
   "PERM-48": {
     "impl": "internal/permissions/automode.go (autoReviewed), rules.go, check.go (SkillForks); internal/tools/about.go; internal/extensions/module/mcp_skill_version.go",

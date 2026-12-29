@@ -78,10 +78,10 @@
   "id": "c-task-ids",
   "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.(text|content(\\[\\d+\\]\\.text)?)|stdout\\[[^\\]]*\\]\\.(task_id|output_file|agent_id|tasks\\[\\d+\\]\\.task_id|tool_use_result\\.(backgroundTaskId|backgroundOutputPath|agentId|outputFile)))$",
   "cc": "(^|ID: |agentId: |agent_id: |<task-id>|tasks/)(b[0-9a-z]{8}|a[0-9a-f]{16}|a[a-z0-9]+-[0-9a-f]{16})\\b",
-  "sxh": "\\b(prc|ses)_[0-9a-f]+\\b|<ses-id>",
+  "sxh": "\\b(prc|ses)_[0-9a-f]+\\b|<ses-id>|^b[0-9a-f]{8}$",
   "class": "c",
   "title": "Background task ids and output files",
-  "note": "Each program names a background task and its output file its own way: Claude Code a shell task `b` and 8 base-36 characters (output /tmp/claude-<uid>/<project>/<session>/tasks/<id>.output) and an agent `a` and 16 hex digits (its transcript as the task's output); sxh-daemon a process prc_<hex> (~/.sxh/procs/<id>.log) and a subagent session ses_<hex> (its transcript under ~/.sxh/projects/…/subagents/). Checked on the 2026-12-17 full run (scripts: every difference this entry takes was compared with the ids and paths replaced): the texts around them are the same word for word, but for the duration_ms of an agent's task-notification usage (timing). A teammate's agent_id in the spawn result: Claude Code a<name>-<16 hex>, sxh its session id.",
+  "note": "Each program names a background task and its output file its own way: Claude Code a shell task `b` and 8 base-36 characters (output /tmp/claude-<uid>/<project>/<session>/tasks/<id>.output) and an agent `a` and 16 hex digits (its transcript as the task's output); sxh-daemon a process prc_<hex> (~/.sxh/procs/<id>.log) and a subagent session ses_<hex> (its transcript under ~/.sxh/projects/…/subagents/). Checked on the 2026-12-17 full run (scripts: every difference this entry takes was compared with the ids and paths replaced): the texts around them are the same word for word, but for the duration_ms of an agent's task-notification usage (timing). A teammate's agent_id in the spawn result: Claude Code a<name>-<16 hex>, sxh its session id. A foreground command whose process id the run was not told in time has an id made from its call: `b` and 8 hex digits (cmd/sxh fgTaskID).",
   "location": "internal/procs, internal/application/agents* (ids and files)"
  },
  {
@@ -426,23 +426,14 @@
   "location": "internal/permissions, internal/application/automode.go"
  },
  {
-  "id": "a-plan-mode-gateway",
-  "class": "a",
+  "id": "b-plan-mode-gateway",
+  "class": "b",
   "run": "^oddsettings/mode-plan",
   "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\.permission_denials\\[\\d+\\]\\.auto_mode_unchecked)$",
   "title": "oddsettings/mode-plan: a shell command plan mode itself refuses in sxh",
-  "note": "`echo ${FOO:-unset} one` in plan mode: Claude Code hands every command that is not read-only to auto mode's check (behind the stub: \"Auto mode is unavailable: …\", auto_mode_unchecked no_check_in_session). sxh refuses a command it cannot read as harmless with plan mode's own sentence and asks no check (\"plan mode: Bash is not allowed while planning; …\", no auto_mode_unchecked). Not changed: to match, sxh would hand the command to its classifier, which could then allow in plan mode what sxh refuses today; sxh stays the stricter one (knowledge 04).",
+  "note": "`echo ${FOO:-unset} one` in plan mode: Claude Code hands every command that is not read-only to auto mode's check (behind the stub: \"Auto mode is unavailable: …\", auto_mode_unchecked no_check_in_session). sxh refuses a command it cannot read as harmless with plan mode's own sentence and asks no check (\"plan mode: Bash is not allowed while planning; …\", no auto_mode_unchecked). Not changed: to match, sxh would hand the command to its classifier, which could then allow in plan mode what sxh refuses today; sxh stays the stricter one (knowledge 04). Kept by the integration owner: matching would let plan mode run what it refuses now.",
   "location": "internal/permissions, internal/application/automode.go",
   "sxh": "^(denied by permission policy: plan mode: Bash is not allowed while planning|<absent>$)"
- },
- {
-  "id": "a-sdk-message-blocks-sdk",
-  "class": "a",
-  "run": "^(sdk/cron)\\.",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content)$",
-  "title": "sdk/cron: the CronCreate result says where the job lives",
-  "note": "sxh says \"Session-only (not kept across a restart, dies when sxh-daemon exits)\" where Claude Code says \"Session-only (not written to disk, dies when Claude exits)\": sxh's session-only jobs are records in the daemon's store that end when it restarts, so Claude Code's words would be untrue of it (docs/differences-from-cc.md §8, \"Session-only cron jobs\": a recorded difference, without an owner decision of its own). The job's id and the next run's minute are no longer compared (tests/parity/normalize.go).",
-  "location": "internal/tools/builtin/cron.go"
  },
  {
   "id": "c-job-output-race",
@@ -463,13 +454,14 @@
   "location": "internal/application/budget_notice.go"
  },
  {
-  "id": "a-sdk-stream-messages-sdk",
-  "class": "a",
-  "run": "^(sdk/(cron|requeue))\\.",
-  "field": "^(stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.id|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.input|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.name|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.text|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.type|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.partial_json|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.stop_reason|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.text|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.type|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content)$",
-  "title": "SDK runs: partial events of a response that is only a tool call; CronCreate's sentence",
-  "note": "requeue: sxh writes no partial events (stream_event) for a response that is only a tool call, so its first events are those of the text that follows. cron: the sentence the model reads of a session-only task (\"not written to disk, dies when Claude exits\" in Claude Code, \"not kept across a restart, dies when sxh-daemon exits\" in sxh), with the random task id. Fixed in round 6 and gone from here: tool_use_meta on an MCP tool's call and its result as a list of blocks, the tool_use_result of AskUserQuestion and CronCreate, their tool_result_meta (parts, permission_decision), noOutputExpected.",
-  "location": "see the note"
+  "id": "b-cron-session-only",
+  "class": "b",
+  "run": "^sdk/cron\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content)$",
+  "sxh": "Session-only \\(not kept across a restart, dies when",
+  "title": "CronCreate's result says where a session-only job lives",
+  "note": "Claude Code says \"not written to disk, dies when Claude exits\"; sxh's session-only jobs are records in the daemon's store that end when it restarts, so those words would be untrue (docs/differences-from-cc.md, \"Session-only cron jobs\"). Kept by the integration owner.",
+  "location": "internal/tools/builtin/cron.go"
  },
  {
   "id": "b-attribution-shift-mentions",
@@ -1127,19 +1119,10 @@
   "location": "internal/runtime/agent/loop.go immediateCalls, nextFinished"
  },
  {
-  "id": "a-stream-messages-oddorder",
-  "class": "a",
-  "run": "^oddorder/",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result(\\.noOutputExpected)?)$",
-  "title": "oddorder: noOutputExpected of `touch`, and the tool_use_result of an input the schema refuses",
-  "note": "Not about order; the same two differences as a-stream-messages-oddkinds (tool_use_result.noOutputExpected is true in Claude Code for `touch x`, false in sxh) and a-stream-messages-oddbash (the validator's issue list behind \"InputValidationError: \" in Claude Code, the model's sentence in sxh), seen in the scenario added for the order of results. Fields inside tool results: outside the order round's area (OWN-122, 2026-12-29).",
-  "location": "cmd/sxh/headless_cc.go ccToolUseResult"
- },
- {
   "id": "c-hook-async-when",
   "class": "c",
   "run": "^oddhooks/pre-async\\.",
-  "field": "^body\\.messages(\\(len\\)|\\[\\d+\\]\\.(role|content(\\[\\d+\\]\\.(id|input|name|tool_use_id|type|content|text|cache_control))?))$",
+  "field": "^body\\.messages(\\(len\\)|\\[\\d+\\]\\.(role|content(\\[\\d+\\]\\.(id|input|name|tool_use_id|type|content|text|cache_control|is_error))?))$",
   "title": "oddhooks/pre-async: which request carries what the background hook says a second later",
   "note": "The hook prints {\"async\": true}, sleeps one second and prints a systemMessage; the scenario's four calls take about as long. Which request then carries \"PreToolUse:Bash hook additional context: later\" (or none, when the run ends first) is the machine's timing in both programs: Claude Code's own runs differ. Where it goes when it is there in time is compared by oddhooks/pre-async-slow and pre-async-ctx, which sxh matches (a system message after the results; TestCommandHookSaysAsync, TestBackgroundHookAnswerWords). Replaces a-hook-async-context-order.",
   "location": "internal/hooks/run.go runWatched"
@@ -1152,5 +1135,58 @@
   "title": "sdk/foldint, requeue, mcp, listchanged: lines whose place is the machine's timing",
   "note": "foldint and requeue run `sleep 3`: a foreground command gets task_started and task_notification lines when it has run for three seconds, so a command of just that length has them in some runs and not in others, in Claude Code (present in requeue and absent in foldint, then the reverse, harness runs of 2026-12-29) and in sxh alike. mcp and listchanged: the SDK server's tools/list request comes before or after the mcp_status response and the message's queued line in Claude Code's own runs. What is fixed and matches: the server's initialize, the initialize response, notifications/initialized, and tools/list before the message's started line (TestSDKHookAndMCP); the stream events of a tool call (TestStreamJSONPartialToolCalls); the status line of a queued turn (TestRequestingOfAnAdoptedTurn); the task lines of a rewind (TestRewindWritesTheLinesOfTheCommandsItStops). Replaces a-sdk-stream-sequence-sdk.",
   "location": "cmd/sxh/headless_fgtask.go, cmd/sxh/headless_sdk_init.go"
+ },
+ {
+  "id": "c-notebook-cell-id-text",
+  "class": "c",
+  "run": "^(oddtools)\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content)$",
+  "cc": "^Inserted cell [0-9a-f]{8} with ",
+  "sxh": "^Inserted cell [0-9a-f]{8} with ",
+  "title": "The id of a cell NotebookEdit inserts, in the result's text",
+  "note": "As c-notebook-cell-id: eight random hexadecimal digits in both programs, here in \"Inserted cell <id> with <source>\".",
+  "location": "internal/tools/builtin/notebook_edit.go"
+ },
+ {
+  "id": "c-mcp-blob-file",
+  "class": "c",
+  "run": "^oddmcp\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content\\[\\d+\\]\\.text|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)\\[\\d+\\]\\.text)$",
+  "cc": "/tool-results/mcp-odd-blob-\\d{13}-[0-9a-z]{6}\\.(png|bin|wav)",
+  "sxh": "/tool-results/mcp-odd-blob-\\d{13}-[0-9a-z]{6}\\.(png|bin|wav)",
+  "title": "The file a picture or binary content of an MCP result is saved to",
+  "note": "Both save it to <session>/tool-results/mcp-<server>-blob-<epoch ms>-<six random characters>.<ext>: the time and the random part differ in every run, and the session folder is each program's own (a uuid, sxh's session id).",
+  "location": "internal/extensions/module/mcp_images.go saveMCPBlob"
+ },
+ {
+  "id": "b-mcp-empty-text-block",
+  "class": "b",
+  "run": "^oddmcp\\.",
+  "field": "^(body\\.messages\\[(3|56|78)\\]\\.content\\[0\\]\\.content(\\(len\\)|\\[0\\]\\.text)|stdout\\[user\\(tool_result\\)#(1|26|37)\\]\\.(message\\.content\\[0\\]\\.content|tool_use_result)(\\(len\\)|\\[0\\]\\.text)|stdout\\[user\\(tool_result\\)#36\\]\\.tool_use_result\\(len\\))$",
+  "title": "A text block of an MCP result that is empty or white space alone is sent by Claude Code and left out by sxh",
+  "note": "Claude Code 2.1.358 sends the blocks of an MCP result as the server gave them, a text block with an empty text or with white space alone among them ([{\"text\":\"first\"},{\"text\":\"second\\nline\"},{\"text\":\"\"}], [{\"text\":\"\"},{\"text\":\"after empty\"}], [{\"text\":\"  \\n \"},{\"text\":\" padded \"}]; live, parity run oddmcp, tools multi, midempty, ws, allempty), and writes them so in the stream; a result whose only block is empty reads \"(… completed with no output)\" with tool_use_result [{\"type\":\"text\",\"text\":\"\"}] (sxh: []). sxh leaves such a block out of the result (internal/extensions/module/mcp_images.go contentParts; TestMCPCallResultShapes) and of the request (internal/providers/anthropic resultBlocks, as before this round), because the Anthropic API refuses a text block that says nothing and the refused message would be stored and sent again with every later request. Not an owner decision: it waits for one (send these blocks as Claude Code does, or keep leaving them out). Kept by the integration owner: the Anthropic API refuses a request with such a block.",
+  "location": "internal/extensions/module/mcp_images.go"
+ },
+ {
+  "id": "c-mcphang-init-status",
+  "class": "c",
+  "run": "^mcphang[/.]",
+  "field": "^stdout\\[system/init#1\\]\\.mcp_servers\\[hang\\]\\.status$",
+  "cc": "^(pending|failed)$",
+  "sxh": "^failed$",
+  "title": "init's status of an MCP server that never answers: Claude Code's wait and the server's start limit end together",
+  "note": "A print run of Claude Code 2.1.358 waits for its MCP servers as long as the start limit (MCP_TIMEOUT, 30 s by default), which is also when the connection attempt gives up: the init line is written at that moment and says \"pending\" or \"failed\" by which of the two ended first. Seven runs of the same binary on 2026-12-29, same scenario files: mcphang/search (MCP_TIMEOUT=5000) pending, failed, pending, failed; mcphang/t5 (the same limit and arguments) failed, pending, failed, failed; mcphang/t60 failed, then pending. sxh writes init after the attempt ended, so it says \"failed\" every time. The request that follows is the same in both (the \"still connecting\" notice).",
+  "location": "cmd/sxh/headless_cc.go ccInitServers"
+ },
+ {
+  "id": "c-shell-background-order",
+  "class": "c",
+  "run": "^oddbg\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result\\.stdout))$",
+  "cc": "^(1\\n2|2\\n1|a\\nb|b\\na)$",
+  "sxh": "^(1\\n2|2\\n1|a\\nb|b\\na)$",
+  "title": "oddbg: which of two commands the shell runs at once writes first",
+  "note": "`for i in 1 2; do echo $i & done; wait` and an `echo a` beside an `echo b` in the background: the order is the kernel's, not the client's. Of three runs of 2026-12-29 one had both in Claude Code's order.",
+  "location": "none"
  }
 ]

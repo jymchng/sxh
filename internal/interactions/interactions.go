@@ -371,6 +371,13 @@ type QuestionAnswer struct {
 	// holds what the user had selected so far, possibly nothing. Absent
 	// on every answer a human gave.
 	AFKTimeoutMs int64 `json:"afk_timeout_ms,omitempty"`
+	// Partial marks an answer that gives what was answered and no more,
+	// as the host of Claude Code's SDK protocol does (2.1.358, live,
+	// probes qb to qg of round 7: an "allow" with answers to some of
+	// the questions, or to none): a question may be left out, or have
+	// an empty answer ([]), with no annotation saying why (feature
+	// question_partial_answer).
+	Partial bool `json:"partial,omitempty"`
 	// Images are the images pasted into the dialog's free-text fields
 	// (Claude Code's imageAttachments): the tool result carries them
 	// after its text. The daemon's route has checked and fitted them
@@ -441,7 +448,7 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 			skipped++
 		}
 	}
-	if len(a.Answers) == 0 && !afk && skipped == 0 {
+	if len(a.Answers) == 0 && !afk && skipped == 0 && !a.Partial {
 		return a, nil, fmt.Errorf("%w: answer.answers is required", ErrInvalid)
 	}
 	if a.Answers == nil {
@@ -464,8 +471,11 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 		default:
 			return a, nil, fmt.Errorf("%w: annotation of %q: unanswered must be skipped, replied_in_chat or dismissed", ErrInvalid, q.Question)
 		}
-		if !ok && (an.Unanswered != "" || afk) {
+		if !ok && (an.Unanswered != "" || afk || a.Partial) {
 			continue // left unanswered (Claude Code 2.1.339 submits what was answered), or nobody was there
+		}
+		if a.Partial && v.Other == "" && len(v.Labels) == 0 {
+			continue // an empty answer of a partial one
 		}
 		if !ok {
 			return a, nil, fmt.Errorf("%w: question %q is not answered", ErrInvalid, q.Question)

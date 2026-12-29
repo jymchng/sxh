@@ -169,6 +169,9 @@ type ccOut struct {
 	// toolSet: the names of the session's tools when it started (nil:
 	// not known), for tool_use_meta.
 	toolSet map[string]bool
+	// mcpTools: the tools of the session's MCP servers when it started,
+	// by sxh's name for them, for tool_use_meta.
+	mcpTools map[string]ccListedTool
 	// toolReferences: the provider speaks the Anthropic API, which is
 	// sent a ToolSearch result as tool_reference blocks.
 	toolReferences bool
@@ -707,6 +710,15 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	}
 	if r.link.Call(ctx, "mcp.list", sid, &mcp) == nil {
 		msg["mcp_servers"] = ccInitServers(mcp.Servers, r.sdk.isSDKServer)
+		if r.cc != nil {
+			r.cc.mcpTools = map[string]ccListedTool{}
+			for _, sv := range mcp.Servers {
+				for _, t := range sv.Tools {
+					t.server = sv.Name
+					r.cc.mcpTools[t.ToolName] = t
+				}
+			}
+		}
 	}
 	if len(r.mcpSkipped) > 0 {
 		msg["mcp_server_errors"] = r.mcpSkipped
@@ -954,6 +966,17 @@ func ccToolNames(list []string) []string {
 	if agent {
 		names = append([]string{"Task"}, names...)
 	}
+	// The MCP tools in the order of their names without regard to case
+	// (Claude Code 2.1.358, live, probes mc and md of round 7:
+	// …__titled, …__UPPER, …__x; …___lead, …__a1_b2, …__blobres,
+	// …__CamelCaseTool, …__dot_name).
+	sort.SliceStable(mcp, func(i, j int) bool {
+		a, b := strings.ToLower(mcp[i]), strings.ToLower(mcp[j])
+		if a != b {
+			return a < b
+		}
+		return mcp[i] > mcp[j]
+	})
 	return append(names, mcp...)
 }
 
@@ -1972,9 +1995,11 @@ func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMe
 			refusal("file_not_found")
 		case strings.HasPrefix(text, "EISDIR: "):
 			refusal("is_folder")
-		case strings.HasPrefix(text, "File content (") && strings.Contains(text, ") exceeds maximum allowed tokens ("):
-			// The lines asked for are over the token limit (live
-			// 2.1.358, parity runs readbig and oddread2).
+		case strings.HasPrefix(text, "File content (") && strings.Contains(text, ") exceeds maximum allowed tokens ("),
+			strings.HasPrefix(text, "The requested line range contains over "):
+			// The lines asked for are over the token limit, or over
+			// the size a range may have (live 2.1.358, parity runs
+			// readbig and oddread2).
 			refusal("part_too_large")
 		case strings.HasPrefix(text, "File content (") && strings.Contains(text, ") exceeds maximum allowed size ("):
 			// The file is over the size limit: its size in bytes.
@@ -2006,7 +2031,7 @@ func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMe
 	if readOnlyTool(name) && decision["source"] != "hook" {
 		decision["reason_type"] = ccReadReason(mode, content)
 	}
-	if name == "ToolSearch" || name == "SendMessage" {
+	if (name == "ToolSearch" || name == "SendMessage") && !ccAllowedByRule(content) {
 		delete(decision, "reason_type")
 	}
 	meta["permission_decision"] = decision
@@ -2038,6 +2063,16 @@ func ccAcceptDecision(mode string, content json.RawMessage) map[string]any {
 		reason = "subcommandResults"
 	}
 	return map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
+}
+
+// ccAllowedByRule reports whether an allow rule let the call of a
+// result item run (feature tool_allowed_rule).
+func ccAllowedByRule(content json.RawMessage) bool {
+	var c struct {
+		Rule string `json:"allowed_rule"`
+	}
+	_ = json.Unmarshal(content, &c)
+	return c.Rule != ""
 }
 
 // ccBashDecision is the permission_decision of a Bash call that ran.
@@ -2206,8 +2241,18 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			CalledAs   string          `json:"called_as"`
 			CalledArgs json.RawMessage `json:"called_arguments"`
 			OnlyReads  bool            `json:"only_reads"`
+			Name       string          `json:"name"`
+			Arguments  json.RawMessage `json:"arguments"`
 		}
 		_ = json.Unmarshal(it.Content, &resp)
+		if resp.CalledAs == "" && resp.Name != "" && resp.Name != name {
+			// A name sxh used up to 0.1.34, which the client's state
+			// reads as today's (toolnames.Current): the stream shows
+			// the call as the model made it (Claude Code 2.1.358 knows
+			// no such name: web_fetch stays web_fetch; live, probe al
+			// of round 7).
+			resp.CalledAs, resp.CalledArgs = resp.Name, resp.Arguments
+		}
 		c.written[it.ID] = true
 		if name == "Edit" && editInputComplete(args) {
 			args = withDefault(args, "replace_all", false) // Claude Code's normalized Edit input
@@ -2226,7 +2271,15 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		if resp.CalledAs != "" {
 			called = resp.CalledAs
 		}
-		if m := ccToolUseMeta(id, called, c.toolSet); m != nil {
+		if c.toolSet == nil && !c.initDone && c.init != nil && r.writesMessages() {
+			// The first line of the run: the init message, which is
+			// where the session's tools are read, goes before it.
+			c.initDone = true
+			init := c.init()
+			c.init = nil
+			r.emit(init)
+		}
+		if m := ccToolUseMeta(id, called, c.toolSet, c.mcpTools); m != nil {
 			line["tool_use_meta"] = []any{m}
 		}
 		r.emit(line)
@@ -2359,6 +2412,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				}
 			}
 			ccErrorMeta(meta, call.name, out, c.mode, it.Content)
+			if strings.HasPrefix(call.name, "mcp__") {
+				ccMCPError(block, meta, &result, it.Content)
+			}
 		default:
 			if call.name == "Bash" || call.name == "Workflow" {
 				block["is_error"] = false // Claude Code marks these results
@@ -2372,10 +2428,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				result = ccSendResult(call.input, result, out)
 			}
 			if strings.HasPrefix(call.name, "mcp__") {
-				// An MCP tool's result is its blocks, in the message
-				// and as tool_use_result (live 2.1.358, sdk/mcp).
-				blocks := []any{map[string]any{"type": "text", "text": out}}
-				block["content"], result = blocks, blocks
+				block["content"], result = ccMCPResult(call.name, out, it.Content)
 			}
 			if call.name == "CronCreate" {
 				if res := ccCronResult(it.Content); res != nil {
@@ -2417,10 +2470,12 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if readOnlyTool(call.name) && decision["source"] != "hook" {
 				decision["reason_type"] = ccReadReason(c.mode, it.Content)
 			}
-			if call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" || call.name == "MarkChapter" {
+			if (call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" || call.name == "MarkChapter") && !ccAllowedByRule(it.Content) {
 				// Allowed by the tool itself, no rule or mode (ToolSearch
 				// and SendMessage: live 2.1.358, parity run oddtools;
-				// MarkChapter: oddcli2/chapters-on).
+				// MarkChapter: oddcli2/chapters-on). With an allow rule
+				// that names the tool the reason is the rule (live,
+				// probe sm of round 7: --allowedTools SendMessage).
 				delete(decision, "reason_type")
 			}
 			if call.name == "CronCreate" {
@@ -3267,38 +3322,157 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 }
 
 // ccToolUseMeta is the tool_use_meta entry of a call, nil for none
-// (Claude Code 2.1.358, live, parity runs sdk/mcp, mcphang/search and
-// oddtools): an MCP tool's call names the tool as shown (its name with
-// a capital), its server and its own name; a call by a name no tool has
+// (Claude Code 2.1.358, live, parity runs sdk/mcp, mcphang/search,
+// oddtools and oddmcp): an MCP tool's call names the tool as shown, its
+// server and the server's name for it; a call by a name no tool has
 // carries the name as shown alone, when that is another spelling
-// ("read": "Read", "mcp__hang__anything": "Anything"). known nil: the
-// session's tools are not known, nothing is written.
-func ccToolUseMeta(id, name string, known map[string]bool) map[string]any {
+// ("read": "Read", "web_fetch": "Web Fetch", "mcp__hang__anything":
+// "Anything"). known nil: the session's tools are not known, nothing is
+// written. listed: the tools of the MCP servers, by name.
+func ccToolUseMeta(id, name string, known map[string]bool, listed map[string]ccListedTool) map[string]any {
 	if known == nil {
 		return nil
-	}
-	capital := func(s string) string {
-		r, n := utf8.DecodeRuneInString(s)
-		if n == 0 {
-			return s
-		}
-		return string(unicode.ToUpper(r)) + s[n:]
 	}
 	if rest, ok := strings.CutPrefix(name, "mcp__"); ok {
 		server, tool, found := strings.Cut(rest, "__")
 		if !found || tool == "" {
 			return nil
 		}
-		m := map[string]any{"id": id, "display_name": capital(tool)}
+		m := map[string]any{"id": id, "display_name": ccShownName(name)}
 		if known[name] {
+			if t, ok := listed[name]; ok {
+				server, tool = t.server, t.Name
+				if t.AnnotationTitle != "" {
+					m["display_name"] = t.AnnotationTitle
+				}
+			}
 			m["server_display_name"], m["tool_name"] = server, tool
 		}
 		return m
 	}
-	if shown := capital(name); !known[name] && shown != name {
+	if shown := ccShownName(name); !known[name] && shown != name {
 		return map[string]any{"id": id, "display_name": shown}
 	}
 	return nil
+}
+
+// ccShownName is a tool's name as Claude Code 2.1.358 shows it in
+// tool_use_meta (live, probes mc and md of round 7): what follows the
+// last "__" of the name, each "_" a space, and a capital at the start
+// of every run of ASCII letters and digits ("get_file_info": "Get File
+// Info", "list-items": "List-Items", "readFile": "ReadFile", "a1_b2":
+// "A1 B2", "_lead": " Lead", "mcp__odd__get__x": "X", "dot.name":
+// "Dot.Name"). The title in a tool's annotations stands in its place
+// (ccToolUseMeta).
+func ccShownName(name string) string {
+	// The last of the pieces "__" cuts the name into, from the left
+	// ("mcp__odd___lead": "_lead").
+	pieces := strings.Split(name, "__")
+	name = pieces[len(pieces)-1]
+	var b strings.Builder
+	inWord := false
+	for _, r := range strings.ReplaceAll(name, "_", " ") {
+		word := r < utf8.RuneSelf && (unicode.IsLetter(r) || unicode.IsDigit(r))
+		if word && !inWord {
+			r = unicode.ToUpper(r)
+		}
+		inWord = word
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// ccMCPBlocks is the content of an MCP tool's result as blocks: the
+// item's parts (feature tool_result_media), nil without any.
+func ccMCPBlocks(content json.RawMessage) []any {
+	var c struct {
+		Parts []struct {
+			Type      string `json:"type"`
+			Text      string `json:"text"`
+			MediaType string `json:"media_type"`
+			Data      string `json:"data"`
+		} `json:"parts"`
+	}
+	_ = json.Unmarshal(content, &c)
+	var blocks []any
+	for _, p := range c.Parts {
+		switch p.Type {
+		case "text":
+			blocks = append(blocks, map[string]any{"type": "text", "text": p.Text})
+		case "image", "document":
+			blocks = append(blocks, map[string]any{"type": p.Type, "source": map[string]any{"type": "base64", "media_type": p.MediaType, "data": p.Data}})
+		}
+	}
+	return blocks
+}
+
+// ccMCPResult is the content and the tool_use_result of an MCP tool's
+// result that worked (Claude Code 2.1.358, live, parity runs sdk/mcp
+// and oddmcp): its blocks, in the message and as tool_use_result, an
+// image as an image block; a structured content as its JSON text, with
+// tool_use_result {content: that text, structuredContent}; a result
+// that says nothing as the sentence the model reads, with an empty
+// list; and tool_use_result {content: blocks, resourceLinks, _meta}
+// when the result links to resources or carries a _meta.
+func ccMCPResult(name, out string, content json.RawMessage) (any, any) {
+	var c struct {
+		Structured json.RawMessage `json:"structured_content"`
+		Links      []any           `json:"resource_links"`
+		Meta       map[string]any  `json:"mcp_meta"`
+	}
+	_ = json.Unmarshal(content, &c)
+	wrap := func(body any) any {
+		if len(c.Links) == 0 && len(c.Meta) == 0 {
+			return body
+		}
+		res := map[string]any{"content": body}
+		if len(c.Links) > 0 {
+			res["resourceLinks"] = c.Links
+		}
+		if len(c.Meta) > 0 {
+			res["_meta"] = c.Meta
+		}
+		return res
+	}
+	if len(c.Structured) > 0 {
+		res := map[string]any{"content": out, "structuredContent": c.Structured}
+		if len(c.Meta) > 0 {
+			res["_meta"] = c.Meta
+		}
+		return out, res
+	}
+	blocks := ccMCPBlocks(content)
+	switch {
+	case len(blocks) > 0:
+	case strings.TrimSpace(out) == "":
+		return "(" + name + " completed with no output)", wrap([]any{})
+	default:
+		blocks = []any{map[string]any{"type": "text", "text": out}}
+	}
+	return blocks, wrap(blocks)
+}
+
+// ccMCPError completes the line of an MCP call that failed (Claude Code
+// 2.1.358, live, parity run oddmcp): tool_result_meta says where the
+// failure points (mcp_error_source), tool_use_result is the error
+// without the note about a schema that was not loaded, and a failure
+// with pictures is its blocks.
+func ccMCPError(block, meta map[string]any, result *any, content json.RawMessage) {
+	var c struct {
+		Source string `json:"mcp_error_source"`
+	}
+	_ = json.Unmarshal(content, &c)
+	if c.Source != "" {
+		meta["mcp_error_source"] = c.Source
+	}
+	if s, ok := (*result).(string); ok {
+		if i := strings.Index(s, "\n\nThis tool's input schema was not in your prompt when you called it. "); i >= 0 {
+			*result = s[:i]
+		}
+	}
+	if blocks := ccMCPBlocks(content); len(blocks) > 0 {
+		block["content"] = blocks
+	}
 }
 
 // ccResultBlocks is the content of a result Claude Code 2.1.358 writes
@@ -3352,45 +3526,83 @@ func ccCronResult(content json.RawMessage) map[string]any {
 
 // ccQuestionParts is tool_result_meta's "parts" of an AskUserQuestion
 // result (Claude Code 2.1.358, live, parity runs sdk/question and
-// sdk/unanswered): the kinds of text it is made of with their lengths
-// in characters. For the plain answer sentence: wording 35, then per
-// answer wording 1, question, wording 3, answer, wording 1 (", "
-// between two: wording 2, not seen live), then wording 50; "empty" for
-// the sentence that nobody answered. nil for any other text.
+// sdk/unanswered, and probes qa to qh of round 7): the kinds of text it
+// is made of with their lengths in UTF-16 units. The lead is wording
+// ("Your questions have been answered: ", 35, or "The user answered: ",
+// 19); each answer is wording 1, question, wording 3, answer, wording 1
+// (a question with a note and no answer: wording 1, question, wording
+// 22, `"=(no option selected)`), then "other" for its preview
+// (" selected preview:\n…") and "other" for its notes (" notes: …"),
+// with wording 2 (", ") between two; the sentence after them is one
+// wording (50 or 132), and the sentence naming the skipped questions
+// another. "empty" for the sentence that nobody answered. nil for any
+// other text (a text the answers do not rebuild is not taken apart).
 func ccQuestionParts(out string, result any) []any {
 	part := func(kind string, s string) map[string]any {
 		return map[string]any{"kind": kind, "length": len(utf16.Encode([]rune(s)))}
 	}
-	const lead, tail, none = "Your questions have been answered: ", ". You can now continue with these answers in mind.", "The user did not answer the questions."
+	const plain, plainTail = "Your questions have been answered: ", ". You can now continue with these answers in mind."
+	const careful, carefulTail = "The user answered: ", ". Read the answers carefully \u2014 they may request clarification, changes, or that you not proceed \u2014 and follow what they actually say."
+	const none = "The user did not answer the questions."
 	if out == none {
 		return []any{part("empty", out)}
 	}
-	res, _ := result.(map[string]any)
-	answers, _ := res["answers"].(map[string]any)
-	questions, _ := res["questions"].([]any)
-	if !strings.HasPrefix(out, lead) || !strings.HasSuffix(out, tail) || len(answers) == 0 {
+	lead, tail := plain, plainTail
+	if strings.HasPrefix(out, careful) {
+		lead, tail = careful, carefulTail
+	} else if !strings.HasPrefix(out, plain) {
 		return nil
 	}
+	res, _ := result.(map[string]any)
+	answers, _ := res["answers"].(map[string]any)
+	notes, _ := res["annotations"].(map[string]any)
+	questions, _ := res["questions"].([]any)
 	parts := []any{part("wording", lead)}
 	rebuilt, n := lead, 0
+	add := func(kind, s string) {
+		parts = append(parts, part(kind, s))
+		rebuilt += s
+	}
 	for _, q := range questions {
 		qm, _ := q.(map[string]any)
 		text, _ := qm["question"].(string)
-		answer, ok := answers[text].(string)
-		if !ok || answer == "" {
+		an, _ := notes[text].(map[string]any)
+		answer, _ := answers[text].(string)
+		note, _ := an["notes"].(string)
+		preview, _ := an["preview"].(string)
+		answered := answer != "" && answer != "[No preference]" && an["unanswered"] != "skipped"
+		if !answered && note == "" {
 			continue
 		}
 		if n++; n > 1 {
-			parts = append(parts, part("wording", ", "))
-			rebuilt += ", "
+			add("wording", ", ")
 		}
-		parts = append(parts, part("wording", `"`), part("question", text), part("wording", `"="`), part("answer", answer), part("wording", `"`))
-		rebuilt += `"` + text + `"="` + answer + `"`
+		add("wording", `"`)
+		add("question", text)
+		if answered {
+			add("wording", `"="`)
+			add("answer", answer)
+			add("wording", `"`)
+		} else {
+			add("wording", `"=(no option selected)`)
+		}
+		if preview != "" && answered {
+			add("other", " selected preview:\n"+preview)
+		}
+		if note != "" {
+			add("other", " notes: "+note)
+		}
 	}
-	if rebuilt+tail != out {
-		return nil // notes or previews: not taken apart here
+	rest, ok := strings.CutPrefix(out, rebuilt+tail)
+	if !ok || n == 0 {
+		return nil
 	}
-	return append(parts, part("wording", tail))
+	parts = append(parts, part("wording", tail))
+	if rest != "" {
+		// " The user skipped question 2; a skip is not a yes."
+		parts = append(parts, part("wording", rest))
+	}
+	return parts
 }
 
 // ccSendResult is SendMessage's tool_use_result: the outcome the model
@@ -3414,26 +3626,54 @@ func ccSendResult(input json.RawMessage, result any, out string) any {
 }
 
 // ccSendInput is a SendMessage call's input as Claude Code 2.1.358
-// echoes it (live, parity run oddtools): a text for a name also has
-// type "message", recipient, recipient_kind "name" and content. Other
-// inputs are echoed as they are.
+// echoes it (live, parity run oddtools and probe sm of round 7). A text
+// also has type "message", recipient (the "to" given, empty or "*"
+// too), recipient_kind and content. An object as the message (which the
+// tool refuses) has its type as type, recipient, recipient_kind and its
+// other fields beside them (request_id, approve). recipient_kind is
+// "main" for "main", "agent" for an agent's id (a and sixteen
+// hexadecimal digits) and "name" for any other. An input without a
+// message, or one that has such a field already, is echoed as it is.
 func ccSendInput(args json.RawMessage) json.RawMessage {
 	var in map[string]json.RawMessage
-	var to, message string
-	if json.Unmarshal(args, &in) != nil || json.Unmarshal(in["to"], &to) != nil || json.Unmarshal(in["message"], &message) != nil {
+	var to string
+	if json.Unmarshal(args, &in) != nil || json.Unmarshal(in["to"], &to) != nil || in["message"] == nil {
 		return args
 	}
-	if to == "" || to == "*" || in["type"] != nil || in["recipient"] != nil || in["content"] != nil {
+	if in["type"] != nil || in["recipient"] != nil || in["content"] != nil {
 		return args
 	}
-	in["type"], in["recipient_kind"] = json.RawMessage(`"message"`), json.RawMessage(`"name"`)
-	in["recipient"], in["content"] = in["to"], in["message"]
+	var text string
+	var fields map[string]json.RawMessage
+	switch {
+	case json.Unmarshal(in["message"], &text) == nil:
+		in["type"], in["content"] = json.RawMessage(`"message"`), in["message"]
+	case json.Unmarshal(in["message"], &fields) == nil && fields["type"] != nil:
+		for k, v := range fields {
+			if _, taken := in[k]; !taken {
+				in[k] = v
+			}
+		}
+	default:
+		return args
+	}
+	kind := "name"
+	switch {
+	case to == "main":
+		kind = "main"
+	case ccAgentID.MatchString(to):
+		kind = "agent"
+	}
+	in["recipient"], in["recipient_kind"] = in["to"], json.RawMessage(strconv.Quote(kind))
 	out, err := json.Marshal(in)
 	if err != nil {
 		return args
 	}
 	return out
 }
+
+// ccAgentID is the form of Claude Code's agent ids.
+var ccAgentID = regexp.MustCompile(`^a[0-9a-f]{16}$`)
 
 // exitMeanings are Claude Code's exitMeaning of an exit code 1 that is
 // no failure, by its returnCodeInterpretation (2.1.358, live, parity
@@ -4412,11 +4652,21 @@ func addModelUsage(a, b map[string]ccModelUsage) map[string]ccModelUsage {
 // ccListedServer is what the init's mcp_servers needs of an mcp.list
 // entry.
 type ccListedServer struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	Scope  string `json:"scope"`
-	Plugin string `json:"plugin"`
-	Order  int    `json:"order"`
+	Name   string         `json:"name"`
+	Status string         `json:"status"`
+	Scope  string         `json:"scope"`
+	Plugin string         `json:"plugin"`
+	Order  int            `json:"order"`
+	Tools  []ccListedTool `json:"tools"`
+}
+
+// ccListedTool is what tool_use_meta needs of a server's tool: the
+// server's name for it, sxh's, and the title in its annotations.
+type ccListedTool struct {
+	Name            string `json:"name"`
+	ToolName        string `json:"tool_name"`
+	AnnotationTitle string `json:"annotation_title"`
+	server          string
 }
 
 // ccInitServers is the init's mcp_servers as Claude Code 2.1.358 prints

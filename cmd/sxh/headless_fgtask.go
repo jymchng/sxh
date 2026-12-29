@@ -43,7 +43,7 @@ func (t *fgTask) id(sid, callID string) string {
 
 // fgProcess notes the process id of a foreground command.
 func (r headlessRun) fgProcess(callID, process string) {
-	if r.cc == nil || r.cc.fg == nil || process == "" {
+	if r.cc == nil || r.cc.fg == nil || process == "" || r.cc.fg.ended[callID] {
 		return
 	}
 	if t := r.cc.fg.byCall[callID]; t != nil {
@@ -64,10 +64,16 @@ type fgTasks struct {
 	due    chan string
 	// process: the process ids told before their call was seen to run.
 	process map[string]string
+	// ended: the calls whose result was written, or that went on in the
+	// background. The daemon's word that a call runs is not ordered
+	// against its result: one that comes later must not begin the
+	// command again, which would write a task_started line that nothing
+	// ends.
+	ended map[string]bool
 }
 
 func newFgTasks() *fgTasks {
-	return &fgTasks{byCall: map[string]*fgTask{}, due: make(chan string, 16), process: map[string]string{}}
+	return &fgTasks{byCall: map[string]*fgTask{}, due: make(chan string, 16), process: map[string]string{}, ended: map[string]bool{}}
 }
 
 // fgTaskID is the task id of a foreground command: "b" and eight
@@ -83,7 +89,7 @@ func fgTaskID(sid, callID string) string {
 // command's description is read when the line is written (fgDue), and
 // background is the announcement's own word of run_in_background.
 func (r headlessRun) fgBegin(callID string, background bool) {
-	if r.cc == nil || r.cc.fg == nil || callID == "" || background || r.cc.fg.byCall[callID] != nil {
+	if r.cc == nil || r.cc.fg == nil || callID == "" || background || r.cc.fg.byCall[callID] != nil || r.cc.fg.ended[callID] {
 		return
 	}
 	fg := r.cc.fg
@@ -135,6 +141,7 @@ func (r headlessRun) fgMoved(callID, process string) bool {
 	if r.cc == nil || r.cc.fg == nil {
 		return false
 	}
+	r.cc.fg.ended[callID] = true
 	t := r.cc.fg.byCall[callID]
 	if t == nil {
 		return false
@@ -151,6 +158,7 @@ func (r headlessRun) fgEnd(callID string, failed bool) {
 		return
 	}
 	delete(r.cc.fg.process, callID)
+	r.cc.fg.ended[callID] = true
 	t := r.cc.fg.byCall[callID]
 	if t == nil {
 		return

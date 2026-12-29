@@ -14,7 +14,7 @@ Capability strings (`runtime.capabilities.features`): `subagents`,
 `approval_tool`, `approval_since`, `ended_at`), `agent_tool_counts`
 (`usage.tool_calls`, §3.1), `agent_background` and `agent_foreground`
 (§3.2a), `overview_shell`, `overview_stopped`, `overview_result`,
-`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared`, `overview_removed`, `overview_working`, `overview_stop_work`, `overview_respawn`, `hub_commands`, `overview_session_ids` (§3.5),
+`hub_holder`, `overview_intent`, `overview_shell_waiting`, `overview_cleared`, `overview_removed`, `overview_working`, `overview_background_job`, `overview_stop_work`, `overview_respawn`, `hub_commands`, `overview_session_ids` (§3.5),
 `session_auto_name` (§3.8), `subagent_shells` (`subagent.shells`, §4),
 `agent_model_aliases` (§2, the model enum), `agent_fork_directive` (§3.2b, `agent.fork`), `remote_agents` (§2.5, the
 Agent tool's `isolation: "remote"`) and `remote_agent_host` (§2.5,
@@ -1039,6 +1039,21 @@ facts the same way.
   — <start_error>` and exits 1; the agents view lists it as completed,
   and Enter opens it and sends `start_prompt` (Claude Code relaunches the
   job and runs its prompt).
+- `background_job` (feature `overview_background_job`, OWN-129) is true
+  for a session started as a background job: session config
+  `background` is `true`, or its metadata has `background` (`sxh --bg`)
+  or `started_from` (a task of an agents view). A hub tells by it a job
+  that waits for its first prompt, which it lists, from a session of a
+  terminal nothing was ever typed in, which it does not (Claude Code's
+  agents view lists jobs only). Such a session is still listed while a
+  client is attached to it, when the person named it, when a message, a
+  command or a child waits in it, and when the client keeps a draft for
+  it; the session itself is not touched.
+- `name` of a session that runs as an agent (the `agent` key of its
+  session config `settings`), is no background job and has no name from
+  its user or from the namer is the agent's name, with `name_source`
+  `auto` (OWN-129; `claude` reads `sxh`): Claude Code names the job of a
+  moved `--agent rev` session `rev`.
 - `intent` (feature `overview_intent`, HUB-29) is what the session was
   started for, Claude Code's job intent: the input of its first turn
   that the user typed (source `user` or none), or the command of its

@@ -83,6 +83,7 @@ func init() {
 	// overview_working: Claude Code's grouping of a session (status
 	// working, job_state, busy, background_shells, the needs texts) and
 	// turn.cancel {stop} (docs/protocol/agents.md §3.2b).
+	RegisterFeatures(FeatureOverviewBackgroundJob)
 	RegisterFeatures(FeatureOverviewWorking, FeatureOverviewStopWork, FeatureOverviewRespawn, FeatureHubCommands)
 }
 
@@ -110,6 +111,8 @@ const (
 	// FeatureOverviewWorking: OverviewEntry status working, job_state,
 	// busy and background_shells, and turn.cancel {stop}.
 	FeatureOverviewWorking = "overview_working"
+	// FeatureOverviewBackgroundJob: OverviewEntry.background_job.
+	FeatureOverviewBackgroundJob = "overview_background_job"
 	// FeatureOverviewStopWork: turn.cancel {stop} also stops the
 	// session's background agents, shells, monitors and wake-ups.
 	FeatureOverviewStopWork = "overview_stop_work"

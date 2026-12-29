@@ -332,6 +332,23 @@ prompts("oddprompt", "The permission prompt of Bash commands that ask whatever r
     ("unreadrm", "rm -rf sub $(date"),
 ])
 
+# allow_large lifts the limits to the room of the response: 70% of what
+# is left before the conversation is compacted, measured from the usage
+# of the response before and the results since. A file within the room
+# comes whole; the next one, with that result in the context, as its
+# first page ("allow_large had room for N tokens this turn"); a range
+# over the room is refused with the room as the limit; the size limit is
+# 9 bytes a token of room. The reads that print the room follow results
+# without a path in them, so both programs count the same context, and
+# the results together stay under the size at which a summary is
+# prepared in the background.
+AL = dict(allow_large=True)
+scen("oddread3", "Read with allow_large: what the room of the response lifts, and what it does not.", [
+    B("seq 1 30000 > many.txt; seq 1 60000 > huge.txt; seq 1 500000 > big.txt; wc -c many.txt huge.txt big.txt"),
+    R("many.txt", **AL), R("huge.txt", **AL), B("echo room"), R("big.txt", offset=1, limit=90000, **AL), R("big.txt", **AL),
+    R("big.txt", offset=1, limit=499999, **AL), R("huge.txt", offset=1, limit=5000, **AL), R("huge.txt", offset=1, limit=40000), R("huge.txt"),
+], args=["--allowedTools", "Bash,Read"])
+
 # oddrefuse: the words of a refusal for want of a prompt, by where the
 # session runs and whether the user's setting is on.
 def refusals():

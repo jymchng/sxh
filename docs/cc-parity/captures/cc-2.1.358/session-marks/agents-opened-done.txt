@@ -1,0 +1,17 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   @claude · ~/ws/proj
+
+❯ zwait one
+
+● Waited.
+
+✻ Brewed for 45s · done 1:01 PM
+
+※ recap: OK. (turn off recaps in /config)
+
+────────────────────────────────────────────────────────────────────────── ok. ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

@@ -362,6 +362,11 @@ type MCPToolInfo struct {
 	Title        string `json:"title,omitempty"`
 	Description  string `json:"description,omitempty"`
 	ReadOnlyHint bool   `json:"read_only_hint,omitempty"`
+	// AnnotationTitle is the title in the tool's annotations alone
+	// (Title is the tool's own, or else this one): the name Claude Code
+	// shows for the tool in stream-json's tool_use_meta (feature
+	// mcp_tool_annotation_title).
+	AnnotationTitle string `json:"annotation_title,omitempty"`
 	// DestructiveHint and OpenWorldHint are the server's annotations;
 	// InputSchema its JSON Schema of the arguments (the /mcp tool view).
 	DestructiveHint bool            `json:"destructive_hint,omitempty"`

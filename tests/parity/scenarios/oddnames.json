@@ -1,0 +1,948 @@
+{
+  "name": "oddnames",
+  "description": "Calls by other spellings of the tools' names: which get a hint (another case of a tool that is never deferred, the API's own names of the web tools), with tool search on, off, and the web tools taken away.",
+  "prompt": "parity oddnames: go",
+  "modes": [
+    "stream-json"
+  ],
+  "timeout": 240,
+  "script": {
+    "rules": [
+      {
+        "name": "s00-web_fetch",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "web_fetch",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s01-web_search",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "web_search",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s02-notebook_edit",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "notebook_edit",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s03-todo_write",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "todo_write",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s04-tool_search",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "tool_search",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s05-read_file",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "read_file",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s06-bash",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "bash",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s07-str_replace_based_edit_tool",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "str_replace_based_edit_tool",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s08-exit_plan_mode",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "exit_plan_mode",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s09-WEBFETCH",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "WEBFETCH",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s10-webfetch",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "webfetch",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s11-Web_Fetch",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 11,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Web_Fetch",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s12-web-fetch",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 12,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "web-fetch",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s13-ask_user_question",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 13,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "ask_user_question",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s14-send_message",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 14,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "send_message",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s15-task",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 15,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "task",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s16-agent",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 16,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "agent",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s17-glob",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 17,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "glob",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s18-multi_edit",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 18,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "multi_edit",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s19-enter_worktree",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 19,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "enter_worktree",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s20-cron_create",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 20,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "cron_create",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s21-lsp",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 21,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "lsp",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s22-skill",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 22,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "skill",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s23-Skill_",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 23,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Skill_",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s24-write_file",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 24,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "write_file",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s25-edit_file",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 25,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "edit_file",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s26-code_execution",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 26,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "code_execution",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s27-text_editor",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 27,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "text_editor",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s28-computer",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 28,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "computer",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s29-memory",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 29,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "memory",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s30-bash_code_execution",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 30,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "bash_code_execution",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s31-tool_search_tool_regex",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 31,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "tool_search_tool_regex",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s32-advisor",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 32,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "advisor",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s33-str_replace_editor",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 33,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "str_replace_editor",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s34-Websearch",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 34,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Websearch",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s35-web_Fetch",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 35,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "web_Fetch",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s36-BASH",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 36,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "BASH",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s37-bAsh",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 37,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "bAsh",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s38-READ",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 38,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "READ",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s39-rEAD",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 39,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "rEAD",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s40-WebFETCH",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 40,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "WebFETCH",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s41-websearch",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 41,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "websearch",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s42-WEBSEARCH",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 42,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "WEBSEARCH",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s43-todowrite",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 43,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "todowrite",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s44-notebookedit",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 44,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "notebookedit",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s45-NOTEBOOKEDIT",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 45,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "NOTEBOOKEDIT",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s46-Notebookedit",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 46,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Notebookedit",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s47-askuserquestion",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 47,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "askuserquestion",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s48-exitplanmode",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 48,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "exitplanmode",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s49-taskstop",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 49,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "taskstop",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s50-Taskstop",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 50,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Taskstop",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s51-croncreate",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 51,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "croncreate",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s52-toolsearch",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 52,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "toolsearch",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddnames",
+          "step": 53,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "search-on"
+    },
+    {
+      "name": "search-off",
+      "env": {
+        "ENABLE_TOOL_SEARCH": "false"
+      }
+    },
+    {
+      "name": "no-web",
+      "args": [
+        "--disallowedTools",
+        "WebFetch,WebSearch"
+      ]
+    }
+  ]
+}

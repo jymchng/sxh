@@ -524,6 +524,9 @@ commit stamp counts as a development build and never updates itself
     download piped into a shell) and the removal of a critical path
     carry a "High risk" line, focus `No` and can only be approved once;
     Claude Code shows such commands as ordinary prompts.
+    A removal that cannot be checked (`rm -rf $(…)`, a command that ends
+    inside `$(`) has the same prompt: Claude Code shows its warning alone
+    with the focus on Yes (kept by the integration owner, 2026-12-29).
   - **A limit on refusals in a row** (kept by the integration owner,
     2026-12-29, not a decision of the project owner). Where nobody is
     asked (`sxh -p`, or `permissions.denyInsteadOfPrompting`), sxh ends
@@ -545,6 +548,10 @@ commit stamp counts as a development build and never updates itself
     with `--dangerously-skip-permissions` or
     `--allow-dangerously-skip-permissions`, or entered bypass mode once.
     Plan mode still denies writes there.
+  - **A command plan mode cannot read as harmless** is refused with plan
+    mode's own sentence. Claude Code 2.1.358 hands it to auto mode's
+    check, which may let it run (kept by the integration owner,
+    2026-12-29; harness `b-plan-mode-gateway`).
 - **The command sandbox** applies the keys of Claude Code's sandbox
   settings ([protocol/sandbox.md](protocol/sandbox.md#configuration)).
   It differs in the following ways:
@@ -672,6 +679,43 @@ commit stamp counts as a development build and never updates itself
   2026-12-29). Claude Code 2.1.358 writes `@claude · <folder>` in the
   header of a session its agents view started; sxh writes
   `@sxh · <folder>` (session metadata `started_from: "agents_view"`).
+  The same name stands where Claude Code writes `claude` at the right
+  end of the prompt's rule until the session has a name, and for a
+  session started with `--agent claude`. Any other agent is named as in
+  Claude Code (`@rev · <folder>`, `──── rev ─`).
+- **A session moved to the agents view keeps its agent** (a difference
+  kept by the integration owner, 2026-12-29, OWN-129; not an owner
+  decision). In Claude Code 2.1.358 a session started with
+  `--agent rev` and moved to the view with ← becomes a job that is
+  started again without `--agent`: opened again or resumed, its header
+  has no `@rev` (live,
+  `docs/cc-parity/captures/cc-2.1.358/session-marks/resume-agent-session.txt`;
+  its job file has `template: bg` and no `--agent` among its flags;
+  whether its requests still carry the agent's prompt was not
+  measured). In sxh the session
+  lives in the daemon and is the same one before and after the move: it
+  keeps its agent, its header's `@rev` and the agent's name at the right
+  of the prompt's rule, also under `sxh --resume`.
+- **A task for an agent typed in the agents view** (OWN-129,
+  2026-12-29). `@rev task` starts the session as the agent rev, as in
+  Claude Code, with three limits Claude Code's view does not have: the
+  session gets what `sxh --agent rev` gets and nothing else (the
+  launcher's own code sends the one setting; nothing the view's sxh was
+  started with is passed on); in a folder sxh would ask about first
+  (workspace trust) the task is sent with its mention as text, and so
+  it is when the folder has no agent of that name or the view is not an
+  approver; and the `permissionMode` of the agent's file is not taken,
+  as under `--agent`. The view's `@` menu lists the agents as the
+  prompt's does (`* rev`, inserted as `@agent-rev`); `@rev` typed by
+  hand works the same.
+- **Empty sessions in the agents view** (OWN-129, 2026-12-29). Claude
+  Code's view lists jobs, and a session of a terminal that was left
+  without a prompt is none. sxh keeps every session in the daemon and
+  lists such a one no more, unless something would be lost from sight:
+  a client is attached to it, the person named it, this client keeps a
+  draft for it, a message, a command or a child waits in it, or it is a
+  background job that waits for its first prompt. The session is not
+  removed: `sxh --resume` finds it.
 - **Background-work switches that Claude Code decides on its servers**
   are settings, off by default as in the bundle: the quiet check-in of a
   background command (`daemon.processes.quietCheckin`), the move of a command

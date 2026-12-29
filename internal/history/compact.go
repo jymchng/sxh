@@ -419,6 +419,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	// The provider-reported size no longer describes the context.
 	m.mu.Lock()
 	delete(m.calib, sessionID)
+	delete(m.anchors, sessionID)
 	delete(m.loads, sessionID)
 	m.mu.Unlock()
 	if hooks != nil {
@@ -637,6 +638,10 @@ func (m *Module) recordCalibration(_ context.Context, cs *agent.CallState, res *
 	}
 	m.mu.Lock()
 	m.calib[cs.SessionID] = calibration{real: real, estimate: est, turnID: cs.TurnID}
+	a := m.anchors[cs.SessionID]
+	a.prev, a.hasPrev = a.last, a.hasLast
+	a.last, a.hasLast = responseAnchor{total: real, messages: len(cs.Request.Messages)}, true
+	m.anchors[cs.SessionID] = a
 	m.mu.Unlock()
 }
 

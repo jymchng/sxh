@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -655,6 +656,34 @@ func knownRuleTool(rule string, dropped []string) bool {
 	}
 	name, _, _ := strings.Cut(rule, "(")
 	return knownRuleTools[name] || strings.HasPrefix(name, "mcp__") || strings.Contains(name, "*")
+}
+
+// startAsAgent makes the session sid, just created by the agents view
+// for a task "@name ...", run as that agent (app.Options.StartAs,
+// OWN-129). It is the launch of `sxh --agent name` and nothing else:
+// the options hold that one flag, whatever this sxh was started with
+// (its own --settings, --dangerously-skip-permissions, allowed tools or
+// managed settings are not passed on), and applySettingsFlags and
+// unknownAgentFlag do the rest as they do for the launcher. So the
+// daemon checks the change as it checks the launcher's, and the session
+// gets the settings of its folder, the managed settings and the
+// person's rules as any new session does. A failure removes the session.
+func startAsAgent(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabilities, sid, agent string) error {
+	o := &options{}
+	o.agent = agent
+	var out strings.Builder
+	if code := applySettingsFlags(ctx, link, caps, sid, o, &out); code != 0 {
+		msg := strings.TrimSpace(strings.SplitN(strings.TrimSpace(out.String()), "\n", 2)[0])
+		if msg == "" {
+			msg = "sxh: --agent: the session could not be configured"
+		}
+		return errors.New(strings.TrimPrefix(msg, "sxh: "))
+	}
+	if msg := unknownAgentFlag(ctx, link, sid, agent); msg != "" {
+		discardSession(ctx, link, sid)
+		return errors.New(msg)
+	}
+	return nil
 }
 
 // discardSession removes the empty session the launcher just created

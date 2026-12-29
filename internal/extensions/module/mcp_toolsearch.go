@@ -103,9 +103,9 @@ type toolSearchState struct {
 	// (what ToolSearch searches), unloaded the ones it left out.
 	defs     map[string][]tools.Definition
 	unloaded map[string]map[string]tools.Definition
-	// hinted marks the sessions whose model was told, after a failed
-	// call, that the tool's schema was not in its prompt.
-	hinted map[string]bool
+	// hinted marks, by session, the tools whose model was told, after a
+	// failed call, that the tool's schema was not in its prompt.
+	hinted map[string]map[string]bool
 	// dropped are the loaded tools whose schemas a compaction took out
 	// of the context, to be named once
 	// (Claude Code's note after a compaction).
@@ -253,6 +253,17 @@ func (m *Module) toolSearchOn(ctx context.Context, sessionID, model string) bool
 	}
 	mode, _, _ := m.mcpConfigOf(ctx, sessionID).ToolSearchMode()
 	return mode != "off"
+}
+
+// filterListedSearch takes ToolSearch out of the tools a session lists
+// when tool search is switched off (ENABLE_TOOL_SEARCH=false or the
+// setting): Claude Code 2.1.358's system/init does not list it then
+// (live, probes al2 and ca of round 7).
+func (m *Module) filterListedSearch(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
+	if mode, _, _ := m.mcpConfigOf(ctx, info.SessionID).ToolSearchMode(); mode != "off" {
+		return defs
+	}
+	return dropNamed(defs, ToolSearchName)
 }
 
 // toolSearchUnset reports whether neither ENABLE_TOOL_SEARCH nor the
@@ -545,6 +556,15 @@ func (m *Module) isServerTool(ctx context.Context, sessionID, name string) bool 
 // notLoadedText answers a not-loaded deferred tool's call whose input
 // does not fit its schema.
 func (m *Module) notLoadedText(_ context.Context, info agent.TurnInfo, name string, input json.RawMessage) string {
+	if target := agent.ServerToolNames[name]; target != "" {
+		// The API's own name of a tool that is deferred here (Claude
+		// Code 2.1.358, live, probes al and al4 of round 7).
+		if _, ok := m.search.notLoaded(info.SessionID, target); ok {
+			return tools.ToolUseError("Error: No such tool available: " + name + ". Call " + target + " instead, loading it first with " +
+				ToolSearchName + " query \"select:" + target + "\" if it is not loaded yet.")
+		}
+		return ""
+	}
 	d, ok := m.search.notLoaded(info.SessionID, name)
 	if !ok {
 		return ""
@@ -621,17 +641,27 @@ func (m *Module) notLoadedFailed(_ context.Context, call *agent.ToolCallInfo, re
 	if !ok {
 		return
 	}
+	// Once for each tool (Claude Code 2.1.358, live, probe me of round
+	// 7: f1, f1, f2, f1 fail in turn; the first f1 and f2 get the hint).
 	m.search.mu.Lock()
-	hinted := m.search.hinted[call.SessionID]
+	hinted := m.search.hinted[call.SessionID][call.Name]
 	if m.search.hinted == nil {
-		m.search.hinted = map[string]bool{}
+		m.search.hinted = map[string]map[string]bool{}
 	}
-	m.search.hinted[call.SessionID] = true
+	if m.search.hinted[call.SessionID] == nil {
+		m.search.hinted[call.SessionID] = map[string]bool{}
+	}
+	m.search.hinted[call.SessionID][call.Name] = true
 	m.search.mu.Unlock()
 	if hinted {
 		return
 	}
-	res.Output += NotLoadedFailureHint(d)
+	hint := NotLoadedFailureHint(d)
+	res.Output += hint
+	if len(res.Parts) > 0 && res.Parts[0].Type == tools.PartText {
+		// A failure with pictures: the hint ends its text block.
+		res.Parts[0].Text += hint
+	}
 }
 
 // NotLoadedFailureHint is Claude Code's kYe text for the tool d.
