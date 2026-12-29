@@ -767,6 +767,156 @@
       }
     },
     {
+      "name": "pre-async-slow",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"async\": true}'; sleep 1; echo '{\"systemMessage\": \"later\"}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      },
+      "script": {
+        "rules": [
+          {
+            "name": "t00-Bash",
+            "match": {
+              "prompt": "parity oddhooks",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "sleep 4; echo slow"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "t01-Read",
+            "match": {
+              "prompt": "parity oddhooks",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddhooks",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "pre-async-ctx",
+      "settings": {
+        "hooks": {
+          "PreToolUse": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo '{\"async\": true}'; sleep 1; echo '{\"hookSpecificOutput\": {\"hookEventName\": \"PreToolUse\", \"additionalContext\": \"late context\"}}'"
+                }
+              ],
+              "matcher": "Bash"
+            }
+          ]
+        }
+      },
+      "script": {
+        "rules": [
+          {
+            "name": "t00-Bash",
+            "match": {
+              "prompt": "parity oddhooks",
+              "step": 0,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Bash",
+                  "input": {
+                    "command": "sleep 4; echo slow"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "t01-Read",
+            "match": {
+              "prompt": "parity oddhooks",
+              "step": 1,
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "Read",
+                  "input": {
+                    "file_path": "{{ws}}/notes.txt"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "final",
+            "match": {
+              "prompt": "parity oddhooks",
+              "tools": true
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "post-exit2",
       "settings": {
         "hooks": {

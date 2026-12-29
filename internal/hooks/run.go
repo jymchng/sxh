@@ -312,6 +312,9 @@ func (r *Runner) run(ctx context.Context, h Hook, dir string, payload Payload, n
 		return r.runAsync(ctx, h, dir, payload, n)
 	}
 	start := time.Now()
+	if h.TypeOf() == config.HookCommand && r != nil && r.AsyncDone != nil {
+		return r.runWatched(ctx, h, dir, payload, n, start)
+	}
 	rw := r.execute(ctx, h, dir, payload, n)
 	o := r.outcome(h, payload, rw)
 	o.Duration = time.Since(start)
@@ -319,6 +322,67 @@ func (r *Runner) run(ctx context.Context, h Hook, dir string, payload Payload, n
 		r.Once(h)
 	}
 	return o
+}
+
+// runWatched runs a command hook that may say, with {"async": true} as
+// its first line of output, that it goes on in the background. Claude
+// Code 2.1.358 (live, parity runs oddhooks/pre-async-slow and
+// pre-async-ctx: a PreToolUse hook that prints {"async": true}, sleeps
+// a second and prints its answer): the call runs at once, and what the
+// hook says later reaches the model with its next request. Until that
+// line the hook is waited for as any other; after it, it ends as a hook
+// configured with "async": true does (AsyncDone), judged by what it
+// printed after the line.
+func (r *Runner) runWatched(ctx context.Context, h Hook, dir string, payload Payload, n int, start time.Time) Outcome {
+	said := &asyncSaid{ch: make(chan struct{})}
+	// The hook keeps the dispatch's values and is cut with it only
+	// while it is waited for; in the background it ends with
+	// AsyncContext (print mode's teardown).
+	bg, cancel := context.WithCancel(context.WithValue(context.WithoutCancel(ctx), asyncSaidKey{}, said))
+	done := make(chan raw, 1)
+	ended := make(chan struct{})
+	r.asyncWG.Add(1)
+	go func() {
+		defer r.asyncWG.Done()
+		defer close(ended)
+		done <- r.execute(bg, h, dir, payload, n)
+	}()
+	if r.AsyncContext != nil {
+		teardown := r.AsyncContext(ctx)
+		go func() {
+			select {
+			case <-teardown.Done():
+				cancel()
+			case <-ended:
+			}
+		}()
+	}
+	finish := func(rw raw) Outcome {
+		o := r.outcome(h, payload, rw)
+		o.Duration = time.Since(start)
+		if r.Once != nil && h.Once {
+			r.Once(h)
+		}
+		return o
+	}
+	select {
+	case rw := <-done:
+		cancel()
+		return finish(rw)
+	case <-ctx.Done():
+		cancel() // the caller gave up: the hook ends with it
+		return finish(<-done)
+	case <-said.ch:
+	}
+	r.asyncWG.Add(1)
+	go func() {
+		defer r.asyncWG.Done()
+		defer cancel()
+		rw := <-done
+		rw.stdout = afterAsyncAnswer(rw.stdout)
+		r.AsyncDone(h.Event, payload, finish(rw))
+	}()
+	return Outcome{Hook: h, ExitCode: 0, Async: true}
 }
 
 // wire is the payload as a hook reads it: a subagent's hook carries its

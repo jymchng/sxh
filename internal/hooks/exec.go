@@ -3,11 +3,14 @@ package hooks
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -185,6 +188,9 @@ func (r *Runner) runCommand(ctx context.Context, h Hook, dir string, payload Pay
 	stdout := &capBuffer{max: maxOutput}
 	stderr := &capBuffer{max: maxOutput}
 	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if said := asyncSaidOf(ctx); said != nil {
+		cmd.Stdout = &asyncWatch{w: stdout, said: said}
+	}
 	// Own process group so a timeout kills the whole tree; WaitDelay
 	// stops Wait from hanging on pipes inherited by grandchildren. It is
 	// also how long Wait lets the output copiers drain after the hook
@@ -245,3 +251,59 @@ func typeTimeout(h Hook) time.Duration {
 }
 
 func describeTimeout(d time.Duration) string { return fmt.Sprintf("hook timed out after %s", d) }
+
+// asyncSaidKey carries, for a command hook, what run is told when the
+// hook says that it goes on in the background.
+type asyncSaidKey struct{}
+
+// asyncSaid is closed (once) when a command hook's first line of output
+// is a JSON object with "async": true.
+type asyncSaid struct {
+	once sync.Once
+	ch   chan struct{}
+}
+
+func asyncSaidOf(ctx context.Context) *asyncSaid {
+	s, _ := ctx.Value(asyncSaidKey{}).(*asyncSaid)
+	return s
+}
+
+// asyncWatch passes a hook's stdout on and looks at its first line.
+type asyncWatch struct {
+	w     io.Writer
+	said  *asyncSaid
+	first []byte
+	done  bool
+}
+
+func (a *asyncWatch) Write(p []byte) (int, error) {
+	if !a.done {
+		a.first = append(a.first, p...)
+		if i := bytes.IndexByte(a.first, '\n'); i >= 0 || len(a.first) > 4096 {
+			a.done = true
+			if i >= 0 && asyncAnswer(a.first[:i]) {
+				a.said.once.Do(func() { close(a.said.ch) })
+			}
+			a.first = nil
+		}
+	}
+	return a.w.Write(p)
+}
+
+// asyncAnswer reports whether line is a hook's {"async": true}.
+func asyncAnswer(line []byte) bool {
+	var doc struct {
+		Async bool `json:"async"`
+	}
+	line = bytes.TrimSpace(line)
+	return len(line) > 0 && line[0] == '{' && json.Unmarshal(line, &doc) == nil && doc.Async
+}
+
+// afterAsyncAnswer is a hook's output after its {"async": true} line:
+// what it said once it was in the background.
+func afterAsyncAnswer(stdout string) string {
+	if i := strings.IndexByte(stdout, '\n'); i >= 0 && asyncAnswer([]byte(stdout[:i])) {
+		return stdout[i+1:]
+	}
+	return stdout
+}
