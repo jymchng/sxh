@@ -214,10 +214,29 @@
         }
       },
       {
-        "name": "oddbgchild-final",
+        "name": "oddbgchild08",
         "match": {
           "prompt": "oddbgchild",
           "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/sub/inner.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddbgchild-final",
+        "match": {
+          "prompt": "oddbgchild",
+          "step": 9,
           "tools": true
         },
         "reply": {

@@ -190,7 +190,7 @@ func (r headlessRun) ccCallProgress(a *state.Subagent, k *ccKid, it *state.Item)
 		return
 	}
 	_, name, args := it.ToolCall()
-	desc := callActivity(name, args)
+	desc := callActivity(name, args, k.cs.Info().WorkspacePath)
 	if desc == "" {
 		desc = a.Description
 	}
@@ -212,7 +212,7 @@ func (r headlessRun) ccCallProgress(a *state.Subagent, k *ccKid, it *state.Item)
 // "Editing <file name>", "Finding <pattern>", "Searching for <pattern>",
 // "Fetching <url>"; "" for a tool without such a text (the line then has
 // the agent's description).
-func callActivity(name string, args json.RawMessage) string {
+func callActivity(name string, args json.RawMessage, cwd string) string {
 	var in struct {
 		Command     string `json:"command"`
 		Description string `json:"description"`
@@ -228,9 +228,13 @@ func callActivity(name string, args json.RawMessage) string {
 		}
 		return verb + arg
 	}
-	file := ""
-	if in.Path != "" {
-		file = filepath.Base(in.Path)
+	// A file is named by its path from the working folder ("Reading
+	// sub/inner.txt", "Reading notes.txt"). One outside it was not
+	// probed (the parity runs stay in their workspace): its path as the
+	// call gave it.
+	file := in.Path
+	if rel, err := filepath.Rel(cwd, in.Path); cwd != "" && in.Path != "" && err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		file = rel
 	}
 	switch name {
 	case "Bash":

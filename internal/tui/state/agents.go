@@ -151,6 +151,9 @@ type Subagent struct {
 	// WorktreeBranch is the branch of an agent isolated in a worktree
 	// (subagent.started worktree_branch).
 	WorktreeBranch string `json:"-"`
+	// OutputFile is the agent's transcript file (subagent.started
+	// output_file), "" when the daemon keeps none.
+	OutputFile string `json:"-"`
 	// WaitingSince is set while the child's turn has ended but its run
 	// waits on background work it started (subagent.waiting, AGENT-11).
 	WaitingSince time.Time `json:"-"`
@@ -603,6 +606,7 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 		Prompt      string `json:"prompt"`
 		Color       string `json:"color"`
 		Branch      string `json:"worktree_branch"`
+		OutputFile  string `json:"output_file"`
 		Teammate    bool   `json:"teammate"`
 		Name        string `json:"name"`
 		// WorkflowRunID marks an agent() of a dynamic workflow: the
@@ -630,6 +634,7 @@ func reduceSubagentStarted(s *Session, e Event) Change {
 	c.Prompt = firstNonEmpty(p.Prompt, c.Prompt)
 	c.Color = firstNonEmpty(p.Color, c.Color)
 	c.WorktreeBranch = firstNonEmpty(p.Branch, c.WorktreeBranch)
+	c.OutputFile = firstNonEmpty(p.OutputFile, c.OutputFile)
 	if p.Run <= 1 {
 		c.ToolCalls, c.lastUseCall, c.ToolUseCount = nil, "", 0
 	}

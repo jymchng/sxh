@@ -37,6 +37,8 @@ CHILD = [
     ("Write", {"file_path": W + "/w.txt", "content": "x\n"}, {}),
     ("Edit", {"file_path": W + "/notes.txt", "old_string": "alpha", "new_string": "beta"}, {"input_tokens": 300}),
     ("TodoWrite", {"todos": [{"content": "One", "status": "pending", "activeForm": "Doing one"}]}, {}),
+    # A file in a folder: the activity names it by its base name or its path.
+    ("Read", {"file_path": W + "/sub/inner.txt"}, {}),
 ]
 
 

@@ -135,7 +135,9 @@ func TestCallActivity(t *testing.T) {
 	for _, c := range []struct{ tool, args, want string }{
 		{"Bash", `{"command":"ls  sub","description":"List the sub folder"}`, "Running List the sub folder"},
 		{"Bash", `{"command":"echo hi"}`, "Running echo hi"},
-		{"Read", `{"file_path":"/w/a/notes.txt"}`, "Reading notes.txt"},
+		{"Read", `{"file_path":"/w/notes.txt"}`, "Reading notes.txt"},
+		{"Read", `{"file_path":"/w/sub/inner.txt"}`, "Reading sub/inner.txt"},
+		{"Read", `{"file_path":"/elsewhere/x.txt"}`, "Reading /elsewhere/x.txt"},
 		{"Write", `{"file_path":"/w/w.txt","content":"x"}`, "Writing w.txt"},
 		{"Edit", `{"file_path":"/w/notes.txt","old_string":"a","new_string":"b"}`, "Editing notes.txt"},
 		{"Glob", `{"pattern":"*.txt"}`, "Finding *.txt"},
@@ -144,7 +146,7 @@ func TestCallActivity(t *testing.T) {
 		{"TodoWrite", `{"todos":[]}`, ""}, // the agent's description stands in
 		{"Read", `{}`, ""},
 	} {
-		if got := callActivity(c.tool, json.RawMessage(c.args)); got != c.want {
+		if got := callActivity(c.tool, json.RawMessage(c.args), "/w"); got != c.want {
 			t.Errorf("%s %s: %q, want %q", c.tool, c.args, got, c.want)
 		}
 	}
