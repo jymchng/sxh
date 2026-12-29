@@ -3,6 +3,9 @@ package mcp
 import (
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -104,5 +107,70 @@ func TestPoolLimitsOfAKey(t *testing.T) {
 	p.SetLimits(ws, 0, 0)
 	if p.StartupTimeoutOf(ws) != 20*time.Second || p.CallTimeoutOf(ws, "test") != time.Minute {
 		t.Fatal("the key's bounds were not dropped")
+	}
+}
+
+// TestRetryOfAFailedServer: while the pool tries a failed server again
+// on its own, its state names the failure it retries after. Claude Code 2.1.358 (live) keeps a stdio
+// server whose process ended "failed" in its lists.
+func TestRetryOfAFailedServer(t *testing.T) {
+	p := NewPool(PoolOptions{BackoffBase: 50 * time.Millisecond, BackoffMax: 50 * time.Millisecond, StartupTimeout: 3 * time.Second})
+	defer p.Close()
+	ws := t.TempDir()
+	mark := filepath.Join(ws, "ran")
+	// The first start ends at once, the next ones never answer.
+	script := `if [ -e "` + mark + `" ]; then sleep 30; else : > "` + mark + `"; exit 1; fi`
+	p.Register(ws, ServerConfig{Name: "bad", Scope: ScopeUser, MCPServer: config.MCPServer{Command: "sh", Args: []string{"-c", script}}})
+	if _, err := p.Ensure(ctxT(t), ws, "bad"); err == nil {
+		t.Fatal("the first start succeeded")
+	}
+	first, _ := p.State(ws, "bad")
+	if first.Status != StatusFailed || first.Error == "" || first.RetryOf != "" {
+		t.Fatalf("after the first start: %+v", first)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		st, _ := p.State(ws, "bad")
+		if st.Status == StatusConnecting {
+			if st.RetryOf != first.Error || st.Error != "" {
+				t.Fatalf("during the retry: RetryOf %q, Error %q, want RetryOf %q", st.RetryOf, st.Error, first.Error)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no retry seen: %+v", st)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestWebSocketClientEndToEnd: a "ws" server on localhost (subprotocol
+// "mcp", one message a text frame) connects, lists, is called and
+// notifies, as the SSE one does.
+func TestWebSocketClientEndToEnd(t *testing.T) {
+	srv := mcptest.NewServer()
+	hs := httptest.NewServer(srv.WSHandler())
+	defer hs.Close()
+	cfg := ServerConfig{Name: "sock", MCPServer: config.MCPServer{Type: "ws", URL: "ws" + strings.TrimPrefix(hs.URL, "http") + "/ws"}}
+	notes := make(chan string, 4)
+	c, err := Dial(ctxT(t), cfg, "", ClientInfo{Name: "sxh-test"}, hs.Client(), func(m string, _ json.RawMessage) { notes <- m })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	exerciseClient(t, c)
+	if _, err := c.CallTool(ctxT(t), "add_tool", nil); err != nil {
+		t.Fatal(err)
+	}
+	if m := <-notes; m != "notifications/tools/list_changed" {
+		t.Fatalf("notification = %q", m)
+	}
+	p := NewPool(PoolOptions{HTTPClient: hs.Client()})
+	defer p.Close()
+	if st := p.Register("/ws", cfg); st.Transport != "ws" {
+		t.Fatalf("transport = %q", st.Transport)
+	}
+	if st, err := p.Ensure(ctxT(t), "/ws", "sock"); err != nil || st.Status != StatusConnected || len(st.Tools) == 0 {
+		t.Fatalf("pool over ws: %+v, %v", st, err)
 	}
 }

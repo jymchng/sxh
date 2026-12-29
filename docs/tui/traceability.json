@@ -8077,6 +8077,48 @@
     "status": "done",
     "tests": "internal/server: TestHealthNotBehindTheSessionsSlowWrite; cmd/sxh: TestLostConnectionAtSubmitNeverExitsZero, TestResultToolCalls351, TestLaunchWarnings358; internal/runtime/agent: TestToolCallItemSaysWhetherBashOnlyReads; internal/mcp: TestRedactURLs; pkg/client: TestClientsDoNotLinkDaemonInternals"
   },
+  "EXT-37": {
+    "impl": "internal/plugins; internal/mcp/mcpcli; internal/mods",
+    "notes": "Claude Code 2.1.358; OWN-122. The `modules` member of `plugin validate --json` stays null.",
+    "status": "done",
+    "tests": "internal/plugins/plugincli: TestPluginCLI358, TestValidate358, TestValidateHooksModule358; internal/mcp/mcpcli: TestAdd358Texts, TestGetAndList358Texts, TestPendingAndDocument358Texts"
+  },
+  "EXT-38": {
+    "impl": "internal/extensions (skills.go, commands.go, frontmatter.go yamlBroken); internal/extensions/module/skills.go, ops.go; internal/application/unknown_command.go (closestCommand), mentions.go",
+    "notes": "Claude Code 2.1.358; OWN-122. Not built: the note lists each listed name once (Claude Code repeats shadowed names and leaves out odd frontmatter names); the re-invocation note and the text are one block; `Skill(/name)` as the transcript header of a command.",
+    "status": "partial",
+    "tests": "internal/extensions/module: TestSkillNamesAndOrder358; internal/extensions: TestSkillNames358; cmd/sxh: TestSlashOrder358; internal/application: TestUnknownCommandClosest; internal/extensions: TestFrontmatterThatIsNotYAML"
+  },
+  "EXT-39": {
+    "impl": "internal/permissions/skill_names.go (matchSkillRule), service.go (SkillDeniedByRule); internal/extensions/module/settings_policy.go (withSessionSettings), skills.go (overrideHides)",
+    "notes": "Claude Code 2.1.358; OWN-122. Stricter than Claude Code on purpose: ask rules and overrides under the frontmatter name apply (docs/differences-from-cc.md).",
+    "status": "done",
+    "tests": "internal/permissions: TestSkillRulesAndTheTwoNames, TestSkillRuleForms; internal/extensions/module: TestSkillDenyRuleCoversBothNames, TestOverrideOfEitherName, TestSkillOverridesAndShell, TestSkillOverridesOnFolderCommands"
+  },
+  "EXT-40": {
+    "impl": "internal/extensions/skills.go (SkillListingBudgetOf); internal/extensions/module/settings_policy.go (listingCharsPerToken), hooks.go (skillNotice), skills.go (nearName)",
+    "notes": "Claude Code 2.1.358; OWN-122.",
+    "status": "done",
+    "tests": "internal/extensions/module: TestListingBudgetByModel, TestListingCountsAsMeasured, TestLiveReloadListsChangedLinesAndSuggests"
+  },
+  "EXT-41": {
+    "impl": "internal/mcp (pool.go RetryOf, sse.go, mcptest/ws.go, mcptest/mcpstub); internal/extensions/module (mcp_coerce.go, ops.go); cmd/sxh/headless_cc.go",
+    "notes": "Claude Code 2.1.358; OWN-122. Not changed: sxh ends a streamable-HTTP session with one DELETE (Claude Code sends none); the history keeps the model's own input of a coerced call. Servers that need a sign-in or the internet were not tried.",
+    "status": "partial",
+    "tests": "internal/extensions/module: TestMCPCalls358, TestCoerceMCPInput, TestFailedMCPServersNotice, TestToolAddedDuringTheTurnIsCallable; internal/extensions/module: TestCallResult358, TestPrintModeWaitsForServers; internal/mcp: TestRetryOfAFailedServer, TestSSEClientEndToEnd, TestWebSocketClientEndToEnd"
+  },
+  "EXT-42": {
+    "impl": "internal/tui/dialogs/kit/browser.go (Viewport, MinText, Row.Free); internal/tui/dialogs/plugins (plugins.go fitHint, installed.go, market.go); internal/tui/dialogs/skills/skills.go (WithCommands); internal/tui/dialogs/mcp/mcp.go",
+    "notes": "Claude Code 2.1.358; OWN-122. Left out by the owner's decision: the Anthropic Directory rows and the three built-in plugins sxh lacks (docs/differences-from-cc.md).",
+    "status": "done",
+    "tests": "internal/tui/dialogs/plugins: TestInstalledTabWindowAt80x24, TestInstalledTabWholeAt120, TestFitHint, TestUpdatedAgoSeconds, TestMarketplacesFooterByRow, TestDiscoverAndMarketplacesTabs; internal/tui/dialogs/skills: TestRows358, TestFolderCommandsAreRows; internal/tui/dialogs/mcp: TestList358, TestRetriedServerStaysFailed"
+  },
+  "EXT-43": {
+    "impl": "internal/outputstyles/outputstyles.go (styleFiles); internal/application/workspace.go (OutputStyles)",
+    "notes": "Claude Code 2.1.358; OWN-122. Kept different (docs/differences-from-cc.md): `default.md` does not replace the default style and a style file without text is refused.",
+    "status": "done",
+    "tests": "internal/outputstyles: TestStyleFiles358; internal/server: TestOutputStyleOfSettingsIsCurrent"
+  },
   "HEAD-36": {
     "impl": "internal/settings/keys.go (lowerCaseToolProblem); cmd/sxh/profile.go (warnSkippedRules, writeSkippedEntries); internal/tui/app/cmd_status.go (Found invalid entries in)",
     "notes": "Settings entries that are skipped are told as Claude Code tells them: the block on stderr under -p (deny and ask rules in json and stream-json too), the /status line, lower-case tool names skipped; OWN-122",

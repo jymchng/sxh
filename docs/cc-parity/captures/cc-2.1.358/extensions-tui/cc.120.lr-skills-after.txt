@@ -1,0 +1,40 @@
+
+✻ Churned for 1s · done 1:53 AM
+
+❯ do T_LATE
+
+● Skill(/latecmd)
+  ⎿  Loaded skill
+
+● ok
+
+✻ Churned for 1s · done 1:53 AM
+
+❯ /skills
+  ⎿  No changes
+
+❯ third T_C
+
+● ok
+
+✻ Cogitated for 0s · done 1:54 AM
+
+❯ do T_TWO
+
+● Skill(two)
+  ⎿  Error: Unknown skill: two. Did you mean utwo?
+
+● ok
+
+✻ Churned for 1s · done 1:54 AM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Skills
+  3 skills
+
+  ⌕ Search skills…
+
+  ❯ ✔ latecmd   project · < 20 tokens
+    ✔ one       project · < 20 tokens
+    ✔ utwo      user · < 20 tokens
+
+  ↑/↓ to navigate · space to change · / to search · t to sort · esc to close

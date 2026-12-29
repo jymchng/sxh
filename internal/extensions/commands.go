@@ -105,6 +105,13 @@ type Command struct {
 	// DisableModelInvocation keeps a plugin command out of the model's
 	// skill list (frontmatter disable-model-invocation).
 	DisableModelInvocation bool
+	// Override is the skillOverrides value applied to a command of the
+	// user's or the project's folder ("" when none): Claude Code
+	// 2.1.358 reads the setting for them as for skills (live, case
+	// sk8). ListNameOnly lists it without its description
+	// ("name-only").
+	Override     string
+	ListNameOnly bool
 	// Prompt, when set, renders the command's prompt from its arguments
 	// instead of Body (a named workflow, Claude Code's
 	// getPromptForCommand).

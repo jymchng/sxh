@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -64,5 +65,25 @@ func TestList358(t *testing.T) {
 		if term.Width(l) > 80 {
 			t.Fatalf("a line is wider than the pane: %q", l)
 		}
+	}
+}
+
+// Claude Code 2.1.358 (live): a stdio server whose process ended stays
+// "✘ … failed"; sxh's daemon tries it again on its own, and the list
+// does not show that attempt as "connecting…".
+func TestRetriedServerStaysFailed(t *testing.T) {
+	var l List
+	if err := json.Unmarshal([]byte(`{"servers": [
+	  {"name": "bad", "scope": "local", "transport": "stdio", "status": "connecting", "enabled": true,
+	   "retrying_after": "the server process exited", "issue": "CONNECTION_CLOSED: Connection closed"},
+	  {"name": "new", "scope": "local", "transport": "stdio", "status": "connecting", "enabled": true}
+	]}`), &l); err != nil {
+		t.Fatal(err)
+	}
+	if s := l.Servers[0]; s.Status != "failed" || s.Error != "the server process exited" {
+		t.Fatalf("a retried server = %+v", s)
+	}
+	if s := l.Servers[1]; s.Status != "connecting" {
+		t.Fatalf("a first attempt = %+v", s)
 	}
 }

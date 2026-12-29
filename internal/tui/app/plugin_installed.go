@@ -84,7 +84,7 @@ func (m *Model) pluginLoadInstalled() tea.Cmd {
 	if m.gate(string(daemonlink.GateSkills)) {
 		cmds = append(cmds, call(m, "skills.list", p, func(m *Model, l skillsdlg.SkillList, err error) tea.Cmd {
 			if d := m.pluginDialog(); d != nil && err == nil {
-				d.SetSkills(l.Skills)
+				d.SetSkills(l.WithCommands())
 			}
 			return nil
 		}))

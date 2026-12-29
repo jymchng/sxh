@@ -285,10 +285,12 @@ func (m *Module) loopHooks() *agent.Hooks {
 }
 
 // skillNotice announces the session's skills, then, as Claude Code
-// 2.1.341 does, only the skills that joined the listing since: a later
-// message lists the new ones alone, and the session's clients show
-// "⎿  N skills available" with their count. A listing that only lost
-// skills or changed a description is not sent again.
+// does, only the lines that are new in the listing since: a later
+// message lists the skills that joined and the ones whose line changed
+// (a new description or when_to_use; 2.1.358, live, cases sk12 and
+// sk14), and the session's clients show "⎿  N skills available" with
+// their count. A listing that only lost skills, or a skill whose body
+// alone changed, is not sent again.
 func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
 	text, err := m.skillContext(ctx, info)
 	if err != nil || text == announced {
@@ -300,11 +302,11 @@ func (m *Module) skillNotice(ctx context.Context, info agent.TurnInfo, announced
 	}
 	had := map[string]bool{}
 	for _, l := range strings.Split(announced, "\n") {
-		had[skillLineName(l)] = true
+		had[l] = true
 	}
 	var added []string
 	for _, l := range strings.Split(strings.TrimPrefix(text, extensions.SkillIndexHead), "\n") {
-		if strings.HasPrefix(l, "- ") && !had[skillLineName(l)] {
+		if strings.HasPrefix(l, "- ") && !had[l] {
 			added = append(added, l)
 		}
 	}
@@ -376,7 +378,7 @@ func (m *Module) skillContext(ctx context.Context, info agent.TurnInfo) (string,
 		return "", nil
 	}
 	skills := m.withReviewDescription(ctx, info, m.offeredSkills(ctx, info.SessionID, snap))
-	o := listingOptions(m.sessionSettings(ctx, info.SessionID), m.contextWindow(ctx, info.ProviderName, info.Model))
+	o := listingOptions(m.sessionSettings(ctx, info.SessionID), m.contextWindow(ctx, info.ProviderName, info.Model), info.Model)
 	o.Priority = m.skillPriority() // over budget: most used first (skills.go)
 	listing, over := extensions.SkillListing(skills, o)
 	if over {

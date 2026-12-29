@@ -1,0 +1,8 @@
+slash_commands ["d05", "d06", "d07", "d08", "d09"]
+skills ["d05", "d06", "d07", "d08", "d09"]
+OK.
+- d05: Display 5
+- d06: Display 6
+- d07: Display 7
+- d08: Display 8
+- d09: Display 9
