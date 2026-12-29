@@ -63,7 +63,7 @@ func (m *GoalsModule) Init(s *Services) error {
 		MaxIterations: c.MaxIterations, EvalTimeout: c.EvalTimeout.D(), CheckinInterval: c.CheckinInterval.D(),
 	}, goals.Deps{
 		Store: goalStore{s}, Complete: m.complete, HookInput: m.hookInput,
-		Enqueue: s.enqueueTurnID, TurnQueued: s.turnQueued, Logger: s.log,
+		Enqueue: s.enqueueTurnID, TurnQueued: s.turnQueued, Logger: s.log, Note: m.note,
 		BackgroundWork: m.backgroundWork, SessionBusy: s.sessionBusy, Go: m.bg.spawn,
 		CheckinMinutes: func(sessionID string) (int, bool) {
 			return EnvInt(s.SessionEnvLookup(context.Background(), sessionID), envGoalCheckinMinutes, 0, goalCheckinMinutesMax)
@@ -299,6 +299,29 @@ func (s *Services) SetStopHookInput(f StopHookInputFunc) {
 }
 
 // hookInput is the Stop event the goal's check judges.
+// ContextSourceGoalFeedback is the source of the context item that
+// keeps the feedback of a goal check nothing answered: the check that
+// went over the cap of blocked stops (goals.Deps.Note).
+const ContextSourceGoalFeedback = "goal_feedback"
+
+// note adds text to the session's conversation as a context item of the
+// turn that ended; the model reads it with the next message.
+func (m *GoalsModule) note(ctx context.Context, sessionID, turnID, text string) error {
+	raw, err := json.Marshal(map[string]any{"text": text, "source": ContextSourceGoalFeedback})
+	if err != nil {
+		return err
+	}
+	item, err := conversation.New(sessionID, turnID, conversation.Context, raw)
+	if err != nil {
+		return err
+	}
+	s := m.s
+	_, err = s.events.Commit(ctx, sessionID, func(tx *sqlTx) error {
+		return s.repos.Items.AppendTx(ctx, tx, item)
+	}, evm(event.MessageCreated, map[string]any{"item_id": item.ID, "turn_id": turnID, "type": string(item.Type), "source": ContextSourceGoalFeedback}))
+	return err
+}
+
 func (m *GoalsModule) hookInput(ctx context.Context, end goals.TurnEnd) string {
 	m.s.ext.mu.RLock()
 	f := m.s.ext.stopHookInput

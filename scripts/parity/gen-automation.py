@@ -736,19 +736,20 @@ cronprobe("auto-tui-cron1", [""])
 cronprobe("auto-tui-cron2", ["   "])
 cronprobe("auto-tui-cron3", ["zcx one", "", "zcx two"])
 
-scenario("auto-tui-interrupt", "The terminal: Escape while a foreground agent runs, and while a background one runs", "zin go", {"rules": [
-    {"name": "kid-slow", "match": {"prompt": "zinkid slow"}, "reply": slow("slow kid done", 60000)},
-    {"name": "s0", "match": {"prompt": "zin go", "last": "zin go", "tools": True}, "reply": call("Agent", {"description": "Slow helper", "prompt": "zinkid slow one", "run_in_background": False})},
-    {"name": "n0", "match": {"last": "zin bg", "tools": True}, "reply": call("Agent", {"description": "Background helper", "prompt": "zinkid slow two", "run_in_background": True})},
+# Agents start in the background in the terminal (both programs), so
+# there is no foreground agent to interrupt: Escape stops the main turn
+# while the agent goes on, and the agent is stopped from /tasks.
+scenario("auto-tui-interrupt", "The terminal: Escape while an agent runs, and an agent stopped from /tasks", "zin go", {"rules": [
+    {"name": "kid-slow", "match": {"prompt": "zinkid slow"}, "reply": slow("slow kid done", 90000)},
+    {"name": "s0", "match": {"prompt": "zin go", "step": 0, "tools": True}, "reply": call("Agent", {"description": "Slow helper", "prompt": "zinkid slow one"})},
+    {"name": "s1", "match": {"prompt": "zin go", "step": 1, "tools": True}, "reply": slow("zin main slow", 25000)},
+    {"name": "last", "match": {"last": "zin last", "tools": True}, "reply": text("zin end")},
     {"name": "any", "match": {}, "reply": text("ok done")}]},
     modes=["tui"], args=["--permission-mode", "acceptEdits"], settings=TUISET, env=NOHB, timeout=200, probe=True,
-    tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "Slow helper", "timeout": 40}] + cap("running", 2500)
+    tui=[{"preset": "start"}, {"preset": "ask"}, {"wait": "Slow helper", "timeout": 40}] + cap("running", 3000)
         + [{"key": "Escape"}] + cap("interrupted", 2500)
-        + cmd("zin next", "next", wait="ok done")
-        + cmd("zin bg", "bg", wait="ok done") + cap("bg-row", 2500)
-        + [{"key": "Escape"}] + cap("bg-escape", 2000)
-        + cmd("/tasks", "tasks") + [{"key": "Escape"}, {"settle": 500}]
-        + cmd("zin last", "last", wait="ok done"),
+        + cmd("/tasks", "tasks") + [{"key": "x"}] + cap("tasks-x", 2000) + [{"key": "Escape"}, {"settle": 500}] + cap("after-stop", 2500)
+        + cmd("zin last", "last", wait="zin end") + cap("end", 3000),
     variants=[{"name": "plain"}])
 
 only = sys.argv[2:] if len(sys.argv) > 2 else None
