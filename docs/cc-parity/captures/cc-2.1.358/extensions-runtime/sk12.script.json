@@ -1,0 +1,70 @@
+{
+ "rules": [
+  {
+   "name": "T_TWO",
+   "match": {
+    "last": "T_TWO",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "two"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_ONE",
+   "match": {
+    "last": "T_ONE",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "one"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_LATE",
+   "match": {
+    "last": "T_LATE",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "latecmd"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "any",
+   "match": {},
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   }
+  }
+ ]
+}

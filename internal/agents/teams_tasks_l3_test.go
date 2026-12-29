@@ -83,11 +83,14 @@ func TestAgentTeamsTaskAndTerminationMail(t *testing.T) {
 		t.Fatalf("the lead's TaskUpdate: %q", got)
 	}
 
-	// Frames in plain text are refused.
-	if got := last("mate", 1); got != teams.TextIsLifecycleFrame {
+	// Frames in plain text are refused, as an input that is not valid
+	// (Claude Code 2.1.358 wraps the text in <tool_use_error>, live:
+	// auto-teams).
+	wrapped := func(s string) string { return "<tool_use_error>" + s + "</tool_use_error>" }
+	if got := last("mate", 1); got != wrapped(teams.TextIsLifecycleFrame) {
 		t.Fatalf("a lifecycle frame as text: %q", got)
 	}
-	if got := last("mate", 2); got != teams.TextIsProtocolFrame {
+	if got := last("mate", 2); got != wrapped(teams.TextIsProtocolFrame) {
 		t.Fatalf("a protocol frame as text: %q", got)
 	}
 

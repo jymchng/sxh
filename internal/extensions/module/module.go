@@ -661,6 +661,10 @@ type snapshot struct {
 	// reduced is the session's reduced mode (application.ReducedBare:
 	// user and project skills and commands are not listed).
 	reduced string
+	// offCommands are the commands of the user's and the project's
+	// folders that skillOverrides turns off: not in commands, kept to
+	// answer their names and to list them in /skills.
+	offCommands []extensions.Command
 	// managedHooks: only managed plugins' hooks may run in the
 	// snapshot's sessions, with managed pluginRedirects set
 	// (mcpSel.managedHooks, plugin_redirects.go snapMarket).

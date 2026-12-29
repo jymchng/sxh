@@ -1,0 +1,72 @@
+== request after 'first T_A', 2 messages
+  [1 system text 11807 chars] The following skills are available for use with the Skill tool: | - one: First description of one
+== request after 'second T_B', 5 messages
+  [1 system text 11807 chars] The following skills are available for use with the Skill tool: | - one: First description of one
+  [4 system text 189 chars] The following skills are available for use with the Skill tool: | - utwo: User skill made later | - one: Changed description of one | - two: Second skill made later | - latecmd: Command made later
+== request after 'do T_TWO', 7 messages
+  [1 system text 11807 chars] The following skills are available for use with the Skill tool: | - one: First description of one
+  [4 system text 189 chars] The following skills are available for use with the Skill tool: | - utwo: User skill made later | - one: Changed description of one | - two: Second skill made later | - latecmd: Command made later
+== request after 'do T_TWO', 9 messages
+  [1 system text 11807 chars] The following skills are available for use with the Skill tool: | - one: First description of one
+  [4 system text 189 chars] The following skills are available for use with the Skill tool: | - utwo: User skill made later | - one: Changed description of one | - two: Second skill made later | - latecmd: Command made later
+  [8 user tool_result] Launching skill: two
+  [8 user text 96 chars] TWO BODY
+== request after 'do T_ONE', 11 messages
+  [1 system text 11807 chars] The following skills are available for use with the Skill tool: | - one: First description of one
+  [4 system text 189 chars] The following skills are available for use with the Skill tool: | - utwo: User skill made later | - one: Changed description of one | - two: Second skill made later | - latecmd: Command made later
+  [8 user tool_result] Launching skill: two
+  [8 user text 96 chars] TWO BODY
+== request after 'do T_ONE', 13 messages
+  [1 system text 11807 chars] The following skills are available for use with the Skill tool: | - one: First description of one
+  [4 system text 189 chars] The following skills are available for use with the Skill tool: | - utwo: User skill made later | - one: Changed description of one | - two: Second skill made later | - latecmd: Command made later
+  [8 user tool_result] Launching skill: two
+  [8 user text 96 chars] TWO BODY
+  [12 user tool_result] Launching skill: one
+  [12 user text 99 chars] ONE BODY v2
+== request after 'do T_LATE', 15 messages
+  [1 system text 11807 chars] The following skills are available for use with the Skill tool: | - one: First description of one
+  [4 system text 189 chars] The following skills are available for use with the Skill tool: | - utwo: User skill made later | - one: Changed description of one | - two: Second skill made later | - latecmd: Command made later
+  [8 user tool_result] Launching skill: two
+  [8 user text 96 chars] TWO BODY
+  [12 user tool_result] Launching skill: one
+  [12 user text 99 chars] ONE BODY v2
+== request after 'do T_LATE', 17 messages
+  [1 system text 11807 chars] The following skills are available for use with the Skill tool: | - one: First description of one
+  [4 system text 189 chars] The following skills are available for use with the Skill tool: | - utwo: User skill made later | - one: Changed description of one | - two: Second skill made later | - latecmd: Command made later
+  [8 user tool_result] Launching skill: two
+  [8 user text 96 chars] TWO BODY
+  [12 user tool_result] Launching skill: one
+  [12 user text 99 chars] ONE BODY v2
+  [16 user tool_result] Launching skill: latecmd
+  [16 user text 9 chars] LATE CMD
+== request after 'third T_C', 19 messages
+  [1 system text 11807 chars] The following skills are available for use with the Skill tool: | - one: First description of one
+  [4 system text 189 chars] The following skills are available for use with the Skill tool: | - utwo: User skill made later | - one: Changed description of one | - two: Second skill made later | - latecmd: Command made later
+  [8 user tool_result] Launching skill: two
+  [8 user text 96 chars] TWO BODY
+  [12 user tool_result] Launching skill: one
+  [12 user text 99 chars] ONE BODY v2
+  [16 user tool_result] Launching skill: latecmd
+  [16 user text 9 chars] LATE CMD
+  [18 user text 133 chars]
+== request after 'do T_TWO', 21 messages
+  [1 system text 11807 chars] The following skills are available for use with the Skill tool: | - one: First description of one
+  [4 system text 189 chars] The following skills are available for use with the Skill tool: | - utwo: User skill made later | - one: Changed description of one | - two: Second skill made later | - latecmd: Command made later
+  [8 user tool_result] Launching skill: two
+  [8 user text 96 chars] TWO BODY
+  [12 user tool_result] Launching skill: one
+  [12 user text 99 chars] ONE BODY v2
+  [16 user tool_result] Launching skill: latecmd
+  [16 user text 9 chars] LATE CMD
+  [18 user text 133 chars]
+== request after 'do T_TWO', 23 messages
+  [1 system text 11807 chars] The following skills are available for use with the Skill tool: | - one: First description of one
+  [4 system text 189 chars] The following skills are available for use with the Skill tool: | - utwo: User skill made later | - one: Changed description of one | - two: Second skill made later | - latecmd: Command made later
+  [8 user tool_result] Launching skill: two
+  [8 user text 96 chars] TWO BODY
+  [12 user tool_result] Launching skill: one
+  [12 user text 99 chars] ONE BODY v2
+  [16 user tool_result] Launching skill: latecmd
+  [16 user text 9 chars] LATE CMD
+  [18 user text 133 chars]
+  [22 user tool_result] <tool_use_error>Unknown skill: two. Did you mean utwo?</tool_use_error>

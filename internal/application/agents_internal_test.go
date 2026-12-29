@@ -2,6 +2,7 @@ package application
 
 import (
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 	"os"
 	"path/filepath"
 	"strings"
@@ -236,6 +237,45 @@ func TestAgentToolListNeverFailsOpen(t *testing.T) {
 			if set == nil || set["Bash"] || set["Write"] || set["Agent"] {
 				t.Errorf("%q: allow set %v must be a set without Bash, Write and Agent", c.raw, set)
 			}
+		}
+	}
+}
+
+// Where a fork runs (Claude Code 2.1.358, live: auto-fork).
+func TestForkInForeground(t *testing.T) {
+	yes, no := true, false
+	for _, c := range []struct {
+		headless, asked bool
+		call            *bool
+		want            bool
+	}{
+		{true, false, &no, true},   // a print run, run_in_background: false
+		{true, false, &yes, false}, // a print run, run_in_background: true
+		{true, false, nil, false},  // a print run, nothing said
+		{true, true, &no, false},   // CLAUDE_CODE_FORK_SUBAGENT=1
+		{false, false, &no, false}, // an interactive session
+	} {
+		if got := forkInForeground(c.headless, c.asked, c.call); got != c.want {
+			t.Errorf("forkInForeground(%v, %v, %v) = %v", c.headless, c.asked, c.call, got)
+		}
+	}
+}
+
+// A subagent cut at the output limit until its continuations were spent
+// failed, for its caller (Claude Code 2.1.358, live: auto-agent-ends).
+func TestOutputLimitFailure(t *testing.T) {
+	cut := &turn.Turn{Status: turn.Completed, Result: "API Error: Claude's response exceeded the 128000 output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable."}
+	want := "Agent terminated early due to an API error: API Error: Claude's response exceeded the 128000 output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable. (error type max_output_tokens)"
+	if got := outputLimitFailure(cut); got != want {
+		t.Fatalf("got %q", got)
+	}
+	for _, tr := range []*turn.Turn{
+		{Status: turn.Completed, Result: "All done."},
+		{Status: turn.Failed, Result: cut.Result},
+		{Status: turn.Completed, Result: "The API Error: Claude's response exceeded the 5 output token maximum. is what I saw."},
+	} {
+		if got := outputLimitFailure(tr); got != "" {
+			t.Errorf("%+v: %q", tr, got)
 		}
 	}
 }

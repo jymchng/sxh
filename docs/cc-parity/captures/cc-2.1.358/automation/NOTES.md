@@ -7,3 +7,28 @@ Made on 2026-12-28 with the side-by-side harness: `bash scripts/parity/run.sh --
 Probes that are in the generator but not kept as scenarios (their results are in the knowledge files 06 and 12): `auto-agent-special` (permissionMode plan, hooks in an agent file), `auto-agent-dups` (three files with one agent name), `auto-agent-ends` (a child that fails, says nothing, is cut at the output limit), `auto-agent-size` (reports of 1,280 to 2,800 lines, to find the size from which a result is saved), `auto-workflow-runs` and `auto-workflow-odd` (the order of their notices and Claude Code's "The user hasn't heard from you in a while" text depend on timing; `budget.spent()`, a loop of awaits), `auto-compact-kept` and `auto-compact-auto` (the kept round and the file notes, whose places differ), `auto-prompt-big`, `auto-cron-empty` (CronCreate with an empty prompt), `auto-teams`.
 
 Sizes seen in `auto-agent-size`: results of 49,361 and 49,931 characters came whole; 50,121 characters and more were saved to `tool-results/<tool use id>.json` (files of 51,421, 55,321, 102,121, 106,021 and 109,921 bytes for 1,300, 1,400, 2,600, 2,700 and 2,800 lines).
+
+## Third round (2026-12-28)
+
+Made the same way (`bash scripts/parity/run.sh --told --run '^auto-<name>'`, `CLAUDE_BIN` set to the 2.1.358 binary, each program in its own home, the scripted stub as the API). The findings are in the knowledge files 02, 06 and 12; no request or screen is kept here, because each holds the run's folders.
+
+Probes added to `scripts/parity/gen-automation.py` (made only when named): `auto-teams`, `auto-goal`, `auto-fork`, `auto-plan-launch`, `auto-agent-dups2`, `auto-empty-main`, `auto-maxtok-main`, `auto-worktree-base`, `auto-date`, `auto-workflow-resume`, `auto-prompt-huge-<bytes>`, more variants of `auto-compact-kept` and `auto-compact-auto`, and the terminal probes `auto-tui`, `auto-tui-cron` and `auto-tui-interrupt`. `auto-loop` is kept as a scenario.
+
+How the order after a compaction was read: each run's transcript (`<home>/.claude/projects/<folder>/<session>.jsonl`) lists, after its `compact_boundary` line, the attachments and messages in the order of their `parentUuid` chain; the attachment types (`compact_file_reference`, `instructions`, `session_context`, `date`, `deferred_tools_delta`, `agent_listing_delta`, `skill_listing`, `environment`, `model`) were set against the blocks of the next request.
+
+- `libday.s`: the source of the library used for `auto-date`. It defines `clock_gettime`, `gettimeofday` and `time`, which call the kernel and add 86,400 seconds for the wall clock while a file `.zdate-next-day` exists in the working directory of the process. Built with `as -o t.o libday.s && ld -shared -o libday.so t.o` and given to Claude Code with `LD_PRELOAD`. The scenario's stub has the model run `touch .zdate-next-day` between two tool calls, so the date changes in the middle of a turn. It works for Claude Code (Bun calls libc); a Go program reads the clock without libc, so sxh was not run with it.
+
+### Scenarios that differed once under load, and why
+
+`auto-monitor` and `auto-prompt-rules` (plain and read) each showed one difference once in `TestTold` while the machine was at load 35 and more; alone they passed. Neither was a fault of sxh; both scenarios depended on timing:
+
+- `auto-monitor`: the burst was a shell loop of 400 `echo` calls. sxh gathers a monitor's lines for 200 ms before it sends them as one event, as Claude Code does. Measured on this machine, the loop took 20 ms when idle and up to 210 ms under load, so the burst sometimes fell into two events and the conversation had one message more. The burst is now one write (`seq -f 'line %g' 1 400`), which no load splits.
+- `auto-prompt-rules`: the scenario wrote its rule files in the order the generator's dictionary gave, and had always-on rules in one home folder only; Claude Code reads a rules folder in the directory's own order (knowledge 02), which on the test file system depends on how the files were made. The files are now written in sorted order, with one always-on rule in each folder (the project's and both of the home's).
+
+After the change, `go test ./tests/parity -run 'TestTold/(auto-monitor|auto-prompt-rules)' -count=3` passed at load 30.
+
+`auto-monitor` then differed twice more in six runs of all `TestTold/auto-` scenarios at load 37, for a second reason: its commands ended right after printing, so whether the lines went out with the end notice or as an event before it was a race of the 200 ms window with the end of the process (knowledge 06, "Monitor events while one waits"). The commands now stay alive for 3 s after their last line and the waits are 6 s.
+
+### Terminal probes (2026-12-29)
+
+`auto-tui` (rows, `/tasks`, `/workflows`), `auto-tui-goal` (`/goal`, `/loop`), `auto-tui-cron`, `-cron1`, `-cron2`, `-cron3` (jobs with an empty prompt, one and several in a minute), `auto-tui-interrupt` (Escape, an agent stopped from `/tasks`) and the print probe `auto-cron-more` (how a schedule is worded, the tasks named after a new one-shot task) are in `scripts/parity/gen-automation.py` and are made only when named. The terminal ones run both programs in tmux at 120 columns with `--permission-mode acceptEdits`, allow rules for Bash, Agent, Workflow and the cron tools, auto mode disabled and `CLAUDE_CODE_DISABLE_SUBAGENT_HANDBACK=1`; why each is needed is in knowledge 06, "In the terminal". No screen is kept here: they show the test machine's paths; the texts that matter are quoted in the knowledge file.

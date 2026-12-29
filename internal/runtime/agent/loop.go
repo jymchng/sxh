@@ -603,6 +603,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if cuts <= OutputLimitAttempts {
 				nudge := outputLimitNudge(res.Message, res.Reasoning, settings.ChildAgent, cuts, lastNudge)
 				lastNudge = nudge
+				nudge = OutputLimitReminder(nudge)
 				item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
 					"text": nudge, "source": ContextSourceOutputLimit,
 				}))
@@ -636,9 +637,12 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			break
 		}
 
-		if len(uses) == 0 && strings.TrimSpace(text) == "" && !askedVisible && (res.Reasoning != "" || res.Message.Thinking != nil) {
-			// A reply of thinking only: Claude Code 2.1.353 leaves it out
-			// and asks again, once (parity probe r3think, D352-16).
+		if len(uses) == 0 && strings.TrimSpace(text) == "" && !askedVisible && res.StopReason != providers.StopRefusal {
+			// A reply with nothing to show, of thinking only (Claude Code
+			// 2.1.353, parity probe r3think, D352-16) or of an empty
+			// text (2.1.358, live: auto-empty-main and auto-agent-ends,
+			// the main conversation and a subagent alike): it is left out
+			// and asked again, once in a turn.
 			askedVisible = true
 			item, err := conversation.New(tr.SessionID, tr.TurnID, conversation.Context, mustJSON(map[string]any{
 				"text": NoVisibleOutputText, "source": ContextSourceReminder,
@@ -1729,6 +1733,9 @@ type Preview struct {
 	Cache        providers.PromptCache
 	Tools        []providers.ToolDef
 	Messages     []providers.Message
+	// UserContext are the user-context blocks among Messages (instruction
+	// files and what was moved out of the system prompt), as sent.
+	UserContext []string
 	// Items is the viewed history the messages were mapped from.
 	Items []conversation.Item
 }
@@ -1759,7 +1766,7 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 		ProviderName: settings.ProviderName, Provider: settings.Provider, Model: settings.Model, Effort: settings.Effort,
 		System: asm.system, SystemParts: asm.parts, SystemSections: asm.sections, Tools: toProviderDefs(asm.defs),
 		SystemBlocks: asm.blocks, Cache: settings.Cache,
-		Messages: withDynamic(msgs, asm.dynamic), Items: history,
+		Messages: withDynamic(msgs, asm.dynamic), Items: history, UserContext: asm.dynamic,
 	}, nil
 }
 
@@ -1768,6 +1775,9 @@ func (l *Loop) Preview(ctx context.Context, tr TurnRequest) (*Preview, error) {
 // user message, one text block each. The message list is copied, never
 // changed in place.
 func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message {
+	if out, ok := afterCompaction(msgs, dynamic); ok {
+		return out
+	}
 	if len(dynamic) == 0 {
 		return msgs
 	}
@@ -1801,6 +1811,118 @@ func withDynamic(msgs []providers.Message, dynamic []string) []providers.Message
 		return out
 	}
 	return msgs
+}
+
+// Texts of a view that starts with a compaction (internal/history:
+// SummaryText, FileNote).
+const (
+	compactionSummaryHead = "This session is being continued from a previous conversation that ran out of context."
+	compactionResumes     = "Continue the conversation from where it left off without asking the user any further questions."
+	compactionNoteHead    = "<system-reminder>\nNote: the file \""
+)
+
+// afterCompaction places the file notes and the user context of a view
+// that starts with a compaction summary where Claude Code 2.1.358 has
+// them (live, the transcripts and requests of auto-compact-auto and
+// auto-compact-kept, nine shapes; knowledge/12-compaction.md):
+//
+//   - a compaction in the middle of a turn issues the notes, the
+//     instructions and the date again itself, ahead of its summary: the
+//     notes, the user context, the summary, in one message;
+//   - a /compact writes the summary, the messages it kept and the notes;
+//     the instructions come with the next prompt. Notes and instructions
+//     are attachments, which Claude Code sends ahead of the texts of
+//     their user message: so they open the user message that follows the
+//     kept messages (the command's record and the prompt after them),
+//     and, when nothing was kept or no prompt has come yet, the
+//     summary's message, ahead of the summary.
+//
+// ok is false when msgs does not start with a summary.
+func afterCompaction(msgs []providers.Message, dynamic []string) ([]providers.Message, bool) {
+	first := -1
+	for i, m := range msgs {
+		if m.Role == providers.RoleUser {
+			first = i
+			break
+		}
+	}
+	if first < 0 {
+		return nil, false
+	}
+	var lead, notes, rest []providers.ContentBlock
+	summary, notesFirst := "", false
+	for _, b := range msgs[first].Blocks {
+		tb, isText := b.(providers.TextBlock)
+		switch {
+		case isText && summary == "" && len(rest) == 0 && len(notes) == 0 && leadsContext(tb.Text):
+			lead = append(lead, b)
+		case isText && strings.HasPrefix(tb.Text, compactionNoteHead):
+			notesFirst = notesFirst || summary == ""
+			notes = append(notes, b)
+		case isText && summary == "" && strings.HasPrefix(tb.Text, compactionSummaryHead):
+			summary = tb.Text
+			rest = append(rest, b)
+		default:
+			rest = append(rest, b)
+		}
+	}
+	if summary == "" || len(notes) == 0 && len(dynamic) == 0 {
+		return nil, false
+	}
+	ctxBlocks := make([]providers.ContentBlock, 0, len(notes)+len(dynamic))
+	ctxBlocks = append(ctxBlocks, notes...)
+	for _, d := range dynamic {
+		ctxBlocks = append(ctxBlocks, providers.TextBlock{Text: d})
+	}
+	join := func(parts ...[]providers.ContentBlock) []providers.ContentBlock {
+		var out []providers.ContentBlock
+		for _, p := range parts {
+			out = append(out, p...)
+		}
+		return out
+	}
+	out := append([]providers.Message(nil), msgs...)
+	target := first
+	if !notesFirst && !strings.Contains(summary, compactionResumes) {
+		// A /compact: the user message after the messages it kept.
+		kept := false
+		for j := first + 1; j < len(msgs); j++ {
+			switch msgs[j].Role {
+			case providers.RoleAssistant, providers.RoleTool:
+				kept = true
+				continue
+			case providers.RoleUser:
+				if kept {
+					target = j
+				}
+			default:
+				continue
+			}
+			break
+		}
+	}
+	if target == first {
+		m := msgs[first]
+		m.Blocks = join(lead, ctxBlocks, rest)
+		out[first] = m
+		return out, true
+	}
+	m := msgs[first]
+	m.Blocks = join(lead, rest)
+	out[first] = m
+	t := msgs[target]
+	var tlead []providers.ContentBlock
+	trest := t.Blocks
+	for len(trest) > 0 {
+		tb, ok := trest[0].(providers.TextBlock)
+		if !ok || !leadsContext(tb.Text) {
+			break
+		}
+		tlead, trest = append(tlead, tb), trest[1:]
+	}
+	t.Blocks = join(tlead, ctxBlocks, trest)
+	out[target] = t
+	return out, true
 }
 
 // leadsContext reports a reminder of the prompt that stands before the

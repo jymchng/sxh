@@ -642,10 +642,15 @@ func TestSkillForkResultAndMissingAgent(t *testing.T) {
 		t.Fatalf("turn = %+v", tr)
 	}
 	want = "Skill \"lost\" launched (forked execution, running in the background).\n\nNOTE: the agent 'nosuchagent' that this skill names is not loaded. The skill uses 'general-purpose' instead, with that agent's tools and instructions.\nRunning in the background as @lost"
-	if !slices.ContainsFunc(e.d.Fake().RequestsFor("pb"), func(r providers.Request) bool {
-		return slices.ContainsFunc(r.Messages[len(r.Messages)-1].Blocks, func(b providers.ContentBlock) bool {
-			tr, ok := b.(providers.ToolResultBlock)
-			return ok && tr.Content == want
+	// In any request and message: a fork that ends before the next
+	// request has its notice after the result, and the notice is then
+	// the text the script's rules match.
+	if !slices.ContainsFunc(e.d.Fake().Requests(), func(r providers.Request) bool {
+		return slices.ContainsFunc(r.Messages, func(m providers.Message) bool {
+			return slices.ContainsFunc(m.Blocks, func(b providers.ContentBlock) bool {
+				tr, ok := b.(providers.ToolResultBlock)
+				return ok && tr.Content == want
+			})
 		})
 	}) {
 		t.Fatalf("no result %q", want)

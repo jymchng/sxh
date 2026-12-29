@@ -135,3 +135,39 @@ func TestRows358(t *testing.T) {
 		t.Fatalf("usage shown:\n%s", s)
 	}
 }
+
+// Claude Code 2.1.358 (live, captures cc-2.1.358/extensions-tui): the
+// commands of the command folders are rows of /skills ("5 skills" with
+// the project command pc), and Space switches them as skills.
+func TestFolderCommandsAreRows(t *testing.T) {
+	env := dialogs.Env{Theme: theme.Default(), Glyphs: term.Unicode, Keys: keymap.Default(), Gate: func(string) bool { return true }}
+	d := New(Data{Skills: SkillList{
+		Skills: []Skill{
+			{Name: "alpha:sk1", Scope: "user", Source: "plugin:alpha", Plugin: "alpha"},
+			{Name: "named", Scope: "project", Source: "project"},
+			{Name: "pskill", Scope: "project", Source: "project"},
+			{Name: "uskill", Scope: "user", Source: "user"},
+		},
+		Commands: []Skill{{Name: "pc", Description: "Project command", Scope: "project", Source: "project"}},
+	}})
+	s := term.StripANSI(strings.Join(d.View(env, 80, 30), "\n"))
+	want := "  5 skills\n\n  ⌕ Search skills…\n\n" +
+		"  ❯ ✔ alpha:sk1   locked by plugin · < 20 tokens\n" +
+		"    ✔ named       project · < 20 tokens\n" +
+		"    ✔ pc          project · < 20 tokens\n" +
+		"    ✔ pskill      project · < 20 tokens\n" +
+		"    ✔ uskill      user · < 20 tokens\n"
+	var lines []string
+	for _, l := range strings.Split(s, "\n") {
+		lines = append(lines, strings.TrimRight(l, " "))
+	}
+	if got := strings.Join(lines, "\n"); !strings.Contains(got, want) {
+		t.Fatalf("the list:\n%s\nwant:\n%s", got, want)
+	}
+	d.HandleAction(env, keymap.SelectNext, "down")
+	d.HandleAction(env, keymap.SelectNext, "down")
+	d.HandleKey(env, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	if ch, before := d.Changes(); ch["pc"] != "name-only" || before["pc"] != "on" || len(ch) != 1 {
+		t.Fatalf("changes = %v (before %v)", ch, before)
+	}
+}

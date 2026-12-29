@@ -1,10 +1,12 @@
 package history
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/domain/conversation"
 	"github.com/sxh-io/sxh/internal/providers"
 )
 
@@ -54,5 +56,90 @@ Note: the file "/w/a.txt" was read or changed before this conversation was summa
 	}
 	if got := mergeTools([]string{"Read"}, []string{"Bash", "Read"}); strings.Join(got, ",") != "Bash,Read" {
 		t.Fatal(got)
+	}
+}
+
+// After a /compact that kept messages the summary ends with one blank
+// line before the sentence on them (Claude Code 2.1.358, live:
+// auto-compact-kept once); an automatic one has the resume sentence
+// between.
+func TestSummaryTextKeptAfterACompactCommand(t *testing.T) {
+	manual := SummaryText(Compaction{Summary: "<summary>x</summary>", Kept: true, TranscriptPath: "/h/t.jsonl"})
+	if want := "read the full transcript at: /h/t.jsonl\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim."; !strings.Contains(manual, want) {
+		t.Fatalf("after /compact: %q", manual)
+	}
+	auto := SummaryText(Compaction{Summary: "<summary>x</summary>", Kept: true, Automatic: true, TranscriptPath: "/h/t.jsonl"})
+	if want := "do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened.\n\nThe messages after this summary"; !strings.Contains(auto, "/h/t.jsonl\nContinue the conversation from where it left off") || !strings.Contains(auto, want) {
+		t.Fatalf("automatic: %q", auto)
+	}
+}
+
+// The conversation as sent opens with the history's messages also when
+// the request moved the file notes and added the user context
+// (agent: afterCompaction).
+func TestStartsWithIgnoresNotesAndUserContext(t *testing.T) {
+	text := func(role providers.Role, texts ...string) providers.Message {
+		m := providers.Message{Role: role}
+		for _, x := range texts {
+			m.Blocks = append(m.Blocks, providers.TextBlock{Text: x})
+		}
+		return m
+	}
+	note := fileNoteHead + "/w/a.txt\" was read or changed before this conversation was summarized.\n</system-reminder>"
+	history := []providers.Message{text(providers.RoleUser, "SUMMARY", note), text(providers.RoleAssistant, "ok"), text(providers.RoleUser, "record", "two")}
+	sent := []providers.Message{text(providers.RoleUser, "SUMMARY"), text(providers.RoleAssistant, "ok"), text(providers.RoleUser, note, "CTX\n", "record", "two"),
+		text(providers.RoleAssistant, "done")}
+	if !startsWith(sent, history, []string{"CTX\n"}) {
+		t.Fatal("the sent conversation does not open with the history")
+	}
+	if startsWith(sent, history, nil) {
+		t.Fatal("a block that is no user context was passed over")
+	}
+	other := []providers.Message{text(providers.RoleUser, "SUMMARY", note), text(providers.RoleAssistant, "other")}
+	if startsWith(sent, other, []string{"CTX\n"}) {
+		t.Fatal("another conversation counts as the opening")
+	}
+	if startsWith(sent, nil, nil) || startsWith(sent[:1], history, nil) {
+		t.Fatal("an empty or longer prefix counts")
+	}
+}
+
+// A file read in the kept messages gets no note.
+func TestFilesReadInKeptMessages(t *testing.T) {
+	mk := func(name, args string) conversation.Item {
+		it, err := conversation.New("s", "t", conversation.ToolCall, json.RawMessage(`{"call_id":"c","name":"`+name+`","arguments":`+args+`}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *it
+	}
+	got := filesRead([]conversation.Item{mk("Read", `{"file_path":"/w/other.txt"}`), mk("Bash", `{"command":"cat /w/x"}`), mk("Read", `{}`)})
+	if len(got) != 1 || !got["/w/other.txt"] {
+		t.Fatalf("%v", got)
+	}
+}
+
+// The compaction prompt stands before the system messages that end the
+// conversation (Claude Code 2.1.358, live: the summary request of
+// auto-compact-kept edits ends "…tool result, prompt" and then the
+// system message "The user hasn't heard from you in a while. …").
+func TestForkSummaryPromptBeforeTrailingSystemMessages(t *testing.T) {
+	text := func(role providers.Role, s string) providers.Message {
+		return providers.Message{Role: role, Blocks: []providers.ContentBlock{providers.TextBlock{Text: s}}}
+	}
+	msgs := []providers.Message{text(providers.RoleUser, "go"), text(providers.RoleAssistant, "ok"), text(providers.RoleUser, "more"),
+		text(providers.RoleSystem, "The user hasn't heard from you in a while.")}
+	r := BuildForkSummaryRequest(SummaryRequest{Model: "m", Messages: msgs}, "sys", nil, nil, "", providers.PromptCache{})
+	if n := len(r.Messages); n != 5 || r.Messages[3].Role != providers.RoleUser || !strings.HasPrefix(r.Messages[3].Text(), ForkSummaryMarker) || r.Messages[4].Role != providers.RoleSystem {
+		t.Fatalf("%d messages: %+v", len(r.Messages), r.Messages)
+	}
+	if len(msgs) != 4 {
+		t.Fatal("the conversation was changed")
+	}
+	// Nothing but the prompt after a conversation that ends with the
+	// model's or the user's words.
+	r = BuildForkSummaryRequest(SummaryRequest{Model: "m", Messages: msgs[:2]}, "sys", nil, nil, "", providers.PromptCache{})
+	if n := len(r.Messages); n != 3 || !strings.HasPrefix(r.Messages[2].Text(), ForkSummaryMarker) {
+		t.Fatalf("%+v", r.Messages)
 	}
 }

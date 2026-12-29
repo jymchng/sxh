@@ -284,7 +284,17 @@ func failedServersStep(failed []mcp.State, announced string, toldConnecting map[
 	for _, st := range failed {
 		switch {
 		case st.Status == mcp.StatusConnecting:
-			if st.Restarts > 0 && toldConnecting[st.Name] {
+			// One of the pool's own tries after a failure (RetryOf):
+			// the server stays in the list as it failed. A first try
+			// is the connecting notice's.
+			was := st
+			was.Status, was.Error = mcp.StatusFailed, st.RetryOf
+			was.NextRetry = time.Now()
+			switch {
+			case st.RetryOf == "":
+			case !startTimedOut(was):
+				add(st, failedMCPServerLine(st.Name, st.RetryOf))
+			case toldConnecting[st.Name]:
 				add(st, startTimedOutLine(st.Name, limit))
 			}
 		case !startTimedOut(st):

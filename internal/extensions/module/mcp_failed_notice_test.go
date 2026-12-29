@@ -94,13 +94,23 @@ func TestFailedServersStep(t *testing.T) {
 	}
 	// The pool tries it again meanwhile: told as failed all the same,
 	// once; a server that connects for the first time is not.
-	again := mcp.State{Name: "hang", Status: mcp.StatusConnecting, Restarts: 1}
+	again := mcp.State{Name: "hang", Status: mcp.StatusConnecting, Restarts: 1, RetryOf: hang.Error}
 	text, st = failedServersStep([]mcp.State{again}, "", told, 5*time.Second)
 	if !strings.Contains(text, "hang (CONNECT_TIMEOUT)") {
 		t.Fatalf("second request while it is tried again: %q", text)
 	}
 	if text, _ := failedServersStep([]mcp.State{hang}, st, told, 5*time.Second); text != "" {
 		t.Fatalf("told again after the next attempt failed: %q", text)
+	}
+	// A server that failed with another error stays listed with that
+	// error while the pool tries it again (RetryOf); a first try is not
+	// listed.
+	gone := mcp.State{Name: "gone", Transport: "http", Status: mcp.StatusConnecting, RetryOf: "mcp: send initialize: HTTP 503 from server: down"}
+	if text, _ := failedServersStep([]mcp.State{gone}, "", nil, 5*time.Second); !strings.Contains(text, `gone (503): "Error POSTing to endpoint: down"`) {
+		t.Fatalf("a failed server being tried again: %q", text)
+	}
+	if text, _ := failedServersStep([]mcp.State{{Name: "new", Status: mcp.StatusConnecting}}, "", nil, 5*time.Second); text != "" {
+		t.Fatalf("a first try: %q", text)
 	}
 	if text, st := failedServersStep([]mcp.State{{Name: "hang", Status: mcp.StatusConnecting}}, "", told, 5*time.Second); text != "" || st != "" {
 		t.Fatalf("a server connecting for the first time: %q %q", text, st)

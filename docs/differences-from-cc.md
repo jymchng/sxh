@@ -367,12 +367,20 @@ commit stamp counts as a development build and never updates itself
   fails the compaction ("Failed to generate conversation summary - the
   model's reply has no <summary> block"); sxh keeps that reply as the
   summary, since OpenAI-compatible models often leave the tags out.
+- **Restrictions of a malformed frontmatter stay** (safety). A skill or
+  command whose frontmatter is not YAML is read as having none, as in
+  Claude Code 2.1.358, but sxh keeps `disable-model-invocation: true`
+  and `disallowed-tools` as far as they can be read: a typing error on
+  another line does not lift them (`restrictionsOf`).
 - **Root and bypass permissions** (owner decision, 2026-12-08). As in
   Claude Code 2.1.337, `--dangerously-skip-permissions` (or the
   bypassPermissions mode) run as root exits with code 1 and Claude
   Code's text, unless `IS_SANDBOX=1` or `CLAUDE_CODE_BUBBLEWRAP` is set
   (`SXH_IS_SANDBOX` and `SXH_BUBBLEWRAP` too). sxh also lifts the
   refusal when the daemon allows bypass (`daemon.permissions.allowBypass`).
+  Claude Code has no such setting and refuses there. The owner confirmed
+  on 2026-12-29 that sxh starting in bypass mode as root is an approved
+  difference: it is not to be reported or "fixed" again.
 - **Auto-dream is off by default** (owner decision, 2026-12-08). Claude
   Code turns it on from a server-side flag (`tengu_onyx_plover`); sxh
   runs it only when the setting `autoDreamEnabled` is `true`. The
@@ -813,8 +821,17 @@ Defaults kept after the audit (each owner question answered "keep"):
   sources you add and nothing from Anthropic. Enabling a plugin outside a marketplace keeps sxh's
   trust prompt, and uninstall always asks. The Installed tab lists
   plugins, MCP servers and skills as Claude Code's does; a plugin is
-  turned on or off at once, through the trust prompt (owner decision),
-  and there is no built-in plugins row.
+  turned on or off at once, through the trust prompt (owner decision).
+  Its last row, `All 9 built-in plugins →`, counts sxh's own built-in
+  plugins (Claude Code 2.1.358 says 12: sxh has no Privacy, Plugin
+  feature flags and Steady feature flags, see "init" below), and its
+  name column is as wide as sxh's longest built-in name (17 cells;
+  20 in Claude Code, for "Plugin feature flags"). With the directory
+  left out, the Marketplaces tab has no `⚠ Anthropic Directory   not
+  loaded` / `Built in` row (and so no `d to turn off` footer), and
+  neither it nor Discover shows `Couldn't load marketplace
+  'anthropic-plugin-directory'` when the network is away (2026-12-29,
+  captures cc-2.1.358/extensions-tui).
 - **MCP server logs** are under
   `~/.sxh/cache/<workspace slug>/mcp-logs-<server>/` in place of
   `~/.cache/claude-cli-nodejs/<cwd slug>/mcp-logs-<server>/`, and their
@@ -1597,3 +1614,9 @@ are:
   sxh keeps the stricter reading, so rules and overrides written before
   the folder named the skill keep their hold. Deny and allow rules are
   read as Claude Code reads them (knowledge/07, "A skill's two names").
+- a skill whose frontmatter `name` holds a tab or another control
+  character, a hidden format character (a bidi mark, a zero-width
+  space) or an angle bracket is refused with a line that names it.
+  Claude Code 2.1.358 keeps the skill under its folder's name (live,
+  case sk16; knowledge/07, "Fourth round"). sxh keeps the refusal: a
+  name that reads as another one is not to be passed over in silence.

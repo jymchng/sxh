@@ -1,0 +1,42 @@
+$ [override deploy-prod off] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [override deploy-prod off] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [override deploy-prod off] -p '/dp'
+ok
+[exit 0]
+$ [override deploy-prod off] -p '/deploy-prod'
+ok
+[exit 0]
+$ [override deploy-prod user-invocable-only] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [override deploy-prod user-invocable-only] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [override deploy-prod user-invocable-only] -p '/dp'
+ok
+[exit 0]
+$ [override dp off] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [override dp off] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [override dp off] -p '/dp'
+Skill "dp" is disabled via skillOverrides. Remove the override from your settings to run it. If your organization set it, only an admin can remove it.
+[exit 0]
+$ [override dp off] -p '/deploy-prod'
+Skill "dp" is disabled via skillOverrides. Remove the override from your settings to run it. If your organization set it, only an admin can remove it.
+[exit 0]
+$ [override dp user-invocable-only] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [override dp user-invocable-only] -p 'do T_DEPLOY'
+finished T_DEPLOY
+[exit 0]
+$ [override dp user-invocable-only] -p '/dp'
+ok
+[exit 0]

@@ -29,3 +29,20 @@ before the screens.
 
 `<cols>` is 80 (80x24) or 120 (120x40). The Anthropic Directory lines
 come from the missing network: with one they differ.
+
+## Fourth round (2026-12-29): scrolling, footers, live reload
+
+Cases `tui3.sh` and `tui4.sh`, made the same way; the home path is
+replaced by `/home/user/tmp/ext2-round`. The size comes from the file
+`tui.size` (`<cols> <rows>`).
+
+| file | screen |
+|---|---|
+| `cc.<cols>.<rows>.t3-inst-<n>.txt` | `/plugin`, Installed, after `n` presses of Down (80x24 and 120x40) |
+| `cc.<cols>.<rows>.t3-built-<n>.txt` | the Built-in tab, after `n` presses of Down |
+| `cc.<cols>.<rows>.t3-mk-<n>.txt` | Marketplaces, after `n` presses of Down |
+| `cc.<cols>.<rows>.t3-skills.txt`, `-mcp.txt` | `/skills` and `/mcp` at that size |
+| `cc.100.34.t4-inst-0.txt`, `-inst-end.txt` | Installed with a skill of a long name, at its first and its last row |
+| `cc.100.34.t4-inst-all-enter.txt`, `-all-esc.txt` | Enter on `All 12 built-in plugins →`, then Esc |
+| `cc.120.lr-*.txt` | the session of `../extensions-runtime/sk12.sh` and `sk14.sh`: after a description changed, after `when_to_use` changed, the slash menu, `/skills` before and after a skill was removed |
+

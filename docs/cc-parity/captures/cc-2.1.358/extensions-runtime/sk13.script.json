@@ -1,0 +1,263 @@
+{
+ "rules": [
+  {
+   "name": "latec",
+   "match": {
+    "prompt": "S_latec.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "latec"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "simpli",
+   "match": {
+    "prompt": "S_simpli.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "simpli"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "simpl",
+   "match": {
+    "prompt": "S_simpl.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "simpl"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "security-revi",
+   "match": {
+    "prompt": "S_security-revi.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "security-revi"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "security-rev",
+   "match": {
+    "prompt": "S_security-rev.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "security-rev"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "o",
+   "match": {
+    "prompt": "S_o.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "o"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "caz",
+   "match": {
+    "prompt": "S_caz.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "caz"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "ca",
+   "match": {
+    "prompt": "S_ca.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "ca"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "cart",
+   "match": {
+    "prompt": "S_cart.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "cart"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "utwoxx",
+   "match": {
+    "prompt": "S_utwoxx.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "utwoxx"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "Latecmd",
+   "match": {
+    "prompt": "S_Latecmd.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "Latecmd"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "keybindings-hel",
+   "match": {
+    "prompt": "S_keybindings-hel.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "keybindings-hel"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "keybindings-h",
+   "match": {
+    "prompt": "S_keybindings-h.",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "Skill",
+      "input": {
+       "skill": "keybindings-h"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "any",
+   "match": {},
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   }
+  }
+ ]
+}

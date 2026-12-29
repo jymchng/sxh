@@ -67,6 +67,12 @@ type State struct {
 	// when no retry is scheduled).
 	Restarts  int
 	NextRetry time.Time
+	// RetryOf is the error of the failure the pool is trying again
+	// after, while that attempt runs (Status connecting); "" for a first
+	// attempt and for one asked for (Restart). A list can then keep
+	// showing the server as failed, as Claude Code does, which does not
+	// retry on its own a stdio server whose process ended.
+	RetryOf string
 	// Challenge is the server's last 401 (StatusNeedsAuth).
 	Challenge *AuthRequiredError
 	// Authenticated is true when an OAuth grant is stored for the
@@ -504,6 +510,7 @@ func (p *Pool) stop(e *entry, remove bool) {
 		e.timer = nil
 	}
 	e.state.Status = StatusIdle
+	e.state.RetryOf = ""
 	e.state.Error = ""
 	e.state.NextRetry = time.Time{}
 	log := e.log
@@ -856,6 +863,10 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, mode dialMod
 		e.timer.Stop()
 		e.timer = nil
 	}
+	e.state.RetryOf = ""
+	if e.failures > 0 && e.state.Status == StatusFailed {
+		e.state.RetryOf = e.state.Error
+	}
 	e.state.Status = StatusConnecting
 	e.state.Error = ""
 	e.state.NextRetry = time.Time{}
@@ -1020,7 +1031,7 @@ func (p *Pool) connect(ctx context.Context, workspace, name string, mode dialMod
 	e.client = client
 	e.failures, e.lost = 0, false
 	e.state.Status = StatusConnected
-	e.state.Error = ""
+	e.state.Error, e.state.RetryOf = "", ""
 	e.state.Challenge = nil
 	e.state.Server = client.Info()
 	e.state.Tools, e.state.Prompts, e.state.Resources = tools, prompts, resources
@@ -1051,6 +1062,7 @@ func (p *Pool) failLocked(e *entry, gen int, err error) {
 		}
 		e.failures = 0
 		e.state.Status = StatusNeedsAuth
+		e.state.RetryOf = ""
 		e.state.Error = RedactURLs(challenge.Error())
 		e.state.Challenge = challenge
 		e.state.Tools, e.state.Prompts, e.state.Resources, e.state.Skills = nil, nil, nil, nil
@@ -1064,6 +1076,7 @@ func (p *Pool) failLocked(e *entry, gen int, err error) {
 	e.client = nil
 	e.failures++
 	e.state.Status = StatusFailed
+	e.state.RetryOf = ""
 	e.state.Error = RedactURLs(err.Error())
 	e.state.Tools, e.state.Prompts, e.state.Resources, e.state.Skills = nil, nil, nil, nil
 	delay := p.backoff(e.failures)

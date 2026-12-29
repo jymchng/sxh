@@ -216,6 +216,9 @@ type Deps struct {
 	BlockCap func(sessionID string) int
 	// Enqueue injects an input into a session (Services.EnqueueInput).
 	Enqueue func(ctx context.Context, sessionID, input, source string, meta map[string]string) (turnID string, err error)
+	// Note adds text to the session's conversation, after the turn that
+	// ended, without starting a turn. May be nil.
+	Note func(ctx context.Context, sessionID, turnID, text string) error
 	// TurnQueued reports whether a turn is still waiting in the queue.
 	// May be nil.
 	TurnQueued func(ctx context.Context, turnID string) bool
@@ -721,6 +724,17 @@ func (s *Service) OnTurnEnd(ctx context.Context, end TurnEnd) Outcome {
 		notes := []Event{evaluated, {Type: EventStopOverridden, Payload: map[string]any{
 			"turn_id": end.TurnID, "blocks": n, "message": StopOverriddenText(n), "goal": true,
 		}}}
+		// This check counts and its feedback is kept, though nothing
+		// answers it now: the model reads it with the next message
+		// (Claude Code 2.1.358, live, probe auto-tui-goal: nine
+		// feedback messages in the conversation, "9 turns" in /goal).
+		g.Iterations++
+		evalPayload["iteration"] = g.Iterations // what /goal shows as its turns
+		if s.deps.Note != nil {
+			if err := s.deps.Note(ctx, g.SessionID, end.TurnID, hookfeedback.Reminder(FeedbackText(g.Condition, reason))); err != nil {
+				s.log.Warn("goals: keep the last feedback", "session", g.SessionID, "err", err)
+			}
+		}
 		g.PendingTurnID = ""
 		if !end.NonInteractive {
 			g.PausedAt, g.PausedReason = &now, reason

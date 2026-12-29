@@ -1116,6 +1116,13 @@ func (m *AgentsModule) subagentNotices(ctx context.Context, info agent.TurnInfo,
 			// So is the auto mode notice (live, told/forwarded-words), in the
 			// form of a session without a user.
 			return order, info.Iteration > 1 && m.hasToolResults(ctx, info.SessionID)
+		case NoticePlanMode:
+			// And the plan-mode text of an agent in plan mode (2.1.358,
+			// live: auto-agent-special, an agent file with
+			// permissionMode: plan; its system message after the first
+			// tool results reads the agent types, then "Plan mode is
+			// active. …").
+			return order, info.Iteration > 1 && m.hasToolResults(ctx, info.SessionID)
 		case noticeDeferredTools:
 			return agent.NoticeOrderEnvironment - 1, true
 		}
@@ -1408,6 +1415,16 @@ func subagentRunsInBackground(parent *session.Session, headless, forkOff bool, d
 	return asked == nil || *asked
 }
 
+// forkInForeground reports whether the model's fork runs in the
+// foreground. Claude Code 2.1.358 (live, auto-fork): in a print run a
+// fork whose call passes run_in_background: false answers with the
+// fork's report, as any foreground subagent; with
+// CLAUDE_CODE_FORK_SUBAGENT=1 the same call answers "Async agent
+// launched successfully", as every fork of an interactive session does.
+func forkInForeground(headless, forkAsked bool, asked *bool) bool {
+	return headless && !forkAsked && asked != nil && !*asked
+}
+
 // headlessTree reports whether the root of a session's tree is driven
 // as by -p (entrypoint sdk-cli).
 func (m *AgentsModule) headlessTree(ctx context.Context, s *session.Session) bool {
@@ -1497,10 +1514,13 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 			return taskError("subagent_type %q is not available in this daemon", agents.Fork)
 		}
 		// A fork runs on the caller's model and effort, with its tools
-		// and instructions; it always runs in the background.
+		// and instructions; it runs in the background, but for a print
+		// run's fork whose call passes run_in_background: false
+		// (forkInForeground).
 		def = agents.Definition{Name: agents.Fork}
 		req.Model, req.Effort = "", ""
-		req.Background = !m.s.cfg.Agents.DisableBackgroundTasks
+		req.Background = !m.s.cfg.Agents.DisableBackgroundTasks &&
+			!forkInForeground(req.AgentTool && m.headlessTree(ctx, parent), m.s.cfg.Agents.ForkAsked, req.RunInBackground)
 	} else if d, ok := set.Get(typ); ok && m.s.modsOffered(ctx, parent.ID, d) { // mods: agent.offer at dispatch
 		def = d
 		if req.Isolation == "" && def.Isolation != "" {
@@ -2321,6 +2341,11 @@ func (m *AgentsModule) finishRun(ctx context.Context, childID, turnID string, re
 		an.Result = m.boundedResult(m.modelSwitchNote(ctx, childID, turnID)+note, childID)
 	}
 	limitNote := ""
+	if cut := outputLimitFailure(tr); cut != "" && status == agents.StatusCompleted {
+		// Cut at the output limit until the continuations were spent:
+		// the notice says failed, with Claude Code's text.
+		status, errText = agents.StatusFailed, cut
+	}
 	switch status {
 	case agents.StatusCompleted:
 		if known {

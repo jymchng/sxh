@@ -35,3 +35,24 @@ func TestHumanCron(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code 2.1.358 (live, probe auto-cron-more): how the schedule of
+// a one-shot task is worded.
+func TestHumanOnce(t *testing.T) {
+	for expr, want := range map[string]string{
+		"0 9 * * *":    "Once at 9:00 AM",
+		"30 14 * * *":  "Once at 2:30 PM",
+		"* * * * *":    "* * * * *",
+		"*/5 * * * *":  "*/5 * * * *",
+		"0 * * * *":    "0 * * * *",
+		"0 11 * * 1-5": "0 11 * * 1-5",
+		"30 14 28 2 *": "30 14 28 2 *",
+		" 0  9 * * * ": "Once at 9:00 AM",
+		"0 9 * * 1":    "0 9 * * 1",
+		"not a cron":   "not a cron",
+	} {
+		if got := HumanOnce(expr); got != want {
+			t.Errorf("HumanOnce(%q) = %q, want %q", expr, got, want)
+		}
+	}
+}

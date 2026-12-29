@@ -281,6 +281,36 @@ func TestHeadlessConversationEnded(t *testing.T) {
 	}
 }
 
+// A turn whose replies were empty prints a line end alone, as Claude
+// Code 2.1.358 does (live: auto-empty-main after-tool, stdout "\n").
+func TestHeadlessTextOfAnEmptyAnswer(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{})
+	// Empty, asked again for a visible answer, empty again.
+	d.Fake().SetSteps(fake.TextStep{Chunks: []string{""}}, fake.TextStep{Chunks: []string{""}})
+	ctx := context.Background()
+	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "headless-empty", Heartbeat: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = link.Close() })
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	info, err := link.CreateSession(ctx, "empty", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	r := headlessRun{link: link, sid: info.ID, out: &out, errw: &bytes.Buffer{}}
+	if code := r.run(ctx, "say nothing", make(chan os.Signal)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	if out.String() != "\n" {
+		t.Fatalf("printed %q, want a line end", out.String())
+	}
+}
+
 // OWN-122: a print run whose prompt sxh-daemon did not take because
 // the connection was lost never exits 0, in any output format, and
 // says so on stderr.

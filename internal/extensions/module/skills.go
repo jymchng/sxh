@@ -142,12 +142,31 @@ func commandSkills(snap *snapshot) []extensions.Skill {
 			continue
 		}
 		out = append(out, extensions.Skill{
-			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint,
+			Name: c.Name, Description: c.Description, WhenToUse: c.WhenToUse, ArgumentHint: c.ArgumentHint,
 			AllowedTools: c.AllowedTools, Withheld: c.Withheld, WithheldReason: c.WithheldReason, Arguments: c.Arguments, Model: c.Model, Scope: c.Scope, Source: c.Source,
 			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true, Untrusted: c.Untrusted,
+			ListNameOnly: c.ListNameOnly, Override: c.Override,
 		})
 	}
 	return out
+}
+
+// overrideHides reports whether name is a skill, or a command of the
+// user's or the project's folder, that skillOverrides keeps from the
+// model ("off" and "user-invocable-only").
+func overrideHides(snap *snapshot, name string) bool {
+	hides := func(v string) bool {
+		return v == extensions.OverrideOff || v == extensions.OverrideUserInvocableOnly
+	}
+	if sk, ok := snap.skill(name); ok {
+		return hides(sk.Override)
+	}
+	for _, c := range append(append([]extensions.Command(nil), snap.commands...), snap.offCommands...) {
+		if c.Name == name {
+			return hides(c.Override)
+		}
+	}
+	return false
 }
 
 // loadable returns the skill, or plugin command, the model may load.
@@ -589,7 +608,7 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	}
 	sk, isCommand, ok := l.find(ctx, name)
 	if !ok {
-		if off, found := l.snap.skill(name); found && (off.Override == extensions.OverrideOff || off.Override == extensions.OverrideUserInvocableOnly) {
+		if overrideHides(l.snap, name) {
 			return builtin.LoadedSkill{Name: name, Error: fmt.Sprintf(overrideOffSkill, name)}, true
 		}
 		if userOnly(l.snap, name) {
@@ -599,6 +618,9 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 			// Claude Code 2.1.358 (live): a plugin's skill or command
 			// called without the plugin's name.
 			return builtin.LoadedSkill{Name: name, Error: tools.ToolUseError("Unknown skill: " + name + ". Did you mean " + full + "? Invoke it by that full name.")}, true
+		}
+		if near := l.nearName(name); near != "" {
+			return builtin.LoadedSkill{Name: name, Error: tools.ToolUseError("Unknown skill: " + name + ". Did you mean " + near + "?")}, true
 		}
 		return builtin.LoadedSkill{}, false
 	}
@@ -775,6 +797,47 @@ func (l *skillLoader) fullName(name string) string {
 		full = s.Name
 	}
 	return full
+}
+
+// nearName is the skill Claude Code 2.1.358 offers for an unknown name
+// (live, case sk13: `Unknown skill: two. Did you mean utwo?`): the one
+// at the least edit distance, when that is at most 2, capitals counted
+// ("o" finds "one", "simpl" not "simplify", "ONE" not "one"); the first
+// in listing order of two as near ("ca" finds "car" before "cat"). A
+// skill only the user may run is offered too.
+func (l *skillLoader) nearName(name string) string {
+	if name == "" {
+		return ""
+	}
+	best, bestD := "", 3
+	for _, s := range l.m.offeredSkills(context.Background(), l.sessionID, l.snap) {
+		if d := editDistance(name, s.Name); d < bestD {
+			best, bestD = s.Name, d
+		}
+	}
+	return best
+}
+
+// editDistance is the Levenshtein distance of two names.
+func editDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur := make([]int, len(rb)+1)
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(rb)]
 }
 
 func (l *skillLoader) Names() []string {
