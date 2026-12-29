@@ -1,0 +1,746 @@
+{
+  "name": "oddagent",
+  "description": "A background agent's lines while it works: in print mode, beside a foreground agent, and in an SDK run after the turn's result (the notification turn, a second message, the input closed meanwhile), and the same SDK runs with a background command.",
+  "prompt": "parity oddagent bg: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--permission-mode",
+    "acceptEdits",
+    "--allowedTools",
+    "Bash"
+  ],
+  "timeout": 120,
+  "files": {
+    "notes.txt": "alpha\n",
+    "sub/inner.txt": "x\n"
+  },
+  "script": {
+    "rules": [
+      {
+        "name": "notice",
+        "match": {
+          "last": "<task-notification>",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Lead saw the agent finish."
+            }
+          ]
+        }
+      },
+      {
+        "name": "second",
+        "match": {
+          "last": "parity oddagent second",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Second answer."
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddagentchild00",
+        "match": {
+          "prompt": "oddagentchild",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt"
+              }
+            }
+          ],
+          "delay_ms": 2500
+        }
+      },
+      {
+        "name": "oddagentchild01",
+        "match": {
+          "prompt": "oddagentchild",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddagentchild02",
+        "match": {
+          "prompt": "oddagentchild",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha"
+              }
+            }
+          ],
+          "input_tokens": 200,
+          "output_tokens": 50
+        }
+      },
+      {
+        "name": "oddagentchild03",
+        "match": {
+          "prompt": "oddagentchild",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls sub",
+                "description": "List the sub folder"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddagentchild04",
+        "match": {
+          "prompt": "oddagentchild",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo hi"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddagentchild05",
+        "match": {
+          "prompt": "oddagentchild",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/w.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddagentchild06",
+        "match": {
+          "prompt": "oddagentchild",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "alpha",
+                "new_string": "beta"
+              }
+            }
+          ],
+          "input_tokens": 300
+        }
+      },
+      {
+        "name": "oddagentchild07",
+        "match": {
+          "prompt": "oddagentchild",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "TodoWrite",
+              "input": {
+                "todos": [
+                  {
+                    "content": "One",
+                    "status": "pending",
+                    "activeForm": "Doing one"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddagentchild08",
+        "match": {
+          "prompt": "oddagentchild",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/sub/inner.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddagentchild-final",
+        "match": {
+          "prompt": "oddagentchild",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Child report."
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddagentslow00",
+        "match": {
+          "prompt": "oddagentslow",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/notes.txt"
+              }
+            }
+          ],
+          "delay_ms": 4000
+        }
+      },
+      {
+        "name": "oddagentslow01",
+        "match": {
+          "prompt": "oddagentslow",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.txt"
+              }
+            }
+          ],
+          "delay_ms": 400
+        }
+      },
+      {
+        "name": "oddagentslow02",
+        "match": {
+          "prompt": "oddagentslow",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "alpha"
+              }
+            }
+          ],
+          "delay_ms": 400,
+          "input_tokens": 200,
+          "output_tokens": 50
+        }
+      },
+      {
+        "name": "oddagentslow-final",
+        "match": {
+          "prompt": "oddagentslow",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Slow report."
+            }
+          ],
+          "delay_ms": 400
+        }
+      },
+      {
+        "name": "parity oddagent bg00",
+        "match": {
+          "prompt": "parity oddagent bg",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Do it",
+                "prompt": "oddagentchild: do the list",
+                "subagent_type": "general-purpose"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddagent bg-final",
+        "match": {
+          "prompt": "parity oddagent bg",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Started."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddagent fg00",
+        "match": {
+          "prompt": "parity oddagent fg",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Do it",
+                "prompt": "oddagentchild: do the list",
+                "subagent_type": "general-purpose",
+                "run_in_background": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddagent fg-final",
+        "match": {
+          "prompt": "parity oddagent fg",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Agent done."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddagent slow00",
+        "match": {
+          "prompt": "parity oddagent slow",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Do it",
+                "prompt": "oddagentslow: do the list",
+                "subagent_type": "general-purpose"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddagent slow-final",
+        "match": {
+          "prompt": "parity oddagent slow",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Started the slow one."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddagent shell00",
+        "match": {
+          "prompt": "parity oddagent shell",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "sleep 4; echo late",
+                "run_in_background": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddagent shell-final",
+        "match": {
+          "prompt": "parity oddagent shell",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Shell started."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "bg",
+      "prompt": "parity oddagent bg: go",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "fg",
+      "prompt": "parity oddagent fg: go",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "sdk",
+      "prompt": "parity oddagent bg: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddagent bg: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 120
+        },
+        {
+          "wait": "Lead saw the agent finish",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"result\".*\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "sleep": 300
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "sdk-second",
+      "prompt": "parity oddagent slow: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddagent slow: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 120
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 30
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddagent second: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111112"
+          }
+        },
+        {
+          "wait": "Lead saw the agent finish",
+          "timeout": 90
+        },
+        {
+          "wait": "\"type\":\"result\".*\"type\":\"result\".*\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "sleep": 300
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "sdk-close",
+      "prompt": "parity oddagent slow: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddagent slow: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 120
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "sdk-shell",
+      "prompt": "parity oddagent shell: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddagent shell: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 120
+        },
+        {
+          "wait": "Lead saw the agent finish",
+          "timeout": 30
+        },
+        {
+          "wait": "\"type\":\"result\".*\"type\":\"result\"",
+          "timeout": 30
+        },
+        {
+          "sleep": 300
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "sdk-shell-close",
+      "prompt": "parity oddagent shell: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddagent shell: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 120
+        },
+        {
+          "close": true
+        }
+      ]
+    }
+  ]
+}

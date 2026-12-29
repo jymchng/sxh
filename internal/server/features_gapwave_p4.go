@@ -22,8 +22,10 @@ package server
 //   - monitor_ends_with_caller: a child's active monitor keeps its run
 //     open, and a synchronous child's monitor ends with its final
 //     response (Monitor result data ends_with_final_response).
+//   - subagent_output_file: subagent.started names the child's
+//     transcript file (output_file), when the daemon keeps one.
 func init() {
 	RegisterFeatures("agent_result_totals", "agent_turn_limit", "agent_roster", "agent_stall_watchdog",
 		"tool_call_skipped", "media_strip_retry", "workflow_resume_ended", "job_state_classifier", "project_dir_name",
-		"monitor_ends_with_caller")
+		"monitor_ends_with_caller", "subagent_output_file")
 }

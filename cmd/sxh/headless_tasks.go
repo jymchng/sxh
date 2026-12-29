@@ -245,6 +245,15 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		// One message per change of the tool count, the last tool or the
 		// summary (the daemon's progress also carries streaming phases).
 		key := fmt.Sprint(a.ToolUseCount, "\x00", a.Tool, "\x00", a.Summary)
+		if r.cc.kids[a.ChildID] != nil {
+			// The agent's session is followed: each of its calls writes
+			// its own task_progress, at its place (ccCallProgress);
+			// only a new summary is written from here.
+			key = a.Summary
+			if key == "" {
+				return
+			}
+		}
 		if ts.progress[a.ChildID] == key || (a.ToolUseCount == 0 && a.Tool == "" && a.Summary == "") {
 			return // nothing to report yet: Claude Code writes no progress
 		}
@@ -270,7 +279,7 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		if e.Decode(&p) != nil {
 			return
 		}
-		a := s.Agents().Get(p.ChildID)
+		a := r.agentOf(s, p.ChildID)
 		if a == nil || !ts.started[a.ChildID] || ts.ended[a.ChildID] {
 			return
 		}
@@ -301,7 +310,11 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		f := map[string]any{"tool_use_id": a.CallID, "status": notif, "output_file": "", "summary": summary}
 		if rep, ok := r.ccReport(a.ChildID); ok && notif == "completed" {
 			// Claude Code's summary is the report itself.
-			f["summary"], f["summary_is_report"], f["report_message_uuids"] = rep.text, true, []string{rep.uuid}
+			f["summary"], f["report_message_uuids"] = rep.text, []string{rep.uuid}
+			if a.Background {
+				// Not for a foreground agent (2.1.358, live, oddagent/fg).
+				f["summary_is_report"] = true
+			}
 		}
 		if a.Failure != nil && notif == "failed" {
 			// Claude Code 2.1.354: the API error, whole and in parts.
@@ -312,6 +325,11 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		// Claude Code 2.1.351: the agent's output file, as its launch
 		// result named it (2.1.337 left it empty).
 		msg["output_file"] = r.cc.outputFiles[a.CallID]
+		if msg["output_file"] == "" {
+			// A foreground agent's result names no file; Claude Code's
+			// notification does all the same (2.1.358, live, oddagent/fg).
+			msg["output_file"] = a.OutputFile
+		}
 		if u := a.Usage; u != nil {
 			msg["usage"] = map[string]any{"total_tokens": a.TotalTokens(), "tool_uses": a.ToolUseCount, "duration_ms": a.DurationMs}
 		}
@@ -406,6 +424,10 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 			Sites      int    `json:"sandbox_blocked_sites"`
 		}
 		if e.Decode(&p) != nil || !ts.started[p.ProcessID] || ts.ended[p.ProcessID] {
+			return
+		}
+		if r.sdk.endedByRewind(p.ProcessID) {
+			ts.ended[p.ProcessID] = true // the rewind wrote its lines
 			return
 		}
 		proc := s.Background().Process(p.ProcessID)

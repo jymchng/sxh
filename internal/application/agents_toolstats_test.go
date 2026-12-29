@@ -6,6 +6,8 @@ import (
 )
 
 // Knowledge 06:146: Claude Code's toolStats of a subagent's run.
+// TodoWrite counts as another tool (2.1.358, live, parity run oddagent/fg);
+// Agent does not.
 func TestAgentToolStats(t *testing.T) {
 	var s agentToolStats
 	for _, c := range []struct{ name, args string }{
@@ -16,12 +18,12 @@ func TestAgentToolStats(t *testing.T) {
 	} {
 		s.count(c.name, json.RawMessage(c.args))
 	}
-	want := agentToolStats{ReadCount: 2, SearchCount: 2, BashCount: 1, EditFileCount: 2, LinesAdded: 4, LinesRemoved: 1, OtherToolCount: 1}
+	want := agentToolStats{ReadCount: 2, SearchCount: 2, BashCount: 1, EditFileCount: 2, LinesAdded: 4, LinesRemoved: 1, OtherToolCount: 2}
 	if s != want {
 		t.Fatalf("stats = %+v, want %+v", s, want)
 	}
 	raw, _ := json.Marshal(s)
-	if string(raw) != `{"readCount":2,"searchCount":2,"bashCount":1,"editFileCount":2,"linesAdded":4,"linesRemoved":1,"otherToolCount":1}` {
+	if string(raw) != `{"readCount":2,"searchCount":2,"bashCount":1,"editFileCount":2,"linesAdded":4,"linesRemoved":1,"otherToolCount":2}` {
 		t.Fatalf("json = %s", raw)
 	}
 }

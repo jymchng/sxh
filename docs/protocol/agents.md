@@ -187,6 +187,13 @@ What happens:
    `subagent_runs` row, and the child turn is submitted through the normal
    turn path (`prompt` is the turn input, turn source `subagent`, turn metadata
    `trigger: task_prompt`, `parent_session_id`, `parent_call_id`).
+   The event's `output_file` is the child's transcript file, when the
+   daemon keeps one (feature `subagent_output_file`): `sxh -p` writes it
+   in the `task_notification` of a foreground agent, whose result names
+   no file. A foreground child does not inherit the session's
+   `thinking_display: "updates"` (what `sxh -p --output-format
+   stream-json` sets): its requests say `"omitted"`, as Claude Code
+   2.1.358's.
 5. **Foreground** (`run_in_background: false`): the tool call waits for the child turn to end.
    While it waits the parent execution gives its worker slot back, so children
    run even when `workers.embedded` (the daemon's worker count,
@@ -240,7 +247,7 @@ printer maps the keys onto Claude Code's names):
 | `total_tool_use_count` | `totalToolUseCount` | as `total_tokens`: the run's tool calls |
 | `total_duration_ms` | `totalDurationMs` | a finished foreground run: from the run's start to the end of its turn |
 | `tools_used` | `toolsUsed` | the names of the tools the child itself called, sorted; absent when none |
-| `tool_stats` | `toolStats` | `{readCount, searchCount, bashCount, editFileCount, linesAdded, linesRemoved, otherToolCount}` over the child's turn and the turns of the subagents it started. Read counts as a read, Glob and Grep as searches, Bash as a command, Edit, Write and NotebookEdit as edits (with the lines they add and remove); the task-list tools, ToolSearch, SubagentHandback and Agent are not counted |
+| `tool_stats` | `toolStats` | `{readCount, searchCount, bashCount, editFileCount, linesAdded, linesRemoved, otherToolCount}` over the child's turn and the turns of the subagents it started. Read counts as a read, Glob and Grep as searches, Bash as a command, Edit, Write and NotebookEdit as edits (with the lines they add and remove); TaskCreate, TaskUpdate, TaskList, TaskGet, ToolSearch, SubagentHandback and Agent are not counted (TodoWrite is, as "other": Claude Code 2.1.358) |
 | `turn_limit` | `turnLimit` | `{turns, note}` when the child stopped at its `maxTurns` (below) |
 | `worktree_path`, `worktree_branch`, `isolation` | `worktreePath`, `worktreeBranch` | a child in its own worktree |
 | `task_id`, `session_url` | `taskId`, `sessionUrl` | a `remote_launched` result (§2.5): the child session's id and `<remote URL>#session=<remote session id>` |

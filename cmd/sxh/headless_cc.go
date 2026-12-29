@@ -114,6 +114,15 @@ type ccOut struct {
 	// subDenials are the denied calls of subagents (ccChildDenied), for
 	// the next result whichever turn it ends.
 	subDenials []ccDenial
+	// kids: the subagents whose sessions the run follows, and the
+	// channel their events arrive on (headless_kids.go).
+	kids   map[string]*ccKid
+	agents map[string]*state.Subagent // agentOf
+	state  *state.Session             // streamState
+	bgSeen time.Time                  // the last event about background work (run)
+	// bgEver: the run started background work (followIdle).
+	bgEver  bool
+	kidMsgs chan kidMsg
 	// subAdded: how many of them the result built last took (they are
 	// its last permission_denials).
 	subAdded int
@@ -2639,6 +2648,11 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 					meta["parts"] = parts
 				}
 			}
+			if call.name == "Agent" || call.name == "Task" {
+				if parts := ccAgentParts(out); parts != nil {
+					meta["parts"] = parts
+				}
+			}
 			if call.name == "Write" {
 				// Claude Code 2.1.358 (live, parity run oddedit): whether
 				// the Write made the file or replaced it.
@@ -2666,7 +2680,14 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			meta["input_changed"] = true
 		}
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
-		msg["tool_use_result"] = result
+		// A subagent's result that worked has no tool_use_result
+		// (Claude Code 2.1.358, live, parity runs oddagent/bg and fg: Read,
+		// Glob, Grep, Bash, Write, Edit, TodoWrite); one that failed
+		// has its error text (oddrefuse/sub-pp).
+		p, _ := parent.(string)
+		if _, ofAgent := c.subInfo[p]; !ofAgent || p == "" || isErr {
+			msg["tool_use_result"] = result
+		}
 		if len(meta) > 1 {
 			// An entry that would hold the call's id alone is not
 			// written (Claude Code 2.1.358, full parity run of
@@ -4109,15 +4130,52 @@ func ccAgentResult(res map[string]any, a *state.Subagent) {
 		if a.LastUsage != nil {
 			u = a.LastUsage // Claude Code's usage is the last request's
 		}
+		// The other keys as Claude Code 2.1.358 writes them for a
+		// response that reports none of them (live, oddagent/fg).
 		res["usage"] = map[string]any{"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
 			"cache_read_input_tokens": u.CacheReadTokens, "cache_creation_input_tokens": u.CacheWriteTokens,
-			"server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0}, "service_tier": "standard"}
+			"server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0}, "service_tier": "standard",
+			"output_tokens_details": map[string]any{"thinking_tokens": 0},
+			"cache_creation":        map[string]any{"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0},
+			"inference_geo":         "", "iterations": []any{}, "speed": "standard", "fallback_credit": nil}
 	} else if a.Tokens > 0 {
 		res["totalTokens"] = a.Tokens
 	}
 	if a.WorktreeBranch != "" {
 		res["worktreeBranch"] = a.WorktreeBranch
 	}
+}
+
+// ccAgentParts is tool_result_meta's "parts" of a finished agent's
+// result (Claude Code 2.1.358, live, parity run oddagent/fg: note 84,
+// wording 475, report 15, other 1, wording 192 for a 767 character
+// result): the notes above the frame, the frame up to "The report
+// follows:", the indented report, the line break after it and the
+// trailer (agentId, usage). nil for a result without the frame.
+func ccAgentParts(out string) []map[string]any {
+	i := strings.Index(out, handback.Lead)
+	if i < 0 || !strings.HasPrefix(out[i:], handback.Frame+"\n") {
+		return nil
+	}
+	j := i + len(handback.Frame) + 1
+	n := func(s string) int { return len(utf16.Encode([]rune(s))) }
+	var parts []map[string]any
+	add := func(kind, s string) {
+		if s != "" {
+			parts = append(parts, map[string]any{"kind": kind, "length": n(s)})
+		}
+	}
+	add("note", out[:i])
+	add("wording", out[i:j])
+	k := strings.LastIndex(out[j:], "\nagentId: ")
+	if k < 0 {
+		add("report", out[j:])
+		return parts
+	}
+	add("report", out[j:j+k])
+	add("other", "\n")
+	add("wording", out[j+k+1:])
+	return parts
 }
 
 // ccAgentTotals adds the totals sxh-daemon wrote on the Agent call's
@@ -4157,7 +4215,15 @@ func ccAgentTotals(res map[string]any, content json.RawMessage) {
 	if c.Model != "" {
 		res["resolvedModel"] = c.Model
 	}
-	if len(c.ToolsUsed) > 0 {
+	if _, framed := res["harnessSectionHash"]; framed {
+		// Claude Code 2.1.358 (live, oddagent/fg): the tools of the note
+		// above the report ("Bash, Edit, Read, Write" for an agent that
+		// also called Glob, Grep and TodoWrite), not every tool called.
+		line, _ := res["toolsUsedLine"].(string)
+		if noted := handback.NotedTools(line); len(noted) > 0 {
+			res["toolsUsed"] = noted
+		}
+	} else if len(c.ToolsUsed) > 0 {
 		res["toolsUsed"] = c.ToolsUsed
 	}
 	if len(c.ModelsUsed) > 1 {

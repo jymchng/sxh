@@ -238,6 +238,15 @@ func (f *FakeLink) Detach(ctx context.Context, sessionID string) error {
 
 func (f *FakeLink) Stream(ctx context.Context, sessionID string, after int64, out Sender) error {
 	f.mu.Lock()
+	if f.Snap.Session.ID != "" && sessionID != f.Snap.Session.ID {
+		// Another session (a subagent's, which sxh -p follows): Emit
+		// sends the fake's own session's events, and those keep going
+		// to that session's stream.
+		f.calls = append(f.calls, FakeCall{Method: "events.subscribe", Args: []any{sessionID, after}})
+		f.mu.Unlock()
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	f.out = out
 	f.calls = append(f.calls, FakeCall{Method: "events.subscribe", Args: []any{sessionID, after}})
 	select {

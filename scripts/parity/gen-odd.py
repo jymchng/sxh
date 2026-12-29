@@ -361,6 +361,12 @@ def refusals():
     rules=[{"name":"idle","match":{"last":"idle_notification","tools":True},"reply":{"content":[{"type":"text","text":"Lead saw the teammate go idle."}]}},
            {"name":"notice","match":{"last":"<task-notification>","tools":True},"reply":{"content":[{"type":"text","text":"Lead saw the agent finish."}]}}]
     rules+=seq("paritychild",calls,"Child report.")+seq("paritymate",calls,"Mate report.")+seq("parity oddrefuse main",calls,"Main finished.")
+    # The agent's and the teammate's first answer is held 2.5 s, so that
+    # the lead's turn ends first in both programs, on a slow machine too:
+    # both write an agent's lines as they happen, and with answers that
+    # come at once their place among the lead's lines would be a race.
+    for r in rules:
+        if r["name"] in ("paritychild00","paritymate00"): r["reply"]["delay_ms"]=2500
     rules+=seq("parity oddrefuse sub",[("Agent",{"description":"Do it","prompt":"paritychild: do the list","subagent_type":"general-purpose"})],"Sub finished.")
     rules+=seq("parity oddrefuse mate",[("Agent",{"description":"Do it","prompt":"paritymate: do the list","name":"mate"})],"Mate started.")
     def sdk(p):

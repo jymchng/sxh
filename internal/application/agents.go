@@ -1591,6 +1591,15 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 			cfg[k] = v
 		}
 	}
+	if !req.Background && cfg[ConfigThinkingDisplay] == "updates" {
+		// Claude Code 2.1.358 (live, parity run oddagent/fg): the requests
+		// of a foreground agent of a stream-json run say thinking.display
+		// "omitted", without the thinking-display-updates beta; those of
+		// a background agent say "updates", as the main session's
+		// (oddagent/bg). "updates" is what sxh -p sets for such a run
+		// (launchflags.go); without it a headless child sends "omitted".
+		delete(cfg, ConfigThinkingDisplay)
+	}
 	if def.Source == agents.SourceBuiltin {
 		def = m.builtinAgent(ctx, parent, cfg, def)
 	}
@@ -1763,6 +1772,12 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		"child_session_id": child.ID, "call_id": cc.CallID, "turn_id": cc.TurnID,
 		"description": req.Description, "subagent_type": def.Name, "background": req.Background, "effort": cfg[ConfigEffort],
 		"model": model, "depth": depth + 1, "run": 1, "source": SourceSubagent, "color": agentColor(def),
+	}
+	if f := m.agentOutputFile(ctx, child.ID); f != "" {
+		// Claude Code's task_notification names the file for a
+		// foreground agent too, whose result does not (feature
+		// "subagent_output_file").
+		started["output_file"] = f
 	}
 	if teammate {
 		started["teammate"], started["name"], started["team_name"], started["color"] = true, req.Name, team.Name, teamColor

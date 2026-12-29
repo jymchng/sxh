@@ -35,9 +35,11 @@ type agentToolStats struct {
 }
 
 // statsIgnoredTools are not counted (Claude Code leaves out the tools
-// that only manage the run itself).
+// that only manage the run itself). TodoWrite is counted: 2.1.358, live,
+// parity run oddagent/fg (otherToolCount 1 for a run whose only other tool
+// was one TodoWrite).
 var statsIgnoredTools = map[string]bool{
-	"TodoWrite": true, "TaskCreate": true, "TaskUpdate": true, "TaskList": true, "TaskGet": true,
+	"TaskCreate": true, "TaskUpdate": true, "TaskList": true, "TaskGet": true,
 	"ToolSearch": true, "SubagentHandback": true, "Agent": true, "Task": true,
 }
 

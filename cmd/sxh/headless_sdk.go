@@ -144,8 +144,10 @@ type sdkCtl struct {
 	mu       sync.Mutex
 	queue    []sdkUser
 	wake     chan struct{}
+	idleWake chan struct{}
 	eof      bool
-	ended    bool // end_session, or a fatal input error
+	rewound  map[string]bool // rewoundTask
+	ended    bool            // end_session, or a fatal input error
 	exitCode int
 	turn     string // the running turn
 	// cutPending: an interrupt came for a message whose turn had no id
@@ -230,7 +232,7 @@ type sdkReply struct {
 
 func newSDKCtl(r headlessRun, stdio, bypass bool, sdkMCP []string) *sdkCtl {
 	return &sdkCtl{link: r.link, caps: r.caps, sid: r.sid, out: r.out, errw: r.errw, stdio: stdio,
-		bypassLaunched: bypass, sdkMCP: sdkMCP, wake: make(chan struct{}, 1),
+		bypassLaunched: bypass, sdkMCP: sdkMCP, wake: make(chan struct{}, 1), idleWake: make(chan struct{}, 1),
 		pending: map[string]chan sdkReply{}, decided: map[string]string{}, asked: map[string]bool{},
 		served: map[string]bool{}, turns: map[string]string{}, ours: map[string]bool{}, adopted: map[string]bool{},
 		start: time.Now(), noSlash: r.noSlash, maxTurns: r.submitLimit()}
@@ -398,6 +400,10 @@ type lineScanner interface {
 func (c *sdkCtl) signal() {
 	select {
 	case c.wake <- struct{}{}:
+	default:
+	}
+	select {
+	case c.idleWake <- struct{}{}: // an idle run (headless_idle.go)
 	default:
 	}
 }
@@ -2331,7 +2337,9 @@ func (c *sdkCtl) stopProcessesOf(ctx context.Context, removed []sdkTurnLines) {
 			continue
 		}
 		rec := p
+		c.rewoundTask(p.ID, true) // before its end is read (headless_idle.go)
 		if c.link.Call(ctx, "process.stop", map[string]any{"process_id": p.ID, "notice": false}, &rec) != nil {
+			c.rewoundTask(p.ID, false)
 			left = append(left, p)
 			continue
 		}

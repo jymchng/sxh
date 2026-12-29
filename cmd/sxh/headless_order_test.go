@@ -349,4 +349,23 @@ func TestRewindWritesTheLinesOfTheCommandsItStops(t *testing.T) {
 	if got[2]["subtype"] != "background_tasks_changed" || len(tasks) != 1 || tasks[0].(map[string]any)["task_id"] != "prc_0" {
 		t.Errorf("background_tasks_changed: %v", got[2])
 	}
+	// The run that follows the session between two turns reads the
+	// command's end too, and writes nothing more for it (sdk/rewind
+	// showed the three lines twice).
+	if !c.endedByRewind("prc_1") || c.endedByRewind("prc_0") {
+		t.Errorf("ended by the rewind: prc_1 %v, prc_0 %v", c.endedByRewind("prc_1"), c.endedByRewind("prc_0"))
+	}
+	out.Reset()
+	r := headlessRun{link: link, sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1"), sdk: c}
+	s := state.New()
+	started := link.Event("process.started", map[string]any{"process_id": "prc_1", "command": "sleep 30", "call_id": "c1", "turn_id": "turn-2"})
+	s.Apply(started)
+	r.ccTask(s, started)
+	out.Reset()
+	exited := link.Event("process.exited", map[string]any{"process_id": "prc_1", "signal": "terminated"})
+	s.Apply(exited)
+	r.ccTask(s, exited)
+	if strings.Contains(out.String(), "task_updated") || strings.Contains(out.String(), "task_notification") {
+		t.Errorf("the command's end is written again: %s", out.String())
+	}
 }
