@@ -155,24 +155,6 @@
   "location": "internal/application/agents_handback.go"
  },
  {
-  "id": "a-context-print",
-  "field": "^(stdout|count\\[POST /v1/messages/count_tokens\\]|stdout\\[assistant.*\\]\\.(context_usage.*|local_command_source|message\\..*)|stdout\\[result/success#\\d+\\]\\.result)$",
-  "class": "a",
-  "title": "/context in -p: the figures differ",
-  "run": "^slash/context",
-  "note": "Since classa (2026-12-18) the method is Claude Code 2.1.351's (count_tokens per part, its 400k report window, the skills before the first listing, in the listing's order); what the adapted texts change is b-context-figures. Left: any other difference in the report.",
-  "location": "internal/history (session.context figures), internal/providers (model windows); count_tokens needs daemon support"
- },
- {
-  "id": "a-compact-print",
-  "field": "^(stdout\\[system/compact_boundary#\\d+\\]\\.compact_metadata\\..*|stdout\\[user#\\d+\\]\\.message\\.content|stdout\\[result/success#\\d+\\]\\.(modelUsage|model_usage_since_last_result)\\..*|count\\[summary\\])$",
-  "class": "a",
-  "title": "/compact in -p: the daemon's figures differ",
-  "run": "^compact/",
-  "note": "Since classa (2026-12-18): the continuation message has no trailing newline, a resumed run's modelUsage covers the session (Claude Code's cost-state; model_usage_since_last_result this process), post_tokens counts the messages after the summary and the attachments announced again (b-context-figures for what the adapted texts change), the transcript path is normalized. Left: any other difference.",
-  "location": "internal/history/compact.go"
- },
- {
   "id": "b-claude-code-beta-api",
   "class": "b",
   "field": "^header\\.anthropic-beta$",
@@ -190,15 +172,6 @@
   "note": "The compaction (summary) request: Claude Code sends effort-2025-11-24 (it keeps output_config), thinking-display-updates-2026-08-18 (stream-json) and fallback-credit-2026-06-01; sxh drops output_config and the display from that request (see a-compact). The unmatched request is sxh's title request paired with a Claude Code request (see a-title). The main requests now carry Claude Code's list (wire7, 2026-12-10).",
   "location": "internal/history/summarize.go (compaction request), internal/providers/anthropic/betas.go",
   "where": "(summary|unmatched)#"
- },
- {
-  "id": "a-per-turn-effort",
-  "field": "^body\\.messages\\[\\d+\\]\\.output_config$",
-  "class": "a",
-  "title": "Per-turn effort sits on a different message (model/haiku)",
-  "note": "sxh now states the effort on the environment system message with per-turn-control (wire7). In model/haiku the extra total_tokens user message (a-messages-len) moves that message, so messages[1] differs.",
-  "location": "internal/application/tokenreminder.go",
-  "run": "^model/haiku"
  },
  {
   "id": "b-attribution-heal",
@@ -881,7 +854,7 @@
   "run": "^oddcli2/mcp-dead-http",
   "field": "^body\\.messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?$",
   "title": "A failed remote MCP server: Claude Code says a call or a search connects to it again",
-  "note": "For a server reached over HTTP Claude Code's notice reads \"… are unavailable for now; calling one of a server's tools by name (mcp__<server>__<tool>), or a ToolSearch query that contains the server's name, connects to it again, with waits between tries, so try that instead of reaching the server another way\" and ends \"…; for a server that can be connected to again, do so only after that fails.\" sxh has no connect-on-call for a failed server (it retries by itself with a backoff), so it sends the notice of a server that stays failed. Open, MCP area: found in the third round of the requests area and reported.",
+  "note": "For a server reached over HTTP Claude Code's notice reads \"… are unavailable for now; calling one of a server's tools by name (mcp__<server>__<tool>), or a ToolSearch query that contains the server's name, connects to it again, with waits between tries, so try that instead of reaching the server another way\" and ends \"…; for a server that can be connected to again, do so only after that fails.\" sxh has no connect-on-call for a failed server (it retries by itself with a backoff), so it sends the notice of a server that stays failed. Open, MCP area: found in the third round of the requests area and reported. Fourth round (2026-12-29): not changed. The words promise a connection made by the call or the search; sxh's pool has none (internal/mcp, the extensions area), and the notice must not promise what does not happen.",
   "location": "internal/mcp, internal/extensions/module"
  },
  {

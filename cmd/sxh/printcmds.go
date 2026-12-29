@@ -1011,7 +1011,17 @@ func contextUsage(c usageview.Context) map[string]any {
 	var cats []any
 	var total int64
 	for _, x := range usageview.Categories(c) {
-		cats = append(cats, map[string]any{"name": x.Name, "tokens": x.Tokens, "kind": x.Kind})
+		cat := map[string]any{"name": x.Name, "tokens": x.Tokens, "kind": x.Kind}
+		// Claude Code 2.1.358 names each category by an id as well
+		// (live, parity run slash/context-json: system_prompt,
+		// system_tools, system_tools_deferred, skills, messages,
+		// autocompact_buffer, free_space; 2.1.354 had none). They are
+		// the ids of get_context_usage (ccCategory), which also has the
+		// categories that run did not show.
+		if id := ccCategory[x.Name][0]; id != "" {
+			cat["id"] = id
+		}
+		cats = append(cats, cat)
 		if x.Kind == "used" {
 			total += x.Tokens
 		}
