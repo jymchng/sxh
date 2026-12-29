@@ -130,6 +130,11 @@ type ccOut struct {
 	// the daemon started its first model call and when the first
 	// content arrived.
 	turnStart, firstRequest, firstContent time.Time
+	// chain: the daemon turns this turn of the run continues (a Stop
+	// hook's block, a goal's continuation), oldest first. Claude Code
+	// has one turn there, and its result's usage counts every request
+	// of it (result).
+	chain []string
 	// firstUsage: the turn's first response's input tokens (cache
 	// included) and cache reads.
 	firstUsage *[2]int64
@@ -520,7 +525,7 @@ func ccTime(t time.Time) string {
 // SessionStart or Setup hook line (Claude Code writes those first).
 func (c *ccOut) newTurn(init func() any) {
 	c.denials, c.lastUsage, c.stopReason = nil, nil, ""
-	c.toolResults, c.goalTurns, c.begun = 0, 0, nil
+	c.toolResults, c.goalTurns, c.begun, c.chain = 0, 0, nil, nil
 	c.stopProblem, c.hookStopped, c.stopOverridden, c.hookDeferred = false, "", false, nil
 	c.turnStart, c.firstRequest, c.firstContent, c.firstUsage = time.Now(), time.Time{}, time.Time{}, nil
 	c.thinkStart, c.thinkEnd, c.thoughtTokens = time.Time{}, time.Time{}, 0

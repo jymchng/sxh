@@ -1060,6 +1060,10 @@
       },
       "args": [
         "--init"
+      ],
+      "modes": [
+        "text",
+        "stream-json"
       ]
     },
     {

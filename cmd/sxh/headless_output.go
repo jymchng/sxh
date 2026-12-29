@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/claudemodel"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -160,6 +162,7 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		deferred := "tool_deferred"
 		res.Deferred, res.StopReason, res.Terminal, res.APIError = r.cc.hookDeferred, &deferred, deferred, nil
 	}
+	hookDeferred := res.Terminal == "tool_deferred"
 	if res.Subtype == "error_interrupted" {
 		// Claude Code 2.1.339's interrupted print run (captured with
 		// SIGINT): error_during_execution, aborted_streaming, and its
@@ -249,6 +252,11 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 		res.APIError = nil
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	}
+	if hookDeferred {
+		// A call a PreToolUse hook deferred ends the run: Claude Code
+		// 2.1.358 writes no timing (live, parity run oddhooks/pre-defer).
+		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
+	}
 	if res.Terminal == "api_error" || res.Terminal == "conversation_ended" || ref != nil {
 		// No content arrived: Claude Code writes no timing.
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
@@ -292,12 +300,15 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	}
 	// usage and num_turns are the main loop's (this turn of this
 	// session); cost and modelUsage include the child sessions.
-	for _, bt := range after.ByTurn {
-		if bt.TurnID == turnID && bt.SessionID == r.sid {
-			res.NumTurns = bt.Requests
-			res.Usage = usageOf(bt.UsageTotals)
-		}
+	// A turn a Stop hook or a goal continued is several daemon turns
+	// and one turn of Claude Code's, whose usage adds up the requests of
+	// them all (2.1.358, live, parity runs oddhooks/stop-block: 600/60
+	// for six requests, and stop-forever).
+	var chain []string
+	if r.cc != nil {
+		chain = r.cc.chain
 	}
+	res.NumTurns, res.Usage = turnsUsage(after.ByTurn, r.sid, append(append([]string(nil), chain...), turnID))
 	// Claude Code counts one turn and one more per tool result, whether
 	// or not a request succeeded.
 	if r.cc != nil {
@@ -311,6 +322,24 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	since := modelUsageSince(after, lastBase, facts)
 	res.ModelUsageSinceLast = &since
 	return res
+}
+
+// turnsUsage adds up the main loop's requests and usage of the given
+// turns of session sid.
+func turnsUsage(byTurn []client.TurnUsage, sid string, turns []string) (int64, headlessUsage) {
+	var tot client.UsageTotals
+	for _, bt := range byTurn {
+		if bt.SessionID != sid || !slices.Contains(turns, bt.TurnID) {
+			continue
+		}
+		tot.Input += bt.Input
+		tot.Output += bt.Output
+		tot.CacheRead += bt.CacheRead
+		tot.CacheWrite += bt.CacheWrite
+		tot.WebSearchRequests += bt.WebSearchRequests
+		tot.Requests += bt.Requests
+	}
+	return tot.Requests, usageOf(tot)
 }
 
 // fastModeState is Claude Code's fast_mode_state of a session and its
@@ -684,10 +713,16 @@ func ccAPIErrorCategory(kind string, status int, text string) string {
 
 // canonicalUsageModel is Claude Code's canonicalModel of a modelUsage
 // row: the model without the 1M tag ("claude-opus-4-6[1m]" is keyed as
-// written, canonical "claude-opus-4-6").
+// written, canonical "claude-opus-4-6") and, for a model id Claude Code
+// knows, without its date ("claude-3-5-haiku-20241022" is keyed as
+// written, canonical "claude-3-5-haiku": 2.1.358, live, parity run
+// oddcli2/model-retired). An id it does not know stays as written.
 func canonicalUsageModel(model string) string {
 	if n := len(model) - len("[1m]"); n > 0 && strings.EqualFold(model[n:], "[1m]") {
-		return model[:n]
+		model = model[:n]
+	}
+	if claudemodel.Recognized(model) && !claudemodel.IsAlias(model) {
+		return claudemodel.WithoutDate(model)
 	}
 	return model
 }

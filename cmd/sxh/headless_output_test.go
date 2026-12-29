@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -332,6 +333,66 @@ func TestLostConnectionAtSubmitNeverExitsZero(t *testing.T) {
 			}
 		case <-time.After(20 * time.Second):
 			t.Fatalf("format %q: the run did not end", format)
+		}
+	}
+}
+
+// OWN-122 (a-stream-result-oddcli2): modelUsage's canonicalModel is the
+// model without its 1M tag and, for an id Claude Code knows, without its
+// date (2.1.358, parity run oddcli2/model-retired).
+func TestCanonicalUsageModel(t *testing.T) {
+	for in, want := range map[string]string{
+		"claude-3-5-haiku-20241022": "claude-3-5-haiku",
+		"claude-opus-5-6":           "claude-opus-5-6",
+		"claude-opus-4-6[1m]":       "claude-opus-4-6",
+		"gpt-4":                     "gpt-4",
+		"my-model-20250101":         "my-model-20250101",
+	} {
+		if got := canonicalUsageModel(in); got != want {
+			t.Errorf("canonicalUsageModel(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// OWN-122 (a-stream-result-oddhooks): the result of a turn a Stop hook
+// (or a goal) continued counts the requests of every daemon turn of it,
+// as Claude Code 2.1.358's one turn does (parity runs
+// oddhooks/stop-block and stop-forever); another session's and another
+// turn's requests are left out.
+func TestTurnsUsageAddsUpAContinuedTurn(t *testing.T) {
+	row := func(sid, turn string, in, out int64) client.TurnUsage {
+		u := client.TurnUsage{SessionID: sid, TurnID: turn}
+		u.Input, u.Output, u.Requests = in, out, 1
+		return u
+	}
+	by := []client.TurnUsage{row("s", "t0", 7, 7), row("s", "t1", 500, 50), row("s", "t2", 100, 10), row("child", "t2", 9, 9)}
+	n, u := turnsUsage(by, "s", []string{"t1", "t2"})
+	if n != 2 || u.InputTokens != 600 || u.OutputTokens != 60 {
+		t.Fatalf("continued turn: %d requests, %d/%d tokens, want 2 and 600/60", n, u.InputTokens, u.OutputTokens)
+	}
+	if n, u := turnsUsage(by, "s", []string{"t2"}); n != 1 || u.InputTokens != 100 {
+		t.Fatalf("a turn alone: %d %d", n, u.InputTokens)
+	}
+}
+
+// OWN-122 (a-stream-result-oddhooks): the result of a run that ends on
+// a call a PreToolUse hook deferred has no timing fields (Claude Code
+// 2.1.358, parity run oddhooks/pre-defer); a plain success has them.
+func TestDeferredResultHasNoTiming(t *testing.T) {
+	for _, deferred := range []bool{false, true} {
+		r := headlessRun{link: daemonlink.NewFake(), out: io.Discard, errw: io.Discard, sid: "s", format: formatStreamJSON, cc: newCCOut("s")}
+		r.cc.newTurn(nil)
+		r.cc.firstRequest, r.cc.firstContent = r.cc.turnStart.Add(time.Millisecond), r.cc.turnStart.Add(2*time.Millisecond)
+		if deferred {
+			r.cc.hookDeferred = map[string]any{"id": "c1", "name": "Bash", "input": map[string]any{}}
+		}
+		res := r.result(context.Background(), state.New(), "t1", "success", time.Now(), nil)
+		timed := res.TTFTMS != nil || res.TTFTStreamMS != nil || res.TimeToRequestMS != nil || res.FirstContentFrameMS != nil
+		if timed == deferred {
+			t.Errorf("deferred %v: timing fields present = %v (%+v)", deferred, timed, res)
+		}
+		if deferred && (res.Terminal != "tool_deferred" || res.Deferred == nil) {
+			t.Errorf("deferred result: %+v", res)
 		}
 	}
 }

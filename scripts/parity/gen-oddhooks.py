@@ -62,7 +62,7 @@ var("stop-forever", ev("Stop", "echo again >&2; exit 2"))
 var("start-exit2", ev("SessionStart", "echo start refused >&2; exit 2"))
 var("start-ctx", ev("SessionStart", J({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "start ctx"}, "systemMessage": "start sys"})))
 # A Setup hook (--init) that says something: where its lines come, and whether what it says is written.
-var("setup-sys", ev("Setup", J({"systemMessage": "setup sys"})), args=["--init"])
+var("setup-sys", ev("Setup", J({"systemMessage": "setup sys"})), args=["--init"], modes=["text", "stream-json"])
 var("start-matcher", ev("SessionStart", "echo matched startup", "startup"))
 var("start-matcher-no", ev("SessionStart", "echo matched resume", "resume"))
 var("end-exit2", ev("SessionEnd", "echo end says >&2; exit 2"))

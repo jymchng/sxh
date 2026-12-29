@@ -1016,6 +1016,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 							done[turn.ID] = true
 							if r.cc != nil {
 								r.cc.goalTurns++
+								r.cc.chain = append(r.cc.chain, turn.ID)
 							}
 							if r.maxTurns > 0 && float64(calls+1) > r.maxTurns {
 								// Claude Code counts the continuation as a
