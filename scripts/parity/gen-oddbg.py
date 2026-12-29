@@ -55,7 +55,8 @@ rules += seq("oddbgslow", CHILD[:3], "Slow report.", delay_ms=400)
 rules += seq(N + " bg", [agent("oddbgchild: do the list")], "Started.")
 rules += seq(N + " fg", [agent("oddbgchild: do the list", run_in_background=False)], "Agent done.")
 rules += seq(N + " slow", [agent("oddbgslow: do the list")], "Started the slow one.")
-rules += seq(N + " second", [], "Second answer.")
+rules.insert(1, {"name": "second", "match": {"last": N + " second", "tools": True},
+                 "reply": {"content": [{"type": "text", "text": "Second answer."}]}})
 
 INIT = [{"send": {"type": "control_request", "request_id": "init", "request": {"subtype": "initialize"}}},
         {"wait": '"request_id":"init"'}]
@@ -78,7 +79,8 @@ variants = [
                     {"wait": '"type":"result".*"type":"result"', "timeout": 60}, {"sleep": 300}, {"close": True}]},
     # A second message while the agent works.
     {"name": "sdk-second", "prompt": N + " slow: go", "modes": ["sdk"],
-     "sdk": INIT + [user(N + " slow: go", 1), RESULT, user(N + " second: go", 2),
+     "sdk": INIT + [user(N + " slow: go", 1), RESULT, {"wait": '"state":"completed"', "timeout": 30},
+                    user(N + " second: go", 2),
                     {"wait": "Lead saw the agent finish", "timeout": 60},
                     {"wait": '"type":"result".*"type":"result".*"type":"result"', "timeout": 60}, {"sleep": 300}, {"close": True}]},
     # The host closes its input while the agent works.

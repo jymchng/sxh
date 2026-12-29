@@ -116,7 +116,9 @@ type ccOut struct {
 	subDenials []ccDenial
 	// kids: the subagents whose sessions the run follows, and the
 	// channel their events arrive on (headless_kids.go).
-	kids    map[string]*ccKid
+	kids map[string]*ccKid
+	// bgEver: the run started background work (followIdle).
+	bgEver  bool
 	kidMsgs chan kidMsg
 	// subAdded: how many of them the result built last took (they are
 	// its last permission_denials).
@@ -2648,7 +2650,14 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			meta["input_changed"] = true
 		}
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
-		msg["tool_use_result"] = result
+		// A subagent's result that worked has no tool_use_result
+		// (Claude Code 2.1.358, live, parity runs oddbg/bg and fg: Read,
+		// Glob, Grep, Bash, Write, Edit, TodoWrite); one that failed
+		// has its error text (oddrefuse/sub-pp).
+		p, _ := parent.(string)
+		if _, ofAgent := c.subInfo[p]; !ofAgent || p == "" || isErr {
+			msg["tool_use_result"] = result
+		}
 		if len(meta) > 1 {
 			// An entry that would hold the call's id alone is not
 			// written (Claude Code 2.1.358, full parity run of

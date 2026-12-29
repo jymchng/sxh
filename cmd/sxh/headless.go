@@ -545,6 +545,15 @@ type headlessRun struct {
 	// notification turn, with its own result, as Claude Code 2.1.339's
 	// print mode does (one prompt, not --input-format stream-json).
 	waitBackground bool
+	// followBG: the run's input is a stream (--input-format
+	// stream-json): a turn's result is written at once, and what the
+	// session's background work does afterwards is followed between
+	// the host's messages (idle; headless_idle.go).
+	followBG bool
+	// idle: this run follows the background work after a turn of such
+	// a run: it submits nothing, and a turn the daemon starts for a
+	// notification becomes its turn.
+	idle bool
 	// resumed: the session was continued or resumed (the SessionStart
 	// hook's source is "resume").
 	resumed   bool
@@ -900,6 +909,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 		*r.setupFrom = -1
 	}
+	if last := r.sdk.lastSeen(); r.idle && last > 0 && last < cursor {
+		// What happened since the run's last turn read its last event.
+		cursor = last
+	}
 	r.sdk.seen(cursor) // what the run reads from here on, not what the snapshot is ahead of it
 	go func() {
 		_ = r.link.Stream(sctx, r.sid, cursor, daemonlink.SenderFunc(func(m tea.Msg) {
@@ -913,7 +926,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	if r.cc == nil && structured {
 		r.cc = newCCOut(r.sid)
 	}
-	if r.cc != nil {
+	if r.cc != nil && r.idle {
+		r.cc.initDone = true // no turn yet: a notification's turn brings its init
+	}
+	if r.cc != nil && !r.idle {
 		r.cc.lastInterrupted = false
 		r.cc.lastFailed = false
 		r.cc.userUUID = r.sdk.userUUID()
@@ -1005,15 +1021,17 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			msgs <- daemonlink.EventsMsg{}
 		}
 	}
-	if turn.ID == "" {
+	if turn.ID == "" && !r.idle {
 		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown, Images: r.images, MaxTurns: r.submitLimit()})
 		if err != nil {
 			fmt.Fprintln(r.errw, submitFailure(err))
 			return exitError
 		}
 	}
-	r.sdk.setTurn(turn.ID)
-	if !r.sdk.carried() {
+	if !r.idle {
+		r.sdk.setTurn(turn.ID)
+	}
+	if !r.sdk.carried() && !r.idle {
 		// Claude Code writes the init as it takes the message (probe3):
 		// the host sees the turn start. A turn the daemon's queue
 		// carried says with its start which prompts start it together
@@ -1052,7 +1070,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				// before the next result or at the end of the run
 				// (probed: a subagent slower than its main turn; a
 				// background command does not hold it, parity bgbash).
-				r.cc.holdResult = r.format == formatStreamJSON && r.waitBackground && subtype == "success" &&
+				r.cc.holdResult = r.format == formatStreamJSON && r.waitBackground && !r.idle && subtype == "success" &&
 					unchecked == "" && liveBackgroundAgent(s)
 			}
 			r.finishCC(res)
@@ -1063,7 +1081,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		if r.waitBackground && subtype == "success" && unchecked == "" {
 			return // the run waits for the background work (bgWait)
 		}
-		if note := backgroundNote(s, r.sid); note != "" {
+		if note := backgroundNote(s, r.sid); note != "" && !r.followBG {
 			fmt.Fprintln(r.errw, note)
 		}
 	}
@@ -1086,13 +1104,50 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// right after the answer when nothing was started in the background).
 	bgStarted := false
 	kids := r.kidEvents()
+	// adopt makes a turn the daemon started for a notification the
+	// run's turn, with its own init and result.
+	adopt := func(next state.Turn) {
+		turn, wait.active = next, false
+		start, calls = time.Now(), 0
+		if structured || r.maxBudget > 0 {
+			before = r.usageSnap(ctx)
+		}
+		if r.cc != nil {
+			r.cc.initDone = false
+			r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
+			r.cc.origin = map[string]any{"kind": "task-notification", "producer": "session-task", "runId": r.cc.lastEnded}
+		}
+	}
+	var idleWake <-chan struct{}
+	if r.idle {
+		r.sdk.oursInto(done)
+		wait.errw = r.errw
+		wait.start()
+		bgStarted = true
+		idleWake = r.sdk.idleWake
+	}
+	// taken: the host sent a message (or a scheduled turn waits): the
+	// turn loop takes it, and the next idle run goes on from here.
+	taken := func() bool { return r.idle && wait.active && r.sdk.queued() }
+	if taken() {
+		return exitOK
+	}
 	var fgDue chan string // nil without stream-json's lines: never ready
 	if r.cc != nil && r.cc.fg != nil {
 		fgDue = r.cc.fg.due
 	}
 	for {
 		select {
+		case <-idleWake:
+			if taken() {
+				wait.ticker.Stop()
+				return exitOK
+			}
 		case <-wait.tick:
+			if taken() {
+				wait.ticker.Stop()
+				return exitOK
+			}
 			if wait.over(s, done) {
 				return wait.end(r, s)
 			}
@@ -1196,6 +1251,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				if !bgStarted && startsBackground(s, e) {
 					bgStarted = true
 				}
+				if bgStarted && r.cc != nil {
+					r.cc.bgEver = true
+				}
 				if wait.active {
 					wait.activity()
 					if next := s.ActiveTurn(); next != nil && r.sdk.carries(next.ID) {
@@ -1207,18 +1265,21 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						}
 						return exitOK
 					}
-					if next := s.ActiveTurn(); next != nil && !done[next.ID] {
+					if next := s.ActiveTurn(); next != nil && !done[next.ID] && !r.idle {
 						// The notification turn: the run's next turn,
 						// with its own init and result.
-						turn, wait.active = *next, false
-						start, calls = time.Now(), 0
-						if structured || r.maxBudget > 0 {
-							before = r.usageSnap(ctx)
-						}
-						if r.cc != nil {
-							r.cc.initDone = false
-							r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
-							r.cc.origin = map[string]any{"kind": "task-notification", "producer": "session-task", "runId": r.cc.lastEnded}
+						adopt(*next)
+					}
+					if id := startedTurn(e); r.idle && id != "" && !done[id] {
+						// The same in an idle run, which reads the
+						// events since the last turn again: the turn is
+						// taken where its start is read, not where the
+						// state (which may be ahead) shows it, so that
+						// its init follows the lines before it.
+						if next := s.Turn(id); next != nil {
+							adopt(*next)
+							r.sdk.setTurn(id)
+							behind = e.Sequence <= snap.Cursor
 						}
 					}
 				}
@@ -1590,6 +1651,7 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 	code := exitOK
 	c := r.sdk
 	c.replay = replay
+	r.followBG = r.format == formatStreamJSON && r.cc != nil
 	go c.read(ctx, in, func(in io.Reader) lineScanner {
 		sc := bufio.NewScanner(in)
 		sc.Buffer(make([]byte, 0, 1<<20), 64<<20)
@@ -1602,6 +1664,9 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 		code = r.run(ctx, first, sigs)
 		c.done("completed")
 		if code != exitOK {
+			return code
+		}
+		if code = r.followIdle(ctx, sigs); code != exitOK {
 			return code
 		}
 	}
@@ -1645,6 +1710,9 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			if code != exitOK {
 				return code
 			}
+			if code = r.followIdle(ctx, sigs); code != exitOK {
+				return code
+			}
 			ran = true
 			continue
 		}
@@ -1681,6 +1749,9 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 		c.done(map[bool]string{true: "cancelled", false: "completed"}[r.sdkInterrupted() || failed])
 		if code != exitOK && !failed {
 			return code
+		}
+		if idle := r.followIdle(ctx, sigs); idle != exitOK {
+			return idle
 		}
 		ran = true
 	}

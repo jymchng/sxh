@@ -34,6 +34,21 @@
         }
       },
       {
+        "name": "second",
+        "match": {
+          "last": "parity oddbg second",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Second answer."
+            }
+          ]
+        }
+      },
+      {
         "name": "oddbgchild00",
         "match": {
           "prompt": "oddbgchild",
@@ -404,22 +419,6 @@
             }
           ]
         }
-      },
-      {
-        "name": "parity oddbg second-final",
-        "match": {
-          "prompt": "parity oddbg second",
-          "step": 0,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "text",
-              "text": "Second answer."
-            }
-          ]
-        }
       }
     ]
   },
@@ -523,6 +522,10 @@
         {
           "wait": "\"type\":\"result\"",
           "timeout": 120
+        },
+        {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 30
         },
         {
           "send": {
