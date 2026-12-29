@@ -77,6 +77,9 @@ type TaskStopIntent struct {
 	// subagent's foreground command (promoted with tool.background, then
 	// stopped).
 	Session, Call string
+	// FromDetail: the stop was asked in the agent's detail, which
+	// closes when the stop goes ahead.
+	FromDetail bool
 }
 
 // TaskLogsIntent reads a process log page (process.logs): TailLines > 0
@@ -776,7 +779,13 @@ func (d *Tasks) detailAction(env Env, a keymap.Action) (bool, tea.Cmd) {
 		if r.kind == TaskAgent && live {
 			// Claude Code 2.1.358 (live): stopping an agent from its
 			// detail closes the dialog.
-			return true, tea.Batch(d.stop(env, r), Close(TasksID, ""))
+			// The app closes it once the stop goes ahead (not while it
+			// asks about a worktree that holds work).
+			if t, ok := d.stopAsked[r.id]; ok && env.Now.Sub(t) < 5*time.Second {
+				return true, nil
+			}
+			d.stopAsked[r.id] = env.Now
+			return true, emitMsg(TaskStopIntent{Kind: r.kind, ID: r.id, Label: r.label, FromDetail: true})
 		}
 		return true, d.stop(env, r)
 	case TaskForeground:

@@ -1,20 +1,20 @@
    ├ Inspect long file boundaries
    └ List project functions · 1.8k tokens
      ⎿  Searching for 2 patterns, reading 3 files…
-
-✽ Tailing…
-  ⎿  Tip: Use /btw to ask a side question without interrupt…
 ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
   Background
   4 background tasks
 
     Shells
-  ❯ ● make slow                         running
+  ❯ ● make slow                      running
+
     Monitors
-    ● ticker events                     running
+    ● ticker events                  running
+
     Background agents
-    ● Inspect long file boundaries      running · gpt-6-luna
-    ● List project functions            running
-    Earlier in this session (0)
+    ● Inspect long file boundaries   running · gpt-6-luna
+    ● List project functions         running
+
+      Earlier in this session (0)
 
   x to stop · enter to view · esc to close

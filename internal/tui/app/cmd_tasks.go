@@ -299,6 +299,12 @@ func (m *Model) stopTask(r dialogs.TaskStopIntent) tea.Cmd {
 		if cmd, asked := m.askDirtyWorktree(r); asked {
 			return cmd
 		}
+		if r.FromDetail {
+			// Claude Code 2.1.358 (live): stopping an agent from its
+			// detail closes the dialog.
+			r.FromDetail, r.Confirmed = false, true
+			return tea.Batch(dialogs.Close(dialogs.TasksID, ""), m.stopTask(r))
+		}
 		method, params["session_id"] = "agent.cancel", r.ID
 	case dialogs.TaskScheduled:
 		method, params["schedule_id"] = "schedule.delete", r.ID

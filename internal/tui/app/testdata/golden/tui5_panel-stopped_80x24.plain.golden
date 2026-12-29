@@ -20,5 +20,5 @@
   enter to view · x to clear
 
   ● main
-❯ ◯ Explore  Reading long.txt                                     stopped · 9s
-  ◯ Explore  Searching calc.py for def                     11s · ↓ 1.8k tokens
+❯ ◯ Explore  Inspect long file boundaries                         stopped · 9s
+  ◯ Explore  List project functions                        11s · ↓ 1.8k tokens

@@ -36,5 +36,5 @@
   ↑/↓ to select · ctrl+x ctrl+k to stop all agents
 
   ◯ main
-❯ ● Explore  Reading long.txt                                                                                       9s
-  ◯ Explore  Searching calc.py for def                                                              9s · ↓ 1.8k tokens
+❯ ● Explore  Inspect long file boundaries                                                                           9s
+  ◯ Explore  List project functions                                                                 9s · ↓ 1.8k tokens

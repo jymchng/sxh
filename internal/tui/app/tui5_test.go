@@ -798,7 +798,7 @@ func TestTUI5AgentPanelSelectAndStop(t *testing.T) {
 	subagents(f)
 	// Running subagents raise no `← N agents` (Claude Code counts other
 	// sessions there): the panel lists them and `↓ to manage` leads in.
-	f.has("↓ to manage", "● main", "Explore", "Reading long.txt", "Searching calc.py for def")
+	f.has("↓ to manage", "● main", "Explore", "Explore  Inspect long file boundaries", "Explore  List project functions")
 	f.lacks("← 2 agents")
 	// ↓ from the composer selects `main` (Claude Code 2.1.337), and the
 	// hint takes the footer row.
@@ -852,7 +852,7 @@ func TestTUI5AgentPanelSelectAndStop(t *testing.T) {
 		t.Fatalf("focus after clearing = %+v", fc)
 	}
 	f.lacks("stopped · 9s")
-	f.has("Reading long.txt")
+	f.has("Explore  Inspect long file boundaries")
 }
 
 // TestTUI5PanelPillWalk: with a background shell the pill counts the
@@ -901,8 +901,8 @@ func TestTUI5SubagentsHint(t *testing.T) {
 	subagents(f)
 	f.lacks("/tasks to see subagents")
 	f.emit(f.ev("subagent.completed", map[string]any{"child_session_id": "ses-c1", "status": "completed", "duration_ms": 9000}))
-	f.has("/tasks to see subagents · esc to interrupt · ↓ to manage", "Searching calc.py for def")
-	f.lacks("Reading long.txt")
+	f.has("/tasks to see subagents · esc to interrupt · ↓ to manage", "Explore  List project functions")
+	f.lacks("Explore  Inspect long file boundaries")
 	f.advance(29 * time.Second)
 	f.has("/tasks to see subagents")
 	f.advance(2 * time.Second)
@@ -934,7 +934,7 @@ func TestTUI5PanelStaysInChildView(t *testing.T) {
 	if fc == nil || fc.Pill != hub.PillAgents || fc.Row != 1 {
 		t.Fatalf("focus after enter = %+v", fc)
 	}
-	f.has("400 lines", "◯ main", "Searching calc.py for def", hub.HintViewed)
+	f.has("400 lines", "◯ main", "Explore  List project functions", hub.HintViewed)
 	if !strings.Contains(f.screen(), "❯ ● Explore") {
 		t.Fatalf("the viewed, selected row is not `❯ ●`:\n%s", f.screen())
 	}
@@ -948,7 +948,7 @@ func TestTUI5PanelStaysInChildView(t *testing.T) {
 	if fc := f.m.focus(); fc == nil || fc.Row != 2 {
 		t.Fatalf("focus after the second enter = %+v", fc)
 	}
-	f.has("◯ main", "Reading long.txt")
+	f.has("◯ main", "Explore  Inspect long file boundaries")
 	// ↑ ↑ to main: `↑/↓ to select · enter to view`; Enter returns.
 	f.key("up")
 	f.key("up")
