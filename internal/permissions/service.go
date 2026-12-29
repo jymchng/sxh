@@ -275,6 +275,10 @@ const (
 	SubagentDeniedSaid = "Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user said:\n"
 )
 
+// SkillDeniedByRule is what the model is told about a Skill call that a
+// deny rule stopped.
+const SkillDeniedByRule = "Skill execution blocked by permission rules"
+
 // DontAskDeniedSuffix ends the refusal of a call that would have
 // asked, in dontAsk mode.
 const DontAskDeniedSuffix = " has been denied because sxh is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed."
@@ -313,7 +317,15 @@ func (s *Service) modelDenial(ctx context.Context, req tools.CheckRequest, reaso
 	if _, rule, ok := strings.Cut(reason, "settings rule "); ok && strings.HasPrefix(reason, "denied by ") {
 		tool, content, hasContent := strings.Cut(rule, "(")
 		if hasContent && strings.HasSuffix(content, ")") {
-			return "Permission to use " + tool + " with " + strings.TrimSuffix(content, ")") + " has been denied."
+			content = strings.TrimSuffix(content, ")")
+			// Claude Code 2.1.358 (live, case sk4): a Skill call a deny
+			// rule stops is told this, whatever the rule's form; only
+			// the rule `Skill(skill:<name>)` held against a call that
+			// gives that very name has the common text.
+			if tool == "Skill" && req.Tool == "Skill" && content != "skill:"+strings.TrimPrefix(strings.TrimSpace(req.Resource), "/") {
+				return tools.Bare(SkillDeniedByRule) // told as it is
+			}
+			return "Permission to use " + tool + " with " + content + " has been denied."
 		}
 		return "Permission to use " + rule + " has been denied."
 	}

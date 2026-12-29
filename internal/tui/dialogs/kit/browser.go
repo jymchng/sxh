@@ -40,6 +40,10 @@ type Row struct {
 	// cannot be chosen (Claude Code's /mcp rows of servers waiting for
 	// approval): Text at the heading's place, Detail dim right after it.
 	Note bool
+	// Free: a row outside the label column (Claude Code's "All 12
+	// built-in plugins →"): its text is neither counted in the column's
+	// width nor cut to it.
+	Free bool
 }
 
 // Doc is a Browser detail view: pre-styled Head lines, numbered Actions,
@@ -126,6 +130,14 @@ type Browser struct {
 	Unaligned bool
 	// GroupBold draws group headings bold in the text colour.
 	GroupBold bool
+	// MinText is the least width of the label column, the glyph and its
+	// space included (0 = the widest label).
+	MinText int
+	// Viewport windows a list that does not fit as Claude Code's /plugin
+	// tabs do (2.1.358, live): the blank lines stay, the list is a
+	// window of lines, and the first and the last line of the window
+	// turn into "↑ N more" and "↓ N more" (N counts rows, not lines).
+	Viewport bool
 
 	query       string
 	cur, offset int
@@ -506,6 +518,9 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 			continue
 		}
 		nKeys++
+		if r.Free {
+			continue
+		}
 		tw := term.Width(r.Text)
 		if r.Glyph != "" {
 			tw += term.Width(r.Glyph) + 1
@@ -513,7 +528,7 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 		textW = max(textW, tw)
 	}
 	b.cur = min(max(b.cur, 0), max(nKeys-1, 0))
-	textW = min(textW, max(w/2, 10))
+	textW = min(max(textW, b.MinText), max(w/2, 10))
 
 	// Natural layout: blank rows around the list and between groups; a
 	// tight pane drops them, then windows the rows.
@@ -527,6 +542,11 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 	}
 	spaced := max(groups-1, 0)
 	tight := fixed+gaps+len(rows)+spaced > h
+	// viewport: the list does not fit and is windowed by lines.
+	viewport := tight && b.Viewport
+	if viewport {
+		tight = false
+	}
 	room := h - fixed
 	if !tight {
 		room -= gaps
@@ -555,7 +575,10 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 		}
 		tw = max(tw, 1)
 		text := term.Truncate(r.Text, tw)
-		if !b.Unaligned {
+		if r.Free {
+			text = term.Truncate(r.Text, max(w-4, 1))
+		}
+		if !b.Unaligned && !r.Free {
 			text = term.PadRight(text, tw)
 		}
 		if focused {
@@ -606,7 +629,7 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 	var list []string
 	start, end := 0, len(rows)
 	more := false
-	if len(rows) > room {
+	if len(rows) > room && !viewport {
 		more = room >= 4
 		win := max(room, 1)
 		if more {
@@ -623,6 +646,10 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 			list = append(list, "")
 		}
 	}
+	// item[i]: line i of the list is a row that can be chosen; curLine
+	// is the focused one (the viewport counts and scrolls by them).
+	item := map[int]bool{}
+	curLine := 0
 	k = 0
 	for i, r := range rows {
 		focused := r.Key != "" && k == b.cur
@@ -644,10 +671,19 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 		if r.Key == "" && r.Text == "" {
 			continue // a gap without a heading
 		}
+		if r.Key != "" {
+			item[len(list)] = true
+			if focused {
+				curLine = len(list)
+			}
+		}
 		list = append(list, render(i, r, focused))
 	}
 	if more && end < len(rows) {
 		list = append(list, More(env, false, len(rows)-end, 4))
+	}
+	if viewport {
+		list = b.window(env, list, item, curLine, max(room, 3))
 	}
 
 	body := append([]string(nil), head...)
@@ -661,6 +697,42 @@ func (b *Browser) listView(env dialogs.Env, w, h int) []string {
 	body = append(body, notes...)
 	body = append(body, flash...)
 	return f.Render(env, body, w, h)
+}
+
+// window cuts list to room lines around line cur (Viewport): it scrolls
+// no further than the focused row needs, and the first and the last
+// line shown give way to the counts of the rows above and below.
+func (b *Browser) window(env dialogs.Env, list []string, item map[int]bool, cur, room int) []string {
+	n := len(list)
+	if n <= room {
+		b.offset = 0
+		return list
+	}
+	off := min(max(b.offset, 0), n-room)
+	// The focused row is not under a count line.
+	for off > 0 && cur < off+1 {
+		off--
+	}
+	for off+room < n && cur > off+room-2 {
+		off++
+	}
+	b.offset = off
+	out := append([]string(nil), list[off:off+room]...)
+	count := func(from, to int) (c int) {
+		for i := from; i < to; i++ {
+			if item[i] {
+				c++
+			}
+		}
+		return c
+	}
+	if off > 0 {
+		out[0] = More(env, true, count(0, off+1), 4)
+	}
+	if off+room < n {
+		out[room-1] = More(env, false, count(off+room-1, n), 4)
+	}
+	return out
 }
 
 func (b *Browser) docView(env dialogs.Env, d Doc, w, h int, layout bool) []string {

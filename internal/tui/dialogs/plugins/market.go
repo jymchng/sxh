@@ -189,7 +189,11 @@ func (d *Dialog) marketRows(env dialogs.Env) []kit.Row {
 func (d *Dialog) track(env dialogs.Env) {
 	d.onMarket = ""
 	if d.Tabs.Index == tabMarkets && d.Opened() == "" {
-		d.onMarket, _ = strings.CutPrefix(d.Current(env), marketPrefix)
+		// "+ Add marketplace" is not one (Claude Code 2.1.358, live:
+		// its footer has no "u to update · d to remove").
+		if name, ok := strings.CutPrefix(d.Current(env), marketPrefix); ok {
+			d.onMarket = name
+		}
 	}
 }
 
@@ -210,7 +214,8 @@ func updatedAgo(stamp string, now time.Time) string {
 	age := now.Sub(t)
 	switch {
 	case age < time.Minute:
-		return "just now"
+		// Claude Code 2.1.358 (live): "updated 42s ago", "55s ago".
+		return itoa(int(max(age, 0)/time.Second)) + "s ago"
 	case age < time.Hour:
 		return itoa(int(age/time.Minute)) + "m ago"
 	case age < 24*time.Hour:

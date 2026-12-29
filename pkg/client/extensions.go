@@ -190,6 +190,10 @@ type SkillList struct {
 	ExtensionState
 	Skills   []SkillInfo        `json:"skills"`
 	Problems []ExtensionProblem `json:"problems"`
+	// Commands are the commands of the user's and the project's command
+	// folders (feature command_overrides): listed with the skills in
+	// /skills and /plugin, switched by skillOverrides.
+	Commands []SkillInfo `json:"commands,omitempty"`
 }
 
 // HookInfo is one hook that applies to a session.
@@ -310,6 +314,9 @@ type MCPServer struct {
 	Resources     []MCPResource `json:"resources"`
 	Restarts      int           `json:"restarts"`
 	NextRetryAt   string        `json:"next_retry_at,omitempty"`
+	// RetryingAfter: the daemon is trying the failed server again on
+	// its own (status "connecting"); the error it retries after.
+	RetryingAfter string `json:"retrying_after,omitempty"`
 	// ToolsError: the connected server's tools/list was invalid (no
 	// tools; Claude Code's "couldn't load tools").
 	ToolsError string `json:"tools_error,omitempty"`

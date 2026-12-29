@@ -1,0 +1,39 @@
+$ claude -p hi stream-json
+slash_commands ["uskill", "d01", "d02", "d03", "d04", "d05", "d06", "d07", "d08", "d09", "d10", "d11", "d12", "d13", "d14", "d15", "d16", "d17", "d18", "d19", "same", "aaa", "colonval", "mmm", "onebad", "pc", "zzz", "compact", "clear", "goal", "usage", "code-review", "context", "loop", "reload-skills", "deep-research", "dataviz", "update-config", "verify", "debug", "simplify", "batch", "fewer-permission-prompts", "doctor", "claude-api", "workflow-authoring", "run", "run-skill-generator", "plugin-authoring", "agents", "auto-mode-setup", "autocompact", "color", "config", "output-style", "effort", "fast", "focus", "heapdump", "init", "mcp", "model", "__remote-workflow", "workflow-launch-exec", "reload-plugins", "rename", "security-review", "insights", "recap", "list-agents", "team-onboarding"]
+skills ["uskill", "d01", "d02", "d03", "d04", "d05", "d06", "d07", "d08", "d09", "d10", "d11", "d12", "d13", "d14", "d15", "d16", "d17", "d18", "d19", "same", "deep-research", "dataviz", "update-config", "verify", "debug", "code-review", "simplify", "batch", "fewer-permission-prompts", "doctor", "loop", "claude-api", "workflow-authoring", "run", "run-skill-generator", "plugin-authoring"]
+$ claude -p '/has_upper'
+OK.
+[exit 0]
+$ claude -p '/psk'
+OK.
+[exit 0]
+$ claude -p '/hel'
+OK.
+[exit 0]
+$ claude -p '/modle'
+OK.
+[exit 0]
+$ claude -p '/zz'
+OK.
+[exit 0]
+$ claude -p '/aab'
+OK.
+[exit 0]
+The user's message starts with the slash command /has_upper, but no command with that name is available in this session, so it did not run. The closest available command is /Has_Upper. Ask the user before running it. Slash commands available in this session: /uskill, /Has_Upper, /a.b, /-lead, /d06, /padded, /UPPER, /a:b:c, /123, /dup, /dup, /same, /very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-x, /pc, /init, /uskill, /same, /aaa, /colonval, /mmm, /onebad, /pc, /zzz, /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 33 more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+</system-reminder>
+
+The user's message starts with the slash command /psk, but no command with that name is available in this session, so it did not run. The closest available command is /pc. Ask the user before running it. Slash commands available in this session: /uskill, /Has_Upper, /a.b, /-lead, /d06, /padded, /UPPER, /a:b:c, /123, /dup, /dup, /same, /very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-x, /pc, /init, /uskill, /same, /aaa, /colonval, /mmm, /onebad, /pc, /zzz, /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 33 more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+</system-reminder>
+
+The user's message starts with the slash command /hel, but no command with that name is available in this session, so it did not run. Slash commands available in this session: /uskill, /Has_Upper, /a.b, /-lead, /d06, /padded, /UPPER, /a:b:c, /123, /dup, /dup, /same, /very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-x, /pc, /init, /uskill, /same, /aaa, /colonval, /mmm, /onebad, /pc, /zzz, /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 33 more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+</system-reminder>
+
+The user's message starts with the slash command /modle, but no command with that name is available in this session, so it did not run. Slash commands available in this session: /uskill, /Has_Upper, /a.b, /-lead, /d06, /padded, /UPPER, /a:b:c, /123, /dup, /dup, /same, /very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-x, /pc, /init, /uskill, /same, /aaa, /colonval, /mmm, /onebad, /pc, /zzz, /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 33 more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+</system-reminder>
+
+The user's message starts with the slash command /zz, but no command with that name is available in this session, so it did not run. The closest available command is /zzz. Ask the user before running it. Slash commands available in this session: /uskill, /Has_Upper, /a.b, /-lead, /d06, /padded, /UPPER, /a:b:c, /123, /dup, /dup, /same, /very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-x, /pc, /init, /uskill, /same, /aaa, /colonval, /mmm, /onebad, /pc, /zzz, /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 33 more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+</system-reminder>
+
+The user's message starts with the slash command /aab, but no command with that name is available in this session, so it did not run. The closest available command is /a.b. Ask the user before running it. Slash commands available in this session: /uskill, /Has_Upper, /a.b, /-lead, /d06, /padded, /UPPER, /a:b:c, /123, /dup, /dup, /same, /very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-very-long-name-x, /pc, /init, /uskill, /same, /aaa, /colonval, /mmm, /onebad, /pc, /zzz, /dataviz, /update-config, /code-review, /simplify, /fewer-permission-prompts, /loop, /claude-api, /workflow-authoring, /run, /plugin-authoring, /init, /security-review, and 33 more. Treat the message as a plain request and do the task with the tools you have. If the task needs that command, tell the user it is not installed in this session. The user can add it as an organization plugin or a project skill. Do not give installation steps you are not sure of. Do not say the command ran.
+</system-reminder>
+

@@ -82,6 +82,9 @@ func UnknownCommandNote(name string, named []string, more int) string {
 	}
 	b.WriteString(ccprompt.UnknownCommandHead + name +
 		", but no command with that name is available in this session, so it did not run. ")
+	if near := closestCommand(name, named); near != "" {
+		b.WriteString("The closest available command is /" + near + ". Ask the user before running it. ")
+	}
 	switch {
 	case len(named) == 0 && more == 0:
 		b.WriteString("No slash commands are available in this session. ")
@@ -105,6 +108,45 @@ func UnknownCommandNote(name string, named []string, more int) string {
 		"If the task needs that command, tell the user it is not " + absent +
 		"Do not say the command ran.")
 	return b.String()
+}
+
+// closestCommand is the command Claude Code 2.1.358 names as the closest
+// to an unknown one (live, cases sk2, sk3 and sk15): the named command
+// at the least edit distance, when that is at most 2 and capitals
+// count (/psk and /pcmd find /pc, /has_upper /Has_Upper, /zz /zzz; /hel
+// and /modle find none: the commands behind "and N more" are not
+// looked at); the first in the list of two as near (/aab finds /a.b
+// before /aaa).
+func closestCommand(name string, named []string) string {
+	best, bestD := "", 3
+	for _, n := range named {
+		if d := nameDistance(name, n); d < bestD {
+			best, bestD = n, d
+		}
+	}
+	return best
+}
+
+// nameDistance is the Levenshtein distance of two names.
+func nameDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur := make([]int, len(rb)+1)
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(rb)]
 }
 
 // skillListingNames are the skills of a skill listing ("- name:

@@ -399,6 +399,10 @@ func PlanNotShown(path string) string {
 		". Write the whole plan to that file, then call this tool again. If you can't write files, give the plan in your reply, then call this tool with no input.</tool_use_error>"
 }
 
+// PlanNobodyAnswers is the error result of an ExitPlanMode call where
+// nobody can be asked (Claude Code 2.1.358: the dialog's question).
+const PlanNobodyAnswers = "Exit plan mode?"
+
 // exitPlanMode implements ExitPlanMode.
 func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools.Result, error) {
 	call, ok := tools.CallFrom(ctx)
@@ -451,6 +455,13 @@ func (m *Module) exitPlanMode(ctx context.Context, input json.RawMessage) (tools
 	}
 	if len(in.Plan) > MaxPlanBytes {
 		return errResult("The plan is %d bytes, over the %d that the user's approval card can carry. Shorten the plan and call this tool again.", len(in.Plan), MaxPlanBytes), nil
+	}
+	if m.app.NobodyAnswers(ctx, call.SessionID) {
+		// A subagent in plan mode of its own (its agent file) in a print
+		// run: nobody can approve, and Claude Code 2.1.358 answers the
+		// question itself as the error; plan mode stays (live,
+		// auto-agent-special).
+		return tools.Result{Output: PlanNobodyAnswers, IsError: true}, nil
 	}
 	payload.Plan = in.Plan
 	if sess, err := m.app.SessionGet(ctx, call.SessionID); err == nil {

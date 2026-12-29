@@ -482,8 +482,12 @@ const (
 	// skillListingBudgetFraction).
 	DefaultSkillListingBudgetFraction = 0.01
 	// SkillListingCharsPerToken converts the window from tokens to
-	// characters, as Claude Code does.
-	SkillListingCharsPerToken = 4
+	// characters, as Claude Code does; SkillListingCharsPerTokenNew is
+	// its figure for the models from Opus 4.7 on (Claude Code 2.1.358,
+	// measured: 1 % of Opus 5.6's 1M window is 30000 characters, of
+	// Sonnet 4.5's 200k 8000, of its 1M variant 40000).
+	SkillListingCharsPerToken    = 4
+	SkillListingCharsPerTokenNew = 3
 	// DefaultSkillListingWindow is the window assumed when the model's is
 	// unknown (tokens).
 	DefaultSkillListingWindow = 200000
@@ -535,13 +539,22 @@ func compatibilityOf(v string) string {
 // SkillListingCharsPerToken times fraction (<= 0 means
 // DefaultSkillListingBudgetFraction), at least 1.
 func SkillListingBudget(windowTokens int64, fraction float64) int {
+	return SkillListingBudgetOf(windowTokens, fraction, SkillListingCharsPerToken)
+}
+
+// SkillListingBudgetOf is SkillListingBudget at charsPerToken characters
+// a token (<= 0 means SkillListingCharsPerToken).
+func SkillListingBudgetOf(windowTokens int64, fraction float64, charsPerToken int) int {
+	if charsPerToken <= 0 {
+		charsPerToken = SkillListingCharsPerToken
+	}
 	if windowTokens <= 0 {
 		windowTokens = DefaultSkillListingWindow
 	}
 	if fraction <= 0 {
 		fraction = DefaultSkillListingBudgetFraction
 	}
-	b := int(math.Floor(float64(windowTokens) * SkillListingCharsPerToken * fraction))
+	b := int(math.Floor(float64(windowTokens) * float64(charsPerToken) * fraction))
 	return max(1, b)
 }
 

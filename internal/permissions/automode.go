@@ -701,3 +701,32 @@ func (s *Service) autoBlockWindow() time.Duration {
 	}
 	return AutoBlockWindow
 }
+
+// Tools whose calls auto mode reviews beside shell commands, Agent and
+// SendMessage (Claude Code 2.1.358, live: a print run in auto mode whose
+// response carries no verdict refuses them, "<Tool> was not run: auto
+// mode has no safety result for this call", and runs CronList,
+// CronDelete, TaskStop, EnterWorktree, ExitWorktree, ListAgents and a
+// plain Skill; knowledge 04, "Which calls auto mode reviews").
+const (
+	cronCreateTool = "CronCreate"
+	wakeupTool     = "ScheduleWakeup"
+	workflowTool   = "Workflow"
+	webFetchTool   = "WebFetch"
+	webSearchTool  = "WebSearch"
+)
+
+// autoReviewed reports a call that the default policy's "allow" does
+// not answer for in auto mode: the classifier reviews it.
+func autoReviewed(q Query) bool {
+	switch q.Tool {
+	case SubagentTool, MessageTool, cronCreateTool, wakeupTool, workflowTool, webFetchTool, webSearchTool:
+		return true
+	case SkillTool:
+		// A skill that runs in a subagent starts one.
+		return q.SkillForks
+	}
+	// A tool an MCP server offers, whatever it says of itself (a
+	// readOnlyHint does not spare it).
+	return strings.HasPrefix(q.Tool, "mcp__")
+}

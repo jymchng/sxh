@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,8 +22,26 @@ import (
 // endpoint event, POSTs answered on the stream, server notifications.
 func TestSSEClientEndToEnd(t *testing.T) {
 	srv := mcptest.NewServer()
-	hs := httptest.NewServer(srv.SSEHandler())
+	inner := srv.SSEHandler()
+	var badAccept atomic.Value
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Claude Code 2.1.358 (live): the event stream is asked as
+		// text/event-stream, a message is posted accepting both.
+		want := "text/event-stream"
+		if r.Method == http.MethodPost {
+			want = "application/json, text/event-stream"
+		}
+		if got := r.Header.Get("Accept"); got != want {
+			badAccept.Store(r.Method + " Accept: " + got)
+		}
+		inner.ServeHTTP(w, r)
+	}))
 	defer hs.Close()
+	defer func() {
+		if v := badAccept.Load(); v != nil {
+			t.Errorf("%v", v)
+		}
+	}()
 	cfg := ServerConfig{Name: "legacy", MCPServer: config.MCPServer{Type: "sse", URL: hs.URL + "/v1/sse"}}
 	if err := config.ValidateMCPServer(cfg.Name, cfg.MCPServer); err != nil {
 		t.Fatalf("an sse server must validate: %v", err)

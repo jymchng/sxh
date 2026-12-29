@@ -197,8 +197,24 @@ func (s *Services) filterPermissionTools(ctx context.Context, info agent.TurnInf
 	if !noPrompt && !writes && !headless && promptTool == "" {
 		return defs
 	}
+	// An agent in plan mode of its own (its agent file) in a run where
+	// nobody answers keeps ExitPlanMode, as in Claude Code 2.1.358: the
+	// call is answered with an error and plan mode stays
+	// (interactions.PlanNobodyAnswers; the extensions module's
+	// filterNobodyAnswers keeps it the same way).
+	ownPlan := false
+	if noPrompt && info.SessionID != "" && s.NobodyAnswers(ctx, info.SessionID) {
+		if sess, err := s.SessionGet(ctx, info.SessionID); err == nil && sess.ParentSessionID != "" {
+			mode, source, err := s.PermissionMode(ctx, info.SessionID)
+			ownPlan = err == nil && mode == permissions.ModePlan && source != permissions.ModeSourceParent
+		}
+	}
 	out := make([]tools.Definition, 0, len(defs))
 	for _, d := range defs {
+		if ownPlan && d.Name == builtin.ToolExitPlanMode {
+			out = append(out, d)
+			continue
+		}
 		if (noPrompt && noPromptTools[d.Name]) || (writes && writeBlockTools[d.Name]) || d.Name == promptTool ||
 			(headless && promptTool == "" && (d.Name == builtin.ToolAskUserQuestion || d.Name == builtin.ToolEnterPlanMode)) ||
 			(headless && !taskCheck && d.Name == toolMcpTaskCheck) {
