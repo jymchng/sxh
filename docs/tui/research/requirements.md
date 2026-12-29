@@ -344,6 +344,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | CMD-134 | `/status` keeps an empty `Setting sources:` row when no settings file is loaded (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
 | CMD-135 | `/status`: `Auto mode server` reads Enabled only while the session is in auto mode (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
 | CMD-136 | `/config` values in the secondary grey, the slash menu's matched letters, the selected tab's text and the rules of the question and the detailed view in Claude Code's colours (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
+| CMD-137 | Slash commands last checked before 2.1.358, side by side: `/background` frees the terminal unless the agents view was opened in the client; the output row of `/plan <description>` (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/commands-audit.md §17) | observed | applicable | P2 | TUI |
 
 ### 1.7 KEY — keybindings
 
@@ -404,6 +405,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | REND-31 | A tool result with no call row (ExitPlanMode outside plan mode, an unknown tool) hangs under the block before it (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
 | REND-32 | The time row after a wake-up turn counts from the turn that began the wait (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
 | REND-33 | The first of two wake-up turns says which agents still run, and the time row counts the whole wait (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | daemon |
+| REND-34 | The ordinary session side by side at 60x20 to 200x50: spinner row while text streams, interrupted and queued prompts, wrapped tip, task tools without rows, detailed footer (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/14-tui.md) | observed | applicable | P2 | TUI |
 
 ### 1.9 PERM — approvals, modes, rules
 
@@ -671,6 +673,7 @@ Rows that only route to another area's requirement are kept short; the behaviour
 | BG-40 | The goal check over the cap counts and its feedback stays; texts joined before a command's prompt end in a line break (OWN-122). | claude 2.1.358 live, third round (docs/cc-parity/knowledge/06-agents-and-background.md) | observed | applicable | P2 | daemon |
 | BG-41 | Scheduled jobs that come due together run as one turn with one text per job (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/06-agents-and-background.md) | observed | applicable | P2 | daemon |
 | BG-42 | A `/goal clear` that cleared a goal leaves Claude Code's record for the model (OWN-122). | claude 2.1.358 live, fourth round (docs/cc-parity/knowledge/06-agents-and-background.md) | observed | applicable | P2 | daemon |
+| BG-43 | Background work in the terminal: the workflow row and its progress bar, agents by description, the sections of `/tasks`, the `/workflows` header, an agent stopped from its detail (OWN-122). | claude 2.1.358 live, fifth round (docs/cc-parity/knowledge/06-agents-and-background.md) | observed | applicable | P2 | TUI |
 
 ### 1.13 AGENT — subagents (child agents are child sessions)
 
