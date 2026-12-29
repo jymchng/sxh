@@ -159,10 +159,6 @@ func readFrame(r io.Reader) (stream string, off int64, b []byte, err error) {
 	return stream, int64(binary.BigEndian.Uint64(hdr[1:9])), b, nil
 }
 
-// shimWaitDelay bounds the wait for the command's output pipes after it
-// exited while descendants keep them open (as Config.WaitDelay).
-var shimWaitDelay = 2 * time.Second
-
 // RunShim runs the shim (args are os.Args after ShimArg) and returns
 // its exit status.
 func RunShim(args []string) int {
@@ -178,7 +174,7 @@ func RunShim(args []string) int {
 	}
 	logPath, statusPath := args[0], args[1]
 	capBytes, _ := strconv.ParseInt(args[2], 10, 64)
-	var managed atomic.Bool
+	var managed, ended atomic.Bool // ended: the command exited, its status is being written
 	managed.Store(args[3] == "1")
 	argv := args[sep+1:]
 
@@ -267,7 +263,7 @@ func RunShim(args []string) int {
 				_ = writeFrame(os.Stdout, frameStopped, rl.end(), nil)
 			}
 			if err != nil {
-				if !managed.Load() {
+				if !managed.Load() && !ended.Load() {
 					rl.remove()
 					removeShimFiles(logPath)
 					_ = syscall.Kill(0, syscall.SIGKILL) // this group: the command and the shim
@@ -278,22 +274,24 @@ func RunShim(args []string) int {
 	}()
 
 	waitErr := cmd.Wait()
-	done := make(chan struct{})
-	go func() { out.Wait(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(shimWaitDelay):
-		out.Drain() // what is in the pipes now is the command's output
-		out.Close()
-		<-done
-	}
-	out.Close()
+	// The output ends with the command (as Claude Code 2.1.358 makes the
+	// result when the shell exits): what is in the pipes now is the last
+	// of it, a job the command left running adds nothing.
+	out.Stop()
+	ended.Store(true)
 	code, sig := exitInfo(cmd, waitErr)
 	rl.close()
 	if err := writeShimStatus(statusPath, shimStatus{ExitCode: code, Signal: sig, OutputBytes: rl.end(), EndedAt: time.Now().UTC()}); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: status: %v\n", ShimArg, err)
 		return 1
 	}
+	// The daemon is told now (end of the frames). The shim stays while
+	// such a job holds the command's output, reading and dropping what
+	// it writes, so that the job is neither blocked nor ended by a
+	// closed pipe.
+	_ = os.Stdout.Close()
+	out.Wait()
+	out.Close()
 	return 0
 }
 

@@ -20,7 +20,17 @@ func TestNotebookEditLikeClaudeCode(t *testing.T) {
 	putFile(t, ws.Root(), "short.txt", []byte("a\n"))
 
 	edit := func(in map[string]any) (string, bool) {
+		before, _ := os.ReadFile(p)
 		res := call("NotebookEdit", in)
+		if !res.IsError {
+			// HEAD-44: the file's text before and after, for print
+			// mode's original_file and updated_file.
+			after, _ := os.ReadFile(p)
+			nb, _ := res.Data["notebook"].(map[string]any)
+			if nb["original_file"] != string(before) || nb["updated_file"] != string(after) || string(before) == string(after) {
+				t.Errorf("%v: original_file and updated_file are not the file's texts", in)
+			}
+		}
 		return res.Output, res.IsError
 	}
 	// Not read yet.

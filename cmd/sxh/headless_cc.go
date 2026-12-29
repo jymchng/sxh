@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/handback"
+	"github.com/sxh-io/sxh/internal/shellline"
 	"io"
 	"net/url"
 	"os"
@@ -19,6 +20,9 @@ import (
 
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/version"
@@ -159,6 +163,12 @@ type ccOut struct {
 	// subInfo: the subagent of an Agent call (by call id), for the
 	// agent_id, subagent_type and task_description of its messages.
 	subInfo map[string]ccSub
+	// toolSet: the names of the session's tools when it started (nil:
+	// not known), for tool_use_meta.
+	toolSet map[string]bool
+	// toolReferences: the provider speaks the Anthropic API, which is
+	// sent a ToolSearch result as tool_reference blocks.
+	toolReferences bool
 	// mode is the session's permission mode (tool_result_meta).
 	mode string
 	// stream is the message being streamed (--include-partial-messages).
@@ -664,6 +674,9 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 		msg["apiKeySource"] = apiKeySource(ml)
 		r.cc.perTurnEffort = ml.Session.PerTurnEffort
 		msg["served_by_anthropic"] = servedByAnthropic(ml)
+		if r.cc != nil && ml.Session != nil {
+			r.cc.toolReferences = anthropicKind(ml)
+		}
 	}
 	var tools struct {
 		Tools []struct {
@@ -676,6 +689,15 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 			names = append(names, t.Name)
 		}
 		msg["tools"] = ccToolNames(names)
+		if r.cc != nil {
+			r.cc.toolSet = map[string]bool{}
+			for _, n := range names {
+				r.cc.toolSet[n] = true
+			}
+			for _, n := range ccToolNames(names) {
+				r.cc.toolSet[n] = true
+			}
+		}
 	}
 	var mcp struct {
 		Servers []ccListedServer `json:"servers"`
@@ -1699,6 +1721,9 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 	r.emit(line)
 }
 
+// hookNoStderr stands in for the stderr of a hook that wrote none.
+const hookNoStderr = "No stderr output"
+
 // hookErrorLead is the "<Event>:<Tool> hook error: " start of a
 // refusal a hook made, "" for any other text.
 func hookErrorLead(message string) string {
@@ -1830,6 +1855,21 @@ func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMe
 			refusal("file_not_found")
 		case strings.HasPrefix(text, "EISDIR: "):
 			refusal("is_folder")
+		case strings.HasPrefix(text, "File content (") && strings.Contains(text, ") exceeds maximum allowed tokens ("):
+			// The lines asked for are over the token limit (live
+			// 2.1.358, parity runs readbig and oddread2).
+			refusal("part_too_large")
+		case strings.HasPrefix(text, "File content (") && strings.Contains(text, ") exceeds maximum allowed size ("):
+			// The file is over the size limit: its size in bytes.
+			r := refusal("too_large")
+			var c struct {
+				Read struct {
+					Bytes *int64 `json:"file_bytes"`
+				} `json:"read"`
+			}
+			if json.Unmarshal(content, &c) == nil && c.Read.Bytes != nil {
+				r["bytes"] = *c.Read.Bytes
+			}
 		}
 	case "Grep":
 		if strings.HasPrefix(text, "Path does not exist: ") {
@@ -1846,7 +1886,7 @@ func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMe
 	// An error without the tags comes from the tool's run, after the
 	// permission check let it through.
 	decision := ccAcceptDecision(mode, content)
-	if readOnlyTool(name) {
+	if readOnlyTool(name) && decision["source"] != "hook" {
 		decision["reason_type"] = ccReadReason(mode, content)
 	}
 	if name == "ToolSearch" || name == "SendMessage" {
@@ -1864,16 +1904,45 @@ func ccAcceptDecision(mode string, content json.RawMessage) map[string]any {
 		AllowedBy string `json:"allowed_by"`
 	}
 	_ = json.Unmarshal(content, &by)
+	if by.AllowedBy == "hook" {
+		// A PreToolUse hook allowed the call (live 2.1.358, parity runs
+		// oddhooks/pre-updated and pre-legacy-approve).
+		return map[string]any{"decision": "accept", "source": "hook", "reason_type": "hook"}
+	}
 	switch {
 	case by.AllowedBy == "sandbox":
 		// sandbox.autoAllowBashIfSandboxed, in dontAsk mode too (live).
 		reason = "other"
 	case mode != "default" && mode != "":
 		reason = "mode"
-	case by.AllowedBy == "read_only":
+	case by.AllowedBy == "read_only", by.AllowedBy == "rule_parts":
+		// Read-only commands, or a line of several commands each with
+		// a rule of its own (live 2.1.358, parity run oddbg3).
 		reason = "subcommandResults"
 	}
 	return map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
+}
+
+// ccBashDecision is ccAcceptDecision for a Bash call: a line of several
+// commands that a rule on a command let run ("Bash(echo *)", not a rule
+// on the whole tool) was checked command by command, which Claude Code
+// 2.1.358 records as subcommandResults (live, parity runs oddbg3 with
+// `echo a; echo b` under Bash(echo *), and oddbash2 with
+// `rm t.txt; echo x` under Bash: rule).
+func ccBashDecision(mode string, content, input json.RawMessage) map[string]any {
+	d := ccAcceptDecision(mode, content)
+	var c struct {
+		Rule string `json:"allowed_rule"`
+	}
+	var in struct {
+		Command string `json:"command"`
+	}
+	_ = json.Unmarshal(content, &c)
+	_ = json.Unmarshal(input, &in)
+	if d["source"] == "config" && d["reason_type"] == "rule" && strings.Contains(c.Rule, "(") && !strings.HasSuffix(c.Rule, "(*)") && shellline.Count(in.Command) > 1 {
+		d["reason_type"] = "subcommandResults"
+	}
+	return d
 }
 
 // ccItem writes one conversation item as Claude Code's message. parent
@@ -1977,13 +2046,24 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		if name == "Edit" && editInputComplete(args) {
 			args = withDefault(args, "replace_all", false) // Claude Code's normalized Edit input
 		}
+		if name == "SendMessage" {
+			args = ccSendInput(args)
+		}
 		if _, seen := c.calls[id]; !seen && parent == nil {
 			c.mainCalls = append(c.mainCalls, id)
 		}
 		c.calls[id] = ccCall{name: name, input: args, onlyReads: resp.OnlyReads}
 		block := toolUseAsCalled(id, name, args, resp.CalledAs, resp.CalledArgs)
 		streamed := parent == nil && r.ccStreamCall(it.ID, resp.ResponseID, block)
-		r.emit(assistant(resp.ResponseID, block))
+		line := assistant(resp.ResponseID, block)
+		called := name
+		if resp.CalledAs != "" {
+			called = resp.CalledAs
+		}
+		if m := ccToolUseMeta(id, called, c.toolSet); m != nil {
+			line["tool_use_meta"] = []any{m}
+		}
+		r.emit(line)
 		if parent == nil {
 			if streamed {
 				r.ccStreamCallEnd(it.ID)
@@ -2042,14 +2122,26 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				// parity harness sandbox/dis-dontask).
 				meta["non_execution_kind"] = "permission-rule"
 				meta["refused_by"] = "dont_ask"
+				if i := strings.Index(out, " IMPORTANT: "); i >= 0 {
+					// What the refusal advises (live 2.1.358, parity
+					// runs sandbox/dis-dontask and in-dontask).
+					meta["denial_words"] = map[string]any{"advice": out[i+1:]}
+				}
 				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config", "reason_type": "mode"}
 			}
 			if lead := hookErrorLead(out); lead != "" {
 				// Refused by a hook (live 2.1.358, oddhooks/pre-deny).
 				meta["non_execution_kind"] = "permission-rule"
 				meta["refused_by"] = "hook"
+				framing := map[string]any{"lead": lead}
+				if strings.HasSuffix(out, "]: "+hookNoStderr) {
+					// A hook that refused without a word: the text that
+					// stands in for it (live 2.1.358,
+					// oddhooks/pre-exit2-silent).
+					framing["stand_in"] = hookNoStderr
+				}
 				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "hook", "reason_type": "hook",
-					"hook_framing": map[string]any{"lead": lead}}
+					"hook_framing": framing}
 			}
 			if strings.HasPrefix(out, "Refusing to write ") {
 				// A write through a symbolic link, refused by the
@@ -2070,13 +2162,26 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			// Claude Code 2.1.351: the text without its <tool_use_error>
 			// wrapper (parity harness todo.stream-json).
 			result = ccErrorResult(toolUseErrorText(out))
+			if s, _ := result.(string); strings.HasPrefix(s, "InputValidationError: [") {
+				// The note for a tool whose schema was not loaded is for
+				// the model alone (live 2.1.358, oddtools).
+				if i := strings.Index(s, "\n]\n\nThis tool's schema was not sent to the API"); i >= 0 {
+					result = s[:i+2]
+				}
+			}
+			if issues := ccInputIssues(it.Content); issues != "" {
+				// An input the schema refused: the validator's list of
+				// issues, where the model reads sentences (Claude Code
+				// 2.1.358, live, parity runs oddread, oddbash, oddsearch).
+				result = issues
+			}
 			if strings.Contains(out, "not available") || strings.Contains(out, "No such tool") {
 				meta["call_ended"] = "target_unavailable"
 			}
 			if call.name == "Bash" && strings.HasPrefix(out, "Exit code ") {
 				// A command that ran and failed keeps the decision that
 				// let it run (Claude Code 2.1.351, live: sandbox out).
-				if d := ccAcceptDecision(c.mode, it.Content); d != nil {
+				if d := ccBashDecision(c.mode, it.Content, call.input); d != nil {
 					meta["permission_decision"] = d
 				}
 			}
@@ -2086,6 +2191,24 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				block["is_error"] = false // Claude Code marks these results
 			}
 			result = ccToolUseResult(call.name, call.input, out)
+			result = ccResultData(call.name, call.input, result, out, it.Content)
+			if blocks := ccResultBlocks(call.name, call.input, result, out, c.toolReferences); blocks != nil {
+				block["content"] = blocks
+			}
+			if call.name == "SendMessage" {
+				result = ccSendResult(call.input, result, out)
+			}
+			if strings.HasPrefix(call.name, "mcp__") {
+				// An MCP tool's result is its blocks, in the message
+				// and as tool_use_result (live 2.1.358, sdk/mcp).
+				blocks := []any{map[string]any{"type": "text", "text": out}}
+				block["content"], result = blocks, blocks
+			}
+			if call.name == "CronCreate" {
+				if res := ccCronResult(it.Content); res != nil {
+					result = res
+				}
+			}
 			if res, ok := result.(map[string]any); ok && call.name == "Edit" {
 				ccEditPatch(res, it.Content)
 			}
@@ -2115,7 +2238,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				}
 			}
 			decision := ccAcceptDecision(c.mode, it.Content)
-			if readOnlyTool(call.name) {
+			if call.name == "Bash" {
+				decision = ccBashDecision(c.mode, it.Content, call.input)
+			}
+			if readOnlyTool(call.name) && decision["source"] != "hook" {
 				decision["reason_type"] = ccReadReason(c.mode, it.Content)
 			}
 			if call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" || call.name == "MarkChapter" {
@@ -2123,6 +2249,17 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				// and SendMessage: live 2.1.358, parity run oddtools;
 				// MarkChapter: oddcli2/chapters-on).
 				delete(decision, "reason_type")
+			}
+			if call.name == "CronCreate" {
+				delete(decision, "reason_type") // live 2.1.358, sdk/cron
+			}
+			if call.name == "AskUserQuestion" {
+				// The user's answer is the decision (live 2.1.358,
+				// sdk/question and sdk/unanswered).
+				decision = map[string]any{"decision": "accept", "source": "user_temporary"}
+				if parts := ccQuestionParts(out, result); parts != nil {
+					meta["parts"] = parts
+				}
 			}
 			if c.promptTool[id] == "allow" {
 				// Allowed by the --permission-prompt-tool: Claude Code
@@ -2155,6 +2292,11 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 					c.outputFiles[id] = f
 				}
 			}
+		}
+		if ccInputChanged(it.Content) {
+			// A PreToolUse hook changed the input the call ran with
+			// (live 2.1.358, oddhooks/pre-updated).
+			meta["input_changed"] = true
 		}
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
 		msg["tool_use_result"] = result
@@ -2940,6 +3082,292 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 	return out
 }
 
+// ccToolUseMeta is the tool_use_meta entry of a call, nil for none
+// (Claude Code 2.1.358, live, parity runs sdk/mcp, mcphang/search and
+// oddtools): an MCP tool's call names the tool as shown (its name with
+// a capital), its server and its own name; a call by a name no tool has
+// carries the name as shown alone, when that is another spelling
+// ("read": "Read", "mcp__hang__anything": "Anything"). known nil: the
+// session's tools are not known, nothing is written.
+func ccToolUseMeta(id, name string, known map[string]bool) map[string]any {
+	if known == nil {
+		return nil
+	}
+	capital := func(s string) string {
+		r, n := utf8.DecodeRuneInString(s)
+		if n == 0 {
+			return s
+		}
+		return string(unicode.ToUpper(r)) + s[n:]
+	}
+	if rest, ok := strings.CutPrefix(name, "mcp__"); ok {
+		server, tool, found := strings.Cut(rest, "__")
+		if !found || tool == "" {
+			return nil
+		}
+		m := map[string]any{"id": id, "display_name": capital(tool)}
+		if known[name] {
+			m["server_display_name"], m["tool_name"] = server, tool
+		}
+		return m
+	}
+	if shown := capital(name); !known[name] && shown != name {
+		return map[string]any{"id": id, "display_name": shown}
+	}
+	return nil
+}
+
+// ccResultBlocks is the content of a result Claude Code 2.1.358 writes
+// as a list of blocks (live, parity runs oddtools and mcphang/search):
+// a notebook's cells and SendMessage's outcome as one text block, and
+// the tools a ToolSearch found as tool_reference blocks where the model
+// is sent them so (an Anthropic API provider: references). nil: the
+// text as it is.
+func ccResultBlocks(name string, input json.RawMessage, result any, out string, references bool) []any {
+	res, _ := result.(map[string]any)
+	switch {
+	case name == "Read" && res != nil && res["type"] == "notebook", name == "SendMessage":
+		return []any{map[string]any{"type": "text", "text": out}}
+	case name == "ToolSearch" && res != nil && references:
+		matches, _ := res["matches"].([]any)
+		if len(matches) == 0 {
+			return nil
+		}
+		blocks := make([]any, 0, len(matches))
+		for _, m := range matches {
+			blocks = append(blocks, map[string]any{"type": "tool_reference", "tool_name": m})
+		}
+		return blocks
+	}
+	return nil
+}
+
+// ccCronResult is CronCreate's tool_use_result (Claude Code 2.1.358,
+// live, parity run sdk/cron): the task's id, its schedule in words,
+// when it fires next in milliseconds, and whether it repeats and is
+// kept. nil: the result has no such data.
+func ccCronResult(content json.RawMessage) map[string]any {
+	var c struct {
+		Data *struct {
+			ID        string `json:"id"`
+			Human     string `json:"human_schedule"`
+			Recurring bool   `json:"recurring"`
+			Durable   bool   `json:"durable"`
+			Next      string `json:"next_run_at"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(content, &c) != nil || c.Data == nil || c.Data.ID == "" {
+		return nil
+	}
+	res := map[string]any{"id": c.Data.ID, "humanSchedule": c.Data.Human, "recurring": c.Data.Recurring, "durable": c.Data.Durable}
+	if t, err := time.Parse(time.RFC3339, c.Data.Next); err == nil {
+		res["nextFireAt"] = t.UnixMilli()
+	}
+	return res
+}
+
+// ccQuestionParts is tool_result_meta's "parts" of an AskUserQuestion
+// result (Claude Code 2.1.358, live, parity runs sdk/question and
+// sdk/unanswered): the kinds of text it is made of with their lengths
+// in characters. For the plain answer sentence: wording 35, then per
+// answer wording 1, question, wording 3, answer, wording 1 (", "
+// between two: wording 2, not seen live), then wording 50; "empty" for
+// the sentence that nobody answered. nil for any other text.
+func ccQuestionParts(out string, result any) []any {
+	part := func(kind string, s string) map[string]any {
+		return map[string]any{"kind": kind, "length": len(utf16.Encode([]rune(s)))}
+	}
+	const lead, tail, none = "Your questions have been answered: ", ". You can now continue with these answers in mind.", "The user did not answer the questions."
+	if out == none {
+		return []any{part("empty", out)}
+	}
+	res, _ := result.(map[string]any)
+	answers, _ := res["answers"].(map[string]any)
+	questions, _ := res["questions"].([]any)
+	if !strings.HasPrefix(out, lead) || !strings.HasSuffix(out, tail) || len(answers) == 0 {
+		return nil
+	}
+	parts := []any{part("wording", lead)}
+	rebuilt, n := lead, 0
+	for _, q := range questions {
+		qm, _ := q.(map[string]any)
+		text, _ := qm["question"].(string)
+		answer, ok := answers[text].(string)
+		if !ok || answer == "" {
+			continue
+		}
+		if n++; n > 1 {
+			parts = append(parts, part("wording", ", "))
+			rebuilt += ", "
+		}
+		parts = append(parts, part("wording", `"`), part("question", text), part("wording", `"="`), part("answer", answer), part("wording", `"`))
+		rebuilt += `"` + text + `"="` + answer + `"`
+	}
+	if rebuilt+tail != out {
+		return nil // notes or previews: not taken apart here
+	}
+	return append(parts, part("wording", tail))
+}
+
+// ccSendResult is SendMessage's tool_use_result: the outcome the model
+// reads as JSON, as an object, with the line Claude Code shows for it
+// (display; 2.1.358, live, parity run oddtools: a name nobody has).
+func ccSendResult(input json.RawMessage, result any, out string) any {
+	var o map[string]any
+	if json.Unmarshal([]byte(out), &o) != nil || o == nil {
+		return result
+	}
+	var in struct {
+		To string `json:"to"`
+	}
+	_ = json.Unmarshal(input, &in)
+	if ok, _ := o["success"].(bool); !ok {
+		if msg, _ := o["message"].(string); strings.HasPrefix(msg, "No agent named '") {
+			o["display"] = "Not sent \u2014 no agent named '" + strings.TrimPrefix(strings.TrimSpace(in.To), "@") + "' is reachable."
+		}
+	}
+	return o
+}
+
+// ccSendInput is a SendMessage call's input as Claude Code 2.1.358
+// echoes it (live, parity run oddtools): a text for a name also has
+// type "message", recipient, recipient_kind "name" and content. Other
+// inputs are echoed as they are.
+func ccSendInput(args json.RawMessage) json.RawMessage {
+	var in map[string]json.RawMessage
+	var to, message string
+	if json.Unmarshal(args, &in) != nil || json.Unmarshal(in["to"], &to) != nil || json.Unmarshal(in["message"], &message) != nil {
+		return args
+	}
+	if to == "" || to == "*" || in["type"] != nil || in["recipient"] != nil || in["content"] != nil {
+		return args
+	}
+	in["type"], in["recipient_kind"] = json.RawMessage(`"message"`), json.RawMessage(`"name"`)
+	in["recipient"], in["content"] = in["to"], in["message"]
+	out, err := json.Marshal(in)
+	if err != nil {
+		return args
+	}
+	return out
+}
+
+// exitMeanings are Claude Code's exitMeaning of an exit code 1 that is
+// no failure, by its returnCodeInterpretation (2.1.358, live, parity
+// runs oddedit2 and oddbash2).
+var exitMeanings = map[string]string{
+	"No matches found":                   "no_match",
+	"Files differ":                       "files_differ",
+	"Condition is false":                 "condition_false",
+	"Some directories were inaccessible": "partly_inaccessible",
+}
+
+// ccResultData completes a successful call's tool_use_result from the
+// result item's data (Claude Code 2.1.358, live, parity runs oddread,
+// oddedit2, readbig and oddtools):
+//   - tool_use_result, the result as an object, is written as it is (a
+//     notebook's cells, ToolSearch's matches, SendMessage's outcome);
+//   - a Read of text: the lines of the whole file (totalLines), the
+//     text without the note of a file that is not UTF-8 text and why it
+//     is none (notText), "" for an empty file and for an offset past
+//     the end (numLines 0 at that offset), truncatedByTokenCap for a
+//     whole-file read the token limit cut;
+//   - a NotebookEdit: the cell before and after, the file before and
+//     after;
+//   - a Bash command: noOutputExpected, what an exit code 1 that is no
+//     failure means (returnCodeInterpretation, exitMeaning), and
+//     dangerouslyDisableSandbox when the call asked for it.
+func ccResultData(name string, input json.RawMessage, result any, out string, content json.RawMessage) any {
+	var c struct {
+		Result json.RawMessage `json:"tool_use_result"`
+		Read   *struct {
+			Type       string `json:"type"`
+			Lines      int    `json:"lines"`
+			StartLine  int    `json:"start_line"`
+			TotalLines int    `json:"total_lines"`
+			NotText    string `json:"not_text"`
+			Partial    bool   `json:"partial"`
+			Text       string `json:"text"`
+		} `json:"read"`
+		Notebook map[string]any `json:"notebook"`
+		ExitNote string         `json:"return_code_interpretation"`
+	}
+	if json.Unmarshal(content, &c) != nil {
+		return result
+	}
+	if len(c.Result) > 0 && string(c.Result) != "null" {
+		var v any
+		if json.Unmarshal(c.Result, &v) == nil {
+			return v
+		}
+	}
+	res, _ := result.(map[string]any)
+	switch {
+	case name == "Bash" && res != nil:
+		var in struct {
+			Command   string `json:"command"`
+			NoSandbox *bool  `json:"dangerouslyDisableSandbox"`
+		}
+		_ = json.Unmarshal(input, &in)
+		res["noOutputExpected"] = shellline.NoOutputExpected(in.Command)
+		if c.ExitNote != "" {
+			res["returnCodeInterpretation"] = c.ExitNote
+			if m := exitMeanings[c.ExitNote]; m != "" {
+				res["exitMeaning"] = m
+			}
+		}
+		if in.NoSandbox != nil {
+			// As the call gave it, false too (oddbash2).
+			res["dangerouslyDisableSandbox"] = *in.NoSandbox
+		}
+	case name == "Read" && res != nil && c.Read != nil && c.Read.Type == "text":
+		file, _ := res["file"].(map[string]any)
+		if file == nil {
+			return result
+		}
+		text := out
+		if c.Read.NotText != "" {
+			if i := strings.LastIndex(text, "\n\n[This file "); i >= 0 {
+				text = text[:i]
+			}
+			body, start, n := numberedContent(text)
+			file["content"], file["startLine"], file["numLines"] = body, start, n
+			file["notText"] = c.Read.NotText
+			if c.Read.Text != "" {
+				file["content"] = c.Read.Text // with its NUL bytes
+			}
+		}
+		switch {
+		case strings.HasPrefix(text, "<system-reminder>Warning: the file exists but the contents are empty."):
+			file["content"] = ""
+		case strings.HasPrefix(text, "<system-reminder>Warning: the file exists but is shorter than the provided offset"):
+			file["content"], file["numLines"], file["startLine"] = "", 0, c.Read.StartLine
+		}
+		if c.Read.TotalLines > 0 {
+			file["totalLines"] = c.Read.TotalLines
+		}
+		if c.Read.Partial {
+			file["truncatedByTokenCap"] = true
+		}
+	case name == "NotebookEdit" && c.Notebook != nil:
+		var in struct {
+			Path   string `json:"notebook_path"`
+			Legacy string `json:"path"`
+		}
+		_ = json.Unmarshal(input, &in)
+		if in.Path == "" {
+			in.Path = in.Legacy
+		}
+		nb := map[string]any{"error": "", "notebook_path": in.Path}
+		for _, k := range []string{"new_source", "old_source", "old_cell_type", "cell_type", "language", "edit_mode", "cell_id", "original_file", "updated_file"} {
+			if v, ok := c.Notebook[k]; ok {
+				nb[k] = v
+			}
+		}
+		return nb
+	}
+	return result
+}
+
 // Texts of a Bash result the stream's tool_use_result takes apart.
 const (
 	bashNoOutput = "(Bash completed with no output)"
@@ -3055,6 +3483,27 @@ func ccErrorResult(text string) string {
 		return text
 	}
 	return "Error: " + text
+}
+
+// ccInputChanged reports a result whose call ran with an input a
+// PreToolUse hook changed (content input_changed, feature
+// tool_input_changed).
+func ccInputChanged(content json.RawMessage) bool {
+	var c struct {
+		Changed bool `json:"input_changed"`
+	}
+	_ = json.Unmarshal(content, &c)
+	return c.Changed
+}
+
+// ccInputIssues is the validator's message of a result whose input
+// the schema refused (content input_issues, feature tool_input_issues).
+func ccInputIssues(content json.RawMessage) string {
+	var c struct {
+		Issues string `json:"input_issues"`
+	}
+	_ = json.Unmarshal(content, &c)
+	return c.Issues
 }
 
 // toolUseErrorText is a failed call's text without the

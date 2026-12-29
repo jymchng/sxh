@@ -132,8 +132,16 @@ Gl = lambda **k: ("Glob", k)
 sfiles = dict(files); sfiles.update({"a.go": "package a\n\nfunc Alpha() {}\n// alpha\n", "b.md": "# Alpha\nalpha beta\n", ".hidden/h.txt": "alpha hidden\n",
               "node_modules/m/x.js": "alpha mod\n", ".gitignore": "ignored.txt\n", "ignored.txt": "alpha ignored\n", "sub/deep/z.txt": "zeta alpha\n",
               "we[ird].txt": "alpha bracket\n", "UP.TXT": "ALPHA upper\n"})
+# The search results are ordered by modification time: every file gets a
+# fixed one, so that the order does not depend on how fast the files were
+# written. Three groups share a time on purpose: Glob lists such files in
+# the order their folders list them, Grep's file list by name.
+stimes = [[".gitignore"], [".hidden/h.txt"], ["UP.TXT"], ["a.go"], ["b.md"], ["crlf.txt"], ["ignored.txt"], ["node_modules/m/x.js"],
+          ["notes.txt", "sub/inner.txt", "sub/deep/z.txt"], ["sp ace.txt"], ["unicode-é.txt"], ["we[ird].txt"],
+          ["latin1.txt", "bom.txt", "nul.txt"], ["long.txt"], ["locked.txt"], ["nonl.txt"], ["utf16.txt", "mixed.txt", "empty.txt"]]
+ssetup = setup[:-len("echo ok")] + "; ".join("touch -d @%d %s" % (1767225600 + 60 * i, " ".join("'%s'" % f for f in g)) for i, g in enumerate(stimes)) + "; echo ok"
 scen("oddsearch", "Grep and Glob on unusual patterns and arguments.", [
-    B(setup),
+    B(ssetup),
     G(pattern="alpha"), G(pattern="("), G(pattern="alpha", path=W + "/notes.txt"), G(pattern="alpha", path=W + "/nope"), G(pattern="alpha", path="sub"),
     G(pattern="alpha", type="bogus"), G(pattern="alpha", type="go"), G(pattern="alpha", output_mode="bogus"), G(pattern="alpha", output_mode="content"),
     G(pattern="alpha", output_mode="count"), G(pattern="alpha", glob="*.{go,md}"), G(pattern="alpha", glob="!*.go"), G(pattern="alpha", glob="sub/**"),
@@ -224,3 +232,27 @@ scen("oddbg7", "Bash with background jobs: which commands and words the question
     B("sleep 0.1 & echo \"$HOME\""), B("sleep 0.1 & echo '$!'"), B("sleep 0.1 & echo \\$!"), B("sleep 0.1 & exec true"), B("sleep 0.1 & source /dev/null"),
 ], files={"run.sh": "#!/bin/sh\necho hi\n"}, args=["--allowedTools", "Bash"])
 
+scen("oddbash2", "Bash result fields: which commands no output is expected from, and what an exit code of 1 means.", [
+    B("printf 'a\\n' > a.txt; printf 'b\\n' > b.txt; mkdir -p d1 sub2; echo ok"),
+    B("mv a.txt a2.txt"), B("cp a2.txt a.txt"), B("mkdir d2"), B("rmdir d2"), B("chmod 644 a.txt"), B("touch t.txt"), B("ln -s a.txt l.txt"),
+    B("cd ."), B("export A=1"), B("unset A"), B("wait"), B("true"), B(":"), B("sleep 0"), B("rm t.txt && touch t.txt"),
+    B("rm t.txt; echo x"), B("echo x > f.txt"), B("mkdir -p d1 || true"), B("mkdir -p d1 || echo failed"), B("touch t.txt | cat"),
+    B("FOO=1 touch t.txt"), B("touch t.txt 2>/dev/null"), B("touch t.txt > log.txt"), B("touch t.txt >> log.txt"), B("rm -f t.txt &"),
+    B("umask 022"), B("cat /dev/null"), B("printf ''"), B("  touch t.txt  "), B("touch t.txt;"), B("touch t.txt\nrm t.txt"),
+    B("/bin/touch t.txt"), B("git init -q g"), B("chown $(id -u) a.txt"), B("chgrp $(id -g) a.txt"), B("mkdir d3 && cd ."),
+    B("touch t.txt || ls"), B("ls > /dev/null"), B("touch 'a b.txt'"), B("touch t.txt # note"), B("(touch t.txt)"),
+    B("grep zzz notes.txt"), B("grep -c zzz notes.txt"), B("diff a.txt b.txt"), B("test -f nope"), B("[ -f nope ]"),
+    B("cmp -s a.txt b.txt"), B("grep zzz notes.txt | cat"), B("cat notes.txt | grep zzz"),
+    B("echo a; grep zzz notes.txt"), B("grep zzz notes.txt; true"), B("grep zzz notes.txt || echo no"),
+    B("diff a.txt b.txt; grep zzz notes.txt"), B("false"), B("grep alpha notes.txt"), B("diff a.txt a.txt"), B("test -f a.txt"),
+    B("grep zzz notes.txt && echo yes"), B("diff -q a.txt b.txt"), B("ls nope-parity"), B("git diff --no-index a.txt b.txt"),
+    B("egrep zzz notes.txt"), B("FOO=1 grep zzz notes.txt"), B("cd . && grep zzz notes.txt"), B("timeout 5 grep zzz notes.txt"),
+    B("[[ -f nope ]]"), B("test 1 -eq 2 && echo y"),
+    B("echo hi", dangerouslyDisableSandbox=True), B("echo hi", dangerouslyDisableSandbox=False), B("touch t.txt", description="Touch"),
+    B("cmp a.txt b.txt"), B("git grep zzz"), B("command grep zzz notes.txt"), B("grep zzz notes.txt 2>&1"), B("grep -q zzz notes.txt"),
+], files={"notes.txt": "alpha\n"}, args=["--allowedTools", "Bash"])
+scen("oddread2", "Read on files over the limits: which refusal the result's meta names.", [
+    B("seq 1 60000 > huge.txt; head -c 300000 /dev/zero | tr '\\0' x > oneline.txt; seq 1 30000 > many.txt; wc -c huge.txt oneline.txt many.txt"),
+    R("huge.txt"), R("huge.txt", offset=1, limit=20000), R("huge.txt", offset=10, limit=5), R("oneline.txt"), R("oneline.txt", limit=1),
+    R("many.txt", offset=2), R("many.txt", limit=30000), R("many.txt"), R("many.txt", offset=20000),
+], args=["--allowedTools", "Bash,Read"])

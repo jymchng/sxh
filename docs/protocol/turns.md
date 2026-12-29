@@ -16,6 +16,10 @@ Capability strings (`runtime.capabilities.features`):
 | `usage_estimates` | ephemeral `usage.estimated` while a response streams |
 | `tool_allowed_by` | a tool result's `allowed_by`: why the policy let the call run without a rule |
 | `tool_allowed_by_rule` | `allowed_by: "rule"` on the result of a call an allow rule let run |
+| `tool_input_issues` | `input_issues` on the result of a call whose input the tool's schema refused: the validator's list of issues |
+| `tool_allowed_rule` | `allowed_by: "rule_parts"` and `"hook"`, and `allowed_rule`, the allow rule that let a call run |
+| `tool_use_result` | a tool result's `tool_use_result`: its fields as an object, where `output` is their text; more fields of `read` and `notebook` (§2, "Results as objects") |
+| `tool_input_changed` | `input_changed: true` on the result of a call that ran with an input a PreToolUse hook changed |
 | `message_started` | ephemeral `message.started` when a response starts streaming |
 | `item_start_usage` | an assistant item's `start_usage`: the usage its response's first event reported |
 | `provider_retry_events` | ephemeral `provider.retrying` before each retry of a model call |
@@ -434,6 +438,49 @@ allow rule let run has `allowed_by: "rule"`; print mode writes
 `reason_type: "rule"` for a read-only tool's call so allowed (a Read
 outside the working directory that `--allowedTools Read` names), where a
 read the mode lets run has `"mode"`.
+
+**Results as objects.** With the feature `tool_use_result`, a result
+whose tool has more to say than its text carries `tool_use_result`, the
+same facts as an object. `sxh -p --output-format stream-json` writes it
+as the line's `tool_use_result`, as Claude Code does:
+
+- `Read` of a notebook: `{type: "notebook", file: {filePath, cells: [{cellType, source, execution_count, cell_id, language, outputs?}]}}`;
+- `ToolSearch`: `{matches: [names], query, total_deferred_tools}`;
+- `AskUserQuestion`: `{questions, answers: {question: answer}, annotations?}` (`annotations` marks every question `unanswered: "skipped"` when the call was allowed with nobody to ask).
+
+With the same feature, `read` of a text read has `not_text` (why the
+file is no plain UTF-8 text: `not_utf8`, `nul`, `utf16be`, ...), `text`
+(the text read with its NUL bytes, when it has some: the model reads
+them as spaces) and `partial: true` (a whole-file read the token limit
+cut to its first page); the error result of a file over the size limit
+has `read: {file_bytes}`; and `notebook` has `original_file` and
+`updated_file`, the notebook's text before and after the edit. Print
+mode writes these as Claude Code's `file.notText`, `file.content`,
+`file.truncatedByTokenCap`, `tool_result_meta.file_refusal {reason:
+"too_large", bytes}` and NotebookEdit's `original_file` and
+`updated_file`.
+
+With the feature `tool_allowed_rule`, `allowed_by` is also `"rule_parts"` (a shell
+line of several commands, each allowed by a rule of its own) and
+`"hook"` (a PreToolUse hook allowed the call; it comes before an allow
+rule that would let the call run too), and a result with `allowed_by:
+"rule"` or `"rule_parts"` names the rule as written in `allowed_rule`
+(`"Bash(echo *)"`). Print mode writes `reason_type: "subcommandResults"`
+for `rule_parts` and for a line of several commands that a rule on a
+command let run, and `source: "hook", reason_type: "hook"` for `hook`.
+With the feature `tool_input_changed`, the result of a call that ran
+with an input a PreToolUse hook changed has `input_changed: true`
+(print mode: `tool_result_meta.input_changed`).
+
+With the feature `tool_input_issues`, the error result of a call whose
+input the tool's schema refused carries `input_issues`: the validator's
+own message, `InputValidationError: ` and its list of issues as indented
+JSON (`invalid_type` with `expected` and `path`, `unrecognized_keys` with
+`keys`, and the value issues), parameters in the schema's order and the
+unknown keys last. The model reads sentences (`output`); print mode's
+stream-json writes `input_issues` as the result's `tool_use_result`, as
+Claude Code does. A result whose `output` is already that list, and an
+input that is no object, have no `input_issues`.
 
 A `usage.recorded` event with `purpose: "auto_mode"` (and `iteration: 0`)
 is a request of the auto mode classifier, not of the turn's model: its

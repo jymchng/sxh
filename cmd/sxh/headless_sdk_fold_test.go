@@ -3,15 +3,22 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/pkg/client"
 )
 
@@ -304,6 +311,74 @@ func TestSDKFoldPutBack(t *testing.T) {
 	closeIn()
 	if code := <-done; code != exitOK {
 		t.Errorf("exit %d", code)
+	}
+}
+
+// lateLink is a busy machine: the run follows its second turn only when
+// that turn has ended, reads its events one at a time, and its snapshot's
+// cursor is lag events older than the state it shows.
+type lateLink struct {
+	daemonlink.Link
+	lag      int64
+	attaches atomic.Int32
+}
+
+func (l *lateLink) Attach(ctx context.Context, sid string, role daemonlink.Role) (state.Snapshot, error) {
+	snap, err := l.Link.Attach(ctx, sid, role)
+	if l.attaches.Add(1) != 2 {
+		return snap, err
+	}
+	for deadline := time.Now().Add(20 * time.Second); err == nil && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if n := len(snap.Turns); n > 0 && slices.ContainsFunc(snap.Turns, func(t state.Turn) bool { return t.Status == state.TurnCompleted }) {
+			snap.Cursor -= l.lag
+			return snap, nil
+		}
+		snap, err = l.Link.Attach(ctx, sid, role)
+	}
+	return snap, errors.Join(err, errors.New("the second turn never ended"))
+}
+
+func (l *lateLink) Stream(ctx context.Context, sid string, cursor int64, out daemonlink.Sender) error {
+	return l.Link.Stream(ctx, sid, cursor, daemonlink.SenderFunc(func(m tea.Msg) {
+		ev, ok := m.(daemonlink.EventsMsg)
+		if !ok {
+			out.Send(m)
+			return
+		}
+		for _, e := range ev.Events {
+			one := ev
+			one.Events = []state.Event{e}
+			out.Send(one)
+		}
+	}))
+}
+
+// A turn that ended before the run followed it has all its lines, the
+// answer before the result, however its events arrive (ci's race job lost
+// the assistant line: the first batch counted as the end of the replay).
+func TestSDKLateTurnKeepsItsLines(t *testing.T) {
+	for _, lag := range []int64{0, 3} {
+		t.Run(fmt.Sprint("lag ", lag), func(t *testing.T) {
+			h, done, fk, queued, closeIn := foldSDKLink(t, func(_ *sdkHost, l daemonlink.Link) daemonlink.Link {
+				return &lateLink{Link: l, lag: lag}
+			})
+			foldSteps(fk, fake.ScriptStep{Hold: "g2", Text: []string{"never"}}, fake.TextStep{Chunks: []string{"second answer"}})
+			foldStart(t, h, fk, queued, foldUser("second thought", foldU2, map[string]any{"requeue_if_interrupted_within_ms": 10000}))
+			h.control("int", map[string]any{"subtype": "interrupt"})
+			h.wait(lifecycleOf(foldU1, "cancelled"))
+			h.wait(isType("system", "init"))
+			if a := h.wait(isType("assistant", "")); a["user_message_uuid"] != foldU2 {
+				t.Errorf("the assistant line: %v", a)
+			}
+			if res := h.wait(isType("result", "")); res["result"] != "second answer" || uuidsOf(res) != "7777" {
+				t.Errorf("the result: %v", res)
+			}
+			fk.ReleaseAll()
+			closeIn()
+			if code := <-done; code != exitOK {
+				t.Errorf("exit %d", code)
+			}
+		})
 	}
 }
 

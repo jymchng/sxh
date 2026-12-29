@@ -132,7 +132,10 @@ func (r *reader) notebook() (tools.Result, error) {
 	}
 	res := tools.Result{
 		Output: tools.PartsText(parts),
-		Data:   map[string]any{"path": r.a.Path, "size": len(raw), "read": read},
+		// The cells as Claude Code's tool_use_result lists them (2.1.358,
+		// live, parity run oddtools).
+		Data: map[string]any{"path": r.a.Path, "size": len(raw), "read": read, tools.DataToolUseResult: map[string]any{
+			"type": "notebook", "file": map[string]any{"filePath": r.a.Path, "cells": json.RawMessage(js)}}},
 	}
 	for _, p := range parts {
 		if p.Type != tools.PartText {

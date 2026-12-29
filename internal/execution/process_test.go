@@ -249,3 +249,42 @@ func TestRunStopKeepsOutputStillInThePipe(t *testing.T) {
 		}
 	}
 }
+
+// A job the command leaves running adds nothing to the result, which is
+// made when the shell exits (Claude Code 2.1.358, live: oddbg5, oddbg7);
+// what the job writes later is read and dropped, so it is neither
+// blocked nor ended by a closed pipe. The job writes only once Run has
+// returned, so nothing depends on timing.
+func TestRunResultEndsWithTheShell(t *testing.T) {
+	dir := t.TempDir()
+	var seen strings.Builder
+	var mu sync.Mutex
+	res, err := RunShell(context.Background(),
+		`( while [ ! -e go ]; do sleep 0.02; done; i=0; while [ $i -lt 10000 ]; do echo late; echo late >&2; i=$((i+1)); done; touch done ) & echo now`,
+		Options{Dir: dir, MergeOutput: true, Timeout: time.Minute, OnOutput: func(_ string, p []byte) {
+			mu.Lock()
+			seen.Write(p)
+			mu.Unlock()
+		}})
+	if err != nil || res.ExitCode != 0 || string(res.Stdout) != "now\n" {
+		t.Fatalf("%q %+v %v, want only what the shell wrote", res.Stdout, res, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Minute)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "done")); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the job did not finish: its output pipe was closed or is not read")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if seen.String() != "now\n" {
+		t.Fatalf("OnOutput saw %d bytes, want only the shell's line", seen.Len())
+	}
+}

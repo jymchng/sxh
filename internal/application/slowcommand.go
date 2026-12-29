@@ -34,7 +34,10 @@ type slowCommands struct {
 }
 
 func (c *slowCommands) afterCall(_ context.Context, call *agent.ToolCallInfo, res *tools.Result) {
-	if call.Name != "Bash" || res.Duration < slowCommandAfter || claudemodel.Canonical(call.Model) != "claude-opus-5-6" {
+	// The command's own time: the wait for an answer to its permission
+	// prompt does not make it slow (Claude Code 2.1.358, live: parity run
+	// bash/prompt.tui, approved after 30 s, has no reminder).
+	if call.Name != "Bash" || res.Ran < slowCommandAfter || claudemodel.Canonical(call.Model) != "claude-opus-5-6" {
 		return
 	}
 	c.mu.Lock()

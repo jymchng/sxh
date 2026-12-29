@@ -23,6 +23,22 @@ func TestReadOnlyShellKind(t *testing.T) {
 	if ReadOnlyShellKind("cat <<< hi") {
 		t.Error("a here-string counts as read_only: does it run without a rule now?")
 	}
+	// An open single quote: Claude Code counts the command as it would
+	// with the quote closed (live, oddbash and one command a run); the
+	// permission check itself still does not take it for read-only.
+	for _, c := range []string{"echo 'unterminated", "ls 'x", "cat 'notes.txt", "echo 'a' 'b", "echo a'", "echo 'unterminated; rm x"} {
+		if !ReadOnlyShellKind(c) {
+			t.Errorf("%q counts as may_change, Claude Code: read_only", c)
+		}
+		if ReadOnlyShellCommand(c) {
+			t.Errorf("%q is taken for read-only by the permission check", c)
+		}
+	}
+	for _, c := range []string{"rm 'x", "echo \"it's", "echo it\\'s 'x' > 'out"} {
+		if ReadOnlyShellKind(c) {
+			t.Errorf("%q counts as read_only", c)
+		}
+	}
 	for _, c := range readOnly {
 		if !ReadOnlyShellKind(c) {
 			t.Errorf("%q counts as may_change, Claude Code: read_only", c)

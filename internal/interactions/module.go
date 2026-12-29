@@ -296,6 +296,7 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 			// afkTimeoutMs): not an error, the model goes on.
 			data["afk_timeout_ms"] = a.AFKTimeoutMs
 		}
+		data[tools.DataToolUseResult] = questionResultObject(input, p, &a)
 		res := tools.Result{Output: QuestionResult(p, a), Data: data}
 		if len(a.Images) > 0 {
 			// Claude Code's contentBlocks: the answer's text, then the
@@ -315,7 +316,46 @@ func (m *Module) askQuestion(ctx context.Context, input json.RawMessage) (tools.
 	case sqlite.InteractionExpired:
 		return tools.Result{Output: "Nobody answered the questions in time. Continue with your best judgment and state the assumptions you make.", Data: data, IsError: true}, nil
 	}
+	if out.Note == ReasonNotAnswered {
+		data[tools.DataToolUseResult] = questionResultObject(input, p, nil)
+	}
 	return m.questionDeclined(ctx, call.SessionID, p, out, data), nil
+}
+
+// questionResultObject is an AskUserQuestion result as Claude Code's
+// tool_use_result has it (2.1.358, live, parity runs sdk/question and
+// sdk/unanswered): the questions as asked, the answers by question
+// text, and the annotations when there are any. a nil: nobody could be
+// asked, every question is annotated as skipped.
+func questionResultObject(input json.RawMessage, p QuestionPayload, a *QuestionAnswer) map[string]any {
+	var in struct {
+		Questions json.RawMessage `json:"questions"`
+	}
+	_ = json.Unmarshal(input, &in)
+	if len(in.Questions) == 0 {
+		in.Questions = json.RawMessage("[]")
+	}
+	answers, notes := map[string]string{}, map[string]Annotation{}
+	for _, q := range p.Questions {
+		if a == nil {
+			notes[q.Question] = Annotation{Unanswered: "skipped"}
+			continue
+		}
+		if v, ok := a.Answers[q.Question]; ok {
+			answers[q.Question] = strings.Join(v.Labels, ", ")
+			if v.Other != "" {
+				answers[q.Question] = v.Other
+			}
+		}
+		if an, ok := a.Annotations[q.Question]; ok && an != (Annotation{}) {
+			notes[q.Question] = an
+		}
+	}
+	res := map[string]any{"questions": in.Questions, "answers": answers}
+	if len(notes) > 0 {
+		res["annotations"] = notes
+	}
+	return res
 }
 
 // ReasonNotAnswered is the cancel reason of a question dialog whose

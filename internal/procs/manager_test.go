@@ -1062,3 +1062,37 @@ func TestHardOutputCapKillsCommand(t *testing.T) {
 		t.Fatalf("log size %d, tail %q", len(raw), raw[max(0, len(raw)-60):])
 	}
 }
+
+// A job the command leaves running adds nothing to the result, which is
+// made when the shell exits (Claude Code 2.1.358, live: oddbg5, oddbg7),
+// and the job is neither blocked nor ended when it writes later: its
+// output is read and dropped. The job here writes only once the result
+// is in, so nothing depends on timing.
+func TestForegroundResultEndsWithTheShell(t *testing.T) {
+	for _, shim := range []bool{false, true} {
+		t.Run(fmt.Sprintf("shim=%v", shim), func(t *testing.T) {
+			var mut func(*Config)
+			if shim {
+				mut = shimOn
+			}
+			h := newHarness(t, mut)
+			res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
+				SessionID: "ses_1", CallID: "call_j", Cwd: h.dir, MergeOutput: true, Timeout: time.Minute,
+				Command: `( while [ ! -e go ]; do sleep 0.02; done; i=0; while [ $i -lt 10000 ]; do echo late; echo late >&2; i=$((i+1)); done; touch done ) & echo now`,
+			})
+			if err != nil || res.ExitCode != 0 || res.TimedOut {
+				t.Fatalf("%+v %v", res, err)
+			}
+			if out := string(res.Stdout); out != "now\n" {
+				t.Fatalf("result %q, want only what the shell wrote", out)
+			}
+			if err := os.WriteFile(filepath.Join(h.dir, "go"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, "the job to write its lines and finish", func() bool {
+				_, err := os.Stat(filepath.Join(h.dir, "done"))
+				return err == nil
+			})
+		})
+	}
+}

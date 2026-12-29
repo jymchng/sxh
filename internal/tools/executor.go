@@ -47,8 +47,52 @@ const SandboxAllowReason = "runs inside the sandbox (sandbox.auto_allow)"
 // permission_decision reason_type subcommandResults), "sandbox" for a
 // sandboxed command under sandbox.auto_allow (reason_type other), "rule"
 // for a call an allow rule names (reason_type rule; feature
-// tool_allowed_by_rule).
+// tool_allowed_by_rule), "rule_parts" for a shell command whose commands
+// each have a rule of their own (reason_type subcommandResults), "hook"
+// for a call a PreToolUse hook allowed (source and reason_type hook).
 const DataAllowedBy = "allowed_by"
+
+// DataInputIssues is the result data key of a call whose input the
+// schema refused: the validator's own message, its list of issues as
+// indented JSON behind "InputValidationError: " (feature
+// tool_input_issues; Claude Code's stream-json writes it as the call's
+// tool_use_result where the model reads sentences).
+const DataInputIssues = "input_issues"
+
+// DataToolUseResult is the result data key of a result's fields as an
+// object, where the output is their text for the model: what Claude
+// Code's stream-json writes as the call's tool_use_result (a notebook's
+// cells, ToolSearch's matches, SendMessage's outcome; feature
+// tool_use_result). Print mode writes it as it is.
+const DataToolUseResult = "tool_use_result"
+
+// refusedInputData is the result data of a call the schema refused.
+func refusedInputData(name string, start time.Time, issues string) map[string]any {
+	data := map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}
+	if issues != "" {
+		data[DataInputIssues] = issues
+	}
+	return data
+}
+
+// DataInputChanged is the result data key of a call that ran with an
+// input a PreToolUse hook changed (feature tool_input_changed; Claude
+// Code's tool_result_meta input_changed).
+const DataInputChanged = "input_changed"
+
+// DataAllowedRule is the result data key of the allow rule that let a
+// call run, as written ("Bash(echo *)"; with allowed_by "rule" or
+// "rule_parts", feature tool_allowed_rule). Print mode reads it to
+// tell a rule on the whole tool from one on a command: Claude Code
+// checks a line of several commands against such a rule command by
+// command (reason_type subcommandResults).
+const DataAllowedRule = "allowed_rule"
+
+// RulesOfPartsSuffix ends a gate's allow reason for a shell command of
+// several commands that no rule names whole: each is allowed by a rule
+// of its own (result data allowed_by "rule_parts"; Claude Code's
+// reason_type subcommandResults: 2.1.358, live, parity run oddbg3).
+const RulesOfPartsSuffix = " and the rules of the other commands"
 
 // AllowedByRule reports whether a gate's allow reason names an allow
 // rule somebody wrote (the settings, the command line, a grant):
@@ -155,6 +199,9 @@ type Call struct {
 	// MessageID identifies the model response the call came in ("" when
 	// unknown): calls of one response share it.
 	MessageID string
+	// Model is the model the call's turn runs on ("" when unknown), for
+	// a tool whose result depends on what the model takes (Read of a PDF).
+	Model string
 }
 
 // Executor runs tools under timeout, gating and audit discipline.
@@ -274,9 +321,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	// InputValidationError, before anything else). MCP tools pass their
 	// input as it is.
 	if _, own := tool.(OwnInputCheck); !strings.HasPrefix(name, "mcp__") && !own {
-		if refusal := CheckInput(asked, def.InputSchema, c.Input); refusal != "" {
+		if refusal, issues := CheckInputIssues(asked, def.InputSchema, c.Input); refusal != "" {
 			audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
-			return Result{Output: ToolUseError(refusal), IsError: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+			return Result{Output: ToolUseError(refusal), IsError: true, Data: refusedInputData(name, start, issues)}, nil
 		}
 		c.Input = CoerceInput(def.Name, def.InputSchema, c.Input)
 	}
@@ -309,7 +356,8 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 
 	autoAllowed := false // the auto mode classifier allowed the call
-	readOnlyAllowed, sandboxAllowed, ruleAllowed := false, false, false
+	readOnlyAllowed, sandboxAllowed, ruleAllowed, partsAllowed := false, false, false, false
+	allowedRule := ""     // the allow rule that let the call run, as written
 	byPerson := false     // a person answered the call's prompt
 	userModified := false // the person changed what the call does
 	approvalNote := ""    // the note they gave with their "Yes"
@@ -363,6 +411,10 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		readOnlyAllowed = reason == ReadOnlyAllowReason
 		sandboxAllowed = reason == SandboxAllowReason
 		ruleAllowed = AllowedByRule(reason)
+		partsAllowed = strings.HasSuffix(reason, RulesOfPartsSuffix)
+		if _, text, ok := strings.Cut(strings.TrimSuffix(reason, RulesOfPartsSuffix), "settings rule "); ok && ruleAllowed {
+			allowedRule = text
+		}
 		byPerson = strings.HasPrefix(reason, "decided by ")
 		if who, note, ok := strings.Cut(strings.TrimPrefix(reason, "decided by "), ": "); byPerson && ok && !strings.HasPrefix(who, "tool:") {
 			approvalNote = strings.TrimSpace(note)
@@ -382,9 +434,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			// own state) refuses the call; nobody is asked twice.
 			if _, own := tool.(OwnInputCheck); !strings.HasPrefix(name, "mcp__") && !own {
 				c.Input = CoerceInput(def.Name, def.InputSchema, c.Input)
-				if refusal := checkAmended(asked, def.InputSchema, c.Input); refusal != "" {
+				if refusal, issues := checkAmended(asked, def.InputSchema, c.Input); refusal != "" {
 					audit("tool.execution.failed", map[string]any{"reason": refusal, "is_error": true})
-					return Result{Output: ToolUseError(refusal), IsError: true, NotRun: true, Data: map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}}, nil
+					return Result{Output: ToolUseError(refusal), IsError: true, NotRun: true, Data: refusedInputData(name, start, issues)}, nil
 				}
 			}
 			resource = ResourceOf(def, c.Input)
@@ -445,7 +497,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	defer cancel()
 	tctx = WithCall(tctx, CallContext{
-		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name,
+		SessionID: c.SessionID, TurnID: c.TurnID, CallID: c.CallID, Tool: name, Model: c.Model,
 		Gated: e.gate != nil, AutoAllowed: autoAllowed, ByPerson: byPerson, UserModified: userModified,
 		Emit: func(eventType string, payload map[string]any) {
 			if e.Emit == nil || c.SessionID == "" {
@@ -463,15 +515,16 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	})
 
 	audit("tool.execution.started", map[string]any{"resource": resource})
+	began := time.Now()
 	res, err := modsRun(tctx, c, tool) // mods: tool.run
-	res.Duration = time.Since(start)
+	res.Duration, res.Ran = time.Since(start), time.Since(began)
 	if err != nil {
 		if tctx.Err() != nil && ctx.Err() == nil {
-			res = Result{Output: fmt.Sprintf("tool %s timed out after %s", name, timeout), IsError: true, Duration: res.Duration}
+			res = Result{Output: fmt.Sprintf("tool %s timed out after %s", name, timeout), IsError: true, Duration: res.Duration, Ran: res.Ran}
 		} else if ctx.Err() != nil {
 			return res, ctx.Err()
 		} else {
-			res = Result{Output: fmt.Sprintf("tool %s failed: %v", name, err), IsError: true, Duration: res.Duration}
+			res = Result{Output: fmt.Sprintf("tool %s failed: %v", name, err), IsError: true, Duration: res.Duration, Ran: res.Ran}
 		}
 	}
 	if res.IsError && strings.HasPrefix(res.Output, "InputValidationError: ") {
@@ -498,6 +551,23 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	if ruleAllowed {
 		res.Data[DataAllowedBy] = "rule"
+		if partsAllowed {
+			res.Data[DataAllowedBy] = "rule_parts"
+		}
+		if allowedRule != "" {
+			res.Data[DataAllowedRule] = allowedRule
+		}
+	}
+	if d := HookDecisionFrom(ctx); d != nil && d.Decision == "allow" && strings.HasPrefix(d.Hook, "PreToolUse") && e.gate != nil && !modsAllowed && !byPerson && !autoAllowed {
+		// A PreToolUse hook allowed the call and nobody else decided it:
+		// the hook's allow comes before the allow rules (Claude Code
+		// 2.1.358, live, parity runs oddhooks/pre-updated and
+		// pre-legacy-approve: source hook where a rule allows the tool).
+		res.Data[DataAllowedBy] = "hook"
+	}
+	if HookChanged(ctx) {
+		// A PreToolUse hook changed the input the call ran with.
+		res.Data[DataInputChanged] = true
 	}
 	// is_error and exit_code (tools that report one, such as the shell)
 	// ride on the durable completion events.

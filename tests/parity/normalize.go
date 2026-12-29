@@ -98,6 +98,10 @@ var textRules = []struct {
 	// An agent's has its id after them
 	// (parity-teams-start-a-concurrent-backus-agent-amate-9f9225db.md).
 	{regexp.MustCompile(`(/\.<product>/plans/[a-z0-9-]+?)-[a-z]+-[a-z]+-agent-[A-Za-z0-9_<>-]+\.md\b`), "${1}-<words>-agent-<id>.md"},
+	// CronCreate's result: the job's random id, and its next run, which
+	// is the minute after the one the run happened to reach.
+	{regexp.MustCompile(`(Scheduled [a-z-]+ task )[0-9a-f]{8}\b`), "${1}<job>"},
+	{regexp.MustCompile(`(Next run: )[A-Z][a-z]{2} \d{1,2} \d{1,2}:\d{2}[ap]m`), "${1}<when>"},
 }
 
 func (n *normalizer) text(s string) string {

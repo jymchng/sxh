@@ -30,6 +30,19 @@ func AuthoringReference() string {
 	return strings.Replace(authoringText, "{{CONCURRENCY}}", fmt.Sprint(Concurrency()), 1)
 }
 
+// AuthoringParagraph is the paragraph of the tool's text that sends the
+// model to the skill.
+const AuthoringParagraph = "Before writing a script, load the `workflow-authoring` skill — the workflow authoring reference: script API and gotchas, resume, the **Ultracode** section, quality patterns, worked examples."
+
+// InlineReference is the reference as the tool's text carries it in
+// place of AuthoringParagraph when the session has no Skill tool to load it
+// with (Claude Code 2.1.358, live: --disable-slash-commands,
+// --disallowedTools Skill, --tools without Skill). It names the rule of
+// the concurrency where the skill's text names this machine's figure.
+func InlineReference() string {
+	return strings.Replace(authoringText, "capped at {{CONCURRENCY}} at a time per workflow", "capped per workflow at min(16, max(2, available CPUs - 2)) at a time by default", 1)
+}
+
 // ToolName is the tool's name; ToolAlias its old name.
 const (
 	ToolName  = "Workflow"

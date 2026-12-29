@@ -46,6 +46,10 @@ type Result struct {
 	Data     map[string]any `json:"data"`     // structured details
 	IsError  bool           `json:"is_error"` // surfaced as an error result to the model
 	Duration time.Duration  `json:"-"`
+	// Ran is the time the tool itself ran: Duration without the checks
+	// before it, the wait for a person's answer to a permission prompt
+	// included. Zero when the tool did not run.
+	Ran time.Duration `json:"-"`
 	// Parts, when set, is the model-facing content of the result in
 	// order: text, images and documents (Read on an image, a PDF or
 	// a notebook with image outputs). Output is then its text, for
