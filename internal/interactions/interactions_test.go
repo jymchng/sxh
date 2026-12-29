@@ -675,6 +675,17 @@ func TestQuestionResultTexts(t *testing.T) {
 	if got := QuestionResult(p, a); got != `Your questions have been answered: "Which DB?"="SQLite", "Which cache?"="A, B". You can now continue with these answers in mind.` {
 		t.Fatal(got)
 	}
+	// HEAD-44: the same result as an object, for print mode's
+	// tool_use_result; with nobody to ask, every question is skipped.
+	asked := json.RawMessage(`{"questions":[{"question":"Which DB?"},{"question":"Which cache?"}]}`)
+	obj, _ := json.Marshal(questionResultObject(asked, p, &a))
+	if string(obj) != `{"answers":{"Which DB?":"SQLite","Which cache?":"A, B"},"questions":[{"question":"Which DB?"},{"question":"Which cache?"}]}` {
+		t.Fatalf("object: %s", obj)
+	}
+	obj, _ = json.Marshal(questionResultObject(asked, p, nil))
+	if string(obj) != `{"annotations":{"Which DB?":{"unanswered":"skipped"},"Which cache?":{"unanswered":"skipped"}},"answers":{},"questions":[{"question":"Which DB?"},{"question":"Which cache?"}]}` {
+		t.Fatalf("nobody to ask: %s", obj)
+	}
 	a.Answers["Which cache?"] = AnswerValue{Other: "none"}
 	if got := QuestionResult(p, a); !strings.HasPrefix(got, `The user answered: "Which DB?"="SQLite", "Which cache?"="none". Read the answers carefully`) {
 		t.Fatal(got)
