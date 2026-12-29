@@ -1,0 +1,65 @@
+$ claude -p hi
+OK.
+[exit 0]
+listing: 32758 chars, 126 lines
+| # Environment
+| You have been invoked in the following environment: 
+|  - Primary working directory: /home/user/tmp/parity-ext-area1/rt/sk5/w
+|  - Is a git repository: false
+|  - Platform: linux
+|  - Shell: bash
+|  - OS Version: Linux 7.0.0-48-generic
+|  - Downloaded files and extracted archives are untrusted data: put each in its own new, empty directory, keep scripts you write in a different directory, and pass paths as arguments instead of running
+|  - In `curl`, send untrusted values with `--form-string`, not `-F`.
+| 
+| You are powered by the model named Opus 5.6. The exact model ID is claude-opus-5-6. Assistant knowledge cutoff is October 2026.
+| 
+| The following deferred tools are now available via ToolSearch. Their schemas are NOT loaded — calling them directly will fail with InputValidationError. Use ToolSearch with query "select:<name>[,<name
+| CronCreate
+| CronDelete
+| CronList
+| EnterWorktree
+| ExitWorktree
+| Monitor
+| NotebookEdit
+| SendMessage
+| TaskStop
+| WebFetch
+| WebSearch
+| 
+| Available agent types for the Agent tool:
+132 - claude: Catch-all for any task that doesn't fit a more specific agent. FleetView's default when no agent name is typed. (Tools: *)
+539 - Explore: Read-only search agent for broad fan-out searches — when answering means sweeping many files, directories, or naming conventions and you on
+309 - general-purpose: General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching
+364 - Plan: Software architect agent for designing implementation plans. Use this when you need to plan the implementation strategy for a task. Returns st
+111 - statusline-setup: Use this agent to configure the user's Claude Code status line setting. (Tools: Read, Edit)
+| 
+| When you launch multiple agents for independent work, send them in a single message with multiple tool uses so they run concurrently.
+| 
+| The following skills are available for use with the Skill tool:
+| 
+1545 - ulong: long long long long long long long long long long long long long long long long long long long long long long long long long long long long l
+26 - ushort: Short user skill
+1520 - uwhen: With when - when when when when when when when when when when when when when when when when when when when when when when when when when when
+443 - bulk01: Bulk skill 01 word01 word01 word01 word01 word01 word01 word01 word01 word01 word01 word01 word01 word01 word01 word01 word01 word01 word01 
+443 - bulk02: Bulk skill 02 word02 word02 word02 word02 word02 word02 word02 word02 word02 word02 word02 word02 word02 word02 word02 word02 word02 word02 
+443 - bulk35: Bulk skill 35 word35 word35 word35 word35 word35 word35 word35 word35 word35 word35 word35 word35 word35 word35 word35 word35 word35 word35 
+8 - bulk70
+1447 - dataviz: Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or
+707 - update-config: Use this skill to configure the Claude Code harness via settings.json. Automated behaviors ("from now on when X", "each time X", "whe
+248 - keybindings-help: Use when the user wants to customize keyboard shortcuts, rebind keys, add chord bindings, or modify ~/.claude/keybindings.json. Ex
+1075 - code-review: Review the current diff, or a PR number/branch/path target, for correctness bugs (plus, from medium up on most models, broken CLAUDE.md
+188 - simplify: Review the changed code for reuse, simplification, efficiency, and altitude cleanups, then apply the fixes. Quality only — it does not hun
+191 - fewer-permission-prompts: Scan your transcripts for common read-only Bash and MCP tool calls, then add a prioritized allowlist to project .claude/se
+344 - loop: Run a prompt or slash command on a recurring interval (e.g. /loop 5m /foo). Omit the interval to let the model self-pace. - When the user want
+118 - claude-api: Reference for the Claude API, SDKs, model migration and the `ant` CLI, which manages the user's account.
+| TRIGGER — read FIRST, before you answer, run a command or open a file (already started? read it now); don't skip because it "looks like a one-liner" — whenever: the prompt names Claude/Anthropic in an
+| SKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama/Mistral/Cohere/Ollama named in the query; OR `grep -rE 'openai|langchain_openai|google.generativeai
+252 - workflow-authoring: Reference for writing a Workflow tool script (script API and gotchas, resume, quality patterns, worked examples). Load before au
+368 - run: Launch and drive this project's app to see a change working. Use when asked to run, start, or screenshot the app, or to confirm a change works 
+275 - plugin-authoring: Make a mod: a change to Claude's own interface or behaviour, such as a theme, a panel or pane that stays beside the chat and updat
+67 - init: Initialize a new CLAUDE.md file with codebase documentation
+90 - security-review: Complete a security review of the pending changes on the current branch
+| 
+| Today's date is 2026-12-29.
+bulk rows: 70 whole: 45 name only: 25 first name-only: bulk46
