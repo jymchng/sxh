@@ -387,9 +387,15 @@ Every `tool.output` event of an `Bash` call also carries:
 written. Daemons without the feature send stderr chunks with
 `stream: "stderr"`.
 
-Two events have an empty `chunk`:
+These events have an empty `chunk`:
 
 - the first, with `started: true` and `command`, sent before any output;
+- with feature `tool_output_process_id`, one with `process_id` once the
+  command runs: the id of its process, which it keeps if it moves to the
+  background (`process.started` then names the same id). `sxh -p
+  --output-format stream-json` names by it the task of a command that runs
+  in the foreground for three seconds (`system/task_started` with
+  `is_backgrounded: false`, as Claude Code 2.1.358);
 - the last, with `done: true`, the final `cwd` and `exit_code` (or
   `backgrounded: true` and `process_id`).
 

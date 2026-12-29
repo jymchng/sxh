@@ -34,6 +34,11 @@ func TestReadOnlyShellKind(t *testing.T) {
 			t.Errorf("%q is taken for read-only by the permission check", c)
 		}
 	}
+	for _, c := range []string{`echo hi \`, `cat notes.txt \`, `echo "unterminated`, "echo `date"} {
+		if ReadOnlyShellKind(c) {
+			t.Errorf("%q counts as read_only, Claude Code: may_change", c)
+		}
+	}
 	for _, c := range []string{"rm 'x", "echo \"it's", "echo it\\'s 'x' > 'out"} {
 		if ReadOnlyShellKind(c) {
 			t.Errorf("%q counts as read_only", c)

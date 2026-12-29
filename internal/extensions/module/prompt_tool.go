@@ -36,6 +36,63 @@ const ConfigPermissionPromptTool = "permission_prompt_tool"
 // ExitPlanMode as with a prompt tool (docs/protocol/sdk-control.md).
 const PromptToolHost = "stdio"
 
+// FeaturePromptToolAtCall advertises that a permission prompt tool
+// that does not exist ends the turn at its first tool call
+// (PromptToolMissingError), so a client need not check the name before
+// it submits the prompt.
+const FeaturePromptToolAtCall = "permission_prompt_tool_at_call"
+
+// CodePromptToolMissing is the error code of a turn ended because the
+// session's permission prompt tool does not exist (turn metadata
+// error_code); the turn's error is Claude Code's text.
+const CodePromptToolMissing = "prompt_tool_missing"
+
+// PromptToolMissingError ends a turn whose session names a permission
+// prompt tool no connected MCP server has. Claude Code 2.1.358 finds it
+// out at the first tool call of a run, whether or not that call needs a
+// prompt: the call does not run, no further model request is made and
+// the run ends with the error and status 1; a run that calls no tool
+// ends as usual (live, parity runs oddcli2/prompt-tool-bogus,
+// prompt-tool-bogus-allowed and prompt-tool-bogus-text).
+type PromptToolMissingError struct{ Text string }
+
+func (e *PromptToolMissingError) Error() string { return e.Text }
+
+// TurnErrorCode classifies the turn's failure (application.ClassifyTurnError).
+func (e *PromptToolMissingError) TurnErrorCode() string { return CodePromptToolMissing }
+
+// promptToolCheck is the error of a tool call in a session whose
+// permission prompt tool does not exist, nil otherwise (no prompt tool,
+// the SDK host's "stdio", a tool of a connected server).
+func (m *Module) promptToolCheck(ctx context.Context, snap *snapshot, sessionID string) error {
+	sess, err := m.app.SessionGet(ctx, sessionID)
+	if err != nil {
+		return nil
+	}
+	name := m.promptToolOf(ctx, sess.ID, sess.Config)
+	if name == "" || name == PromptToolHost || snap == nil {
+		return nil
+	}
+	m.connectAll(ctx, snap)
+	var available []string
+	for _, st := range m.pool.States(snap.key) {
+		if st.Status != mcp.StatusConnected {
+			continue
+		}
+		for _, t := range st.Tools {
+			if MCPName(st.Name, t.Name) == name {
+				return nil
+			}
+			available = append(available, MCPName(st.Name, t.Name))
+		}
+	}
+	list := "none"
+	if len(available) > 0 {
+		list = strings.Join(available, ", ")
+	}
+	return &PromptToolMissingError{Text: fmt.Sprintf(PromptToolMissing, name, list)}
+}
+
 // promptToolAnswer is the tool's answer.
 type promptToolAnswer struct {
 	Behavior     string          `json:"behavior"`

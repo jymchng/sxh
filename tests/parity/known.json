@@ -9,6 +9,14 @@
   "location": "internal/runtime/agent/loop.go"
  },
  {
+  "id": "b-setup-exit2",
+  "class": "b",
+  "run": "^oddhooks/setup-block\\.",
+  "title": "A Setup hook that exits 2 stops sxh's print run",
+  "note": "Claude Code 2.1.358 ignores the exit code under -p and answers the prompt; sxh stops with \"Setup hook blocked:\", exit 1, and makes no request. Kept: matching would lift a stop the hook's author wrote (docs/differences-from-cc.md).",
+  "location": "cmd/sxh/session.go runSetupHooks"
+ },
+ {
   "id": "b-attribution-shift",
   "class": "b",
   "run": "^(errors/invalid\\.text|model/switch\\.tui|sdk353/failed\\.sdk|oddcli/model-odd3\\.text|oddcli2/model-(claude3|opus4|soon|retired)\\.(text|json))$",
@@ -184,6 +192,26 @@
   "location": "internal/permissions"
  },
  {
+  "id": "a-stream-messages-oddguard",
+  "class": "a",
+  "run": "^oddguard/",
+  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[\\d+\\]\\.permission_decision\\.reason_type)$",
+  "title": "oddguard: permission_decision.reason_type of the commands that ran",
+  "note": "A field of the stream-json tool results, not what the scenario is about (the commands asked about and their texts are equal). Claude Code says \"rule\" for a command that ran under dontAsk with a rule for Bash, where sxh says \"mode\"; and \"subcommandResults\" for a read-only command (`ls sub`, `echo y | xargs echo`) or one acceptEdits lets run without a rule (`rm -rf build`), where sxh says \"rule\", \"mode\" or nothing. The same field differs in oddbg3 (a-stream-messages-oddbg3).",
+  "location": "cmd/sxh/headless_cc.go",
+  "sxh": "^(mode|rule|<absent>)$",
+  "cc": "^(rule|subcommandResults)$"
+ },
+ {
+  "id": "b-stricter-open-quote-oddguard",
+  "class": "b",
+  "run": "^oddguard/(norule|accept-norule|prefix)\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)|stdout\\[system/permission_denied#\\d+\\]\\.(message|decision_reason)|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.is_error|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.is_error|tool_result_meta\\[\\d+\\]\\.(non_execution_kind|permission_decision\\.(decision|reason_type))|tool_use_result\\.(noOutputExpected|stdout))|stdout\\[system/permission_denied#\\d+\\]\\.(tool_name|decision_reason_type)|stdout\\[result/success#\\d+\\]\\.permission_denials(\\(len\\)|\\[\\d+\\]\\.tool_(name|input\\.(command|content|file_path)))|stdout\\.sequence|stdout\\[result/success#\\d+\\]\\.tool_calls\\.(refused|not_refused)\\.read_only)$",
+  "title": "oddguard: `echo 'x`, which Claude Code runs without a rule and sxh asks about",
+  "note": "The scenario's last step is a command that ends inside a single quote. Claude Code 2.1.358 -p runs it without a rule (bash refuses it: unexpected EOF, exit code 2) and counts it read_only among the calls that ran; sxh asks, so in print mode it refuses with \"This command requires approval\", has one more permission_denied line and denial, and counts it read_only among the refused. Claude Code is the laxer one: sxh's check is kept (standing rule: no safety property is weakened to match; same cause as b-stricter-bash-results, oddkinds/unterminated). It is the last step so that no other line moves.",
+  "location": "internal/permissions"
+ },
+ {
   "id": "b-claude-folder-write-result",
   "class": "b",
   "run": "^oddedit2\\.",
@@ -341,33 +369,6 @@
   "location": "cmd/sxh/profile.go"
  },
  {
-  "id": "a-max-turns-next-request",
-  "class": "a",
-  "run": "^oddcli/max-turns-(1|float)",
-  "field": "^count\\[tool2\\]$",
-  "title": "--max-turns: the request after the last allowed one sometimes reaches the provider",
-  "note": "sxh's print client stops the run when the daemon announces the next model request; that request can be sent before the stop arrives (seen in text output). Claude Code sends none. The limit belongs in the daemon's loop (knowledge 15, round 5).",
-  "location": "cmd/sxh/headless.go limitHit"
- },
- {
-  "id": "a-prompt-tool-missing-request",
-  "class": "a",
-  "run": "^oddcli2/prompt-tool-bogus",
-  "field": "^count\\[tool\\]$",
-  "title": "--permission-prompt-tool naming no tool: Claude Code has sent a request when it stops",
-  "note": "Both stop with the same error and exit code 1. Claude Code 2.1.358 has made the first model request by then; sxh checks before it submits the prompt.",
-  "location": "cmd/sxh"
- },
- {
-  "id": "a-hook-async-context-order",
-  "class": "a",
-  "run": "^oddhooks/pre-async",
-  "field": "^body\\.messages(\\(len\\)|\\[\\d+\\]\\.(role|content(\\[\\d+\\]\\.(id|input|name|tool_use_id|type|content|cache_control))?))$",
-  "title": "oddhooks/pre-async: where an async hook's late context lands",
-  "note": "Claude Code puts the additional context of an async PreToolUse hook that ends later (\"PreToolUse:Bash hook additional context: later\") as a system message before the next assistant message; in sxh's request it comes one message later, so every message from there on is compared with another. Timing was not excluded as the cause.",
-  "location": "internal/extensions/module hooks"
- },
- {
   "id": "b-plan-autocheck-calls",
   "class": "b",
   "run": "^oddsettings/mode-plan",
@@ -386,15 +387,6 @@
   "note": "`echo ${FOO:-unset} one` in plan mode: Claude Code hands every command that is not read-only to auto mode's check (behind the stub: \"Auto mode is unavailable: …\", auto_mode_unchecked no_check_in_session). sxh refuses a command it cannot read as harmless with plan mode's own sentence and asks no check (\"plan mode: Bash is not allowed while planning; …\", no auto_mode_unchecked). Not changed: to match, sxh would hand the command to its classifier, which could then allow in plan mode what sxh refuses today; sxh stays the stricter one (knowledge 04).",
   "location": "internal/permissions, internal/application/automode.go",
   "sxh": "^(denied by permission policy: plan mode: Bash is not allowed while planning|<absent>$)"
- },
- {
-  "id": "a-model-pinned-no-request",
-  "class": "a",
-  "run": "^slash/model-pinned",
-  "field": "^stderr$",
-  "title": "slash/model-pinned: the unknown-model signal before a run that makes no request",
-  "note": "ANTHROPIC_DEFAULT_OPUS_MODEL=x-opus and the prompt /model: Claude Code writes nothing to stderr (no model request is made); sxh writes its [sxh:unrecognized_model] line before the run (and, before round 5, the sentence too).",
-  "location": "cmd/sxh/headless_cc.go warnUnknownModel"
  },
  {
   "id": "a-sdk-message-blocks-sdk",
@@ -422,69 +414,6 @@
   "title": "oddcli2/budget-big: the request without the USD budget line (owner decision, see b-budget-line)",
   "note": "Claude Code's request after the tool round ends with a system message \"USD budget: $0.0006000000000000001/$5; $4.9994 remaining\", which carries the cache mark: 5 messages. sxh sends that line only for a model with a configured price (b-budget-line; the stub's models have none), so its request has 4 messages and the mark is on the tool result. Same cause as b-budget-line.",
   "location": "internal/application/budget_notice.go"
- },
- {
-  "id": "a-sdk-stream-sequence-sdk",
-  "class": "a",
-  "run": "^(sdk)[/.]",
-  "field": "^(stdout\\.sequence)$",
-  "title": "SDK runs: order of control messages and partial events",
-  "note": "listchanged, manifests, mcp: the mcp_message requests and the init response come in another order; foldint, requeue: Claude Code writes stream_event lines sxh does not (a call whose result is interrupted); hookask: sxh writes the hook_callback request before the first assistant message; join, rewind: to be read from the report. (Round 5, full run of 2026-12-29: this entry replaces the generic a-sdk-stream-sequence for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-sequence-oddbash",
-  "class": "a",
-  "run": "^(oddbash)\\.",
-  "field": "^(stdout\\.sequence)$",
-  "title": "oddbash: task_started and task_notification lines of one more command",
-  "note": "After the background command's lines Claude Code writes a system/task_started and a system/task_notification line before one more result (127 lines against 125); sxh writes none for that command. Which command it is was not looked up. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-sequence for this run.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-sequence-oddcli2",
-  "class": "a",
-  "run": "^(oddcli2/chapters\\-off|oddcli2/chapters\\-on)\\.",
-  "field": "^(stdout\\.sequence)$",
-  "title": "oddcli2/chapters-*: two calls of one response",
-  "note": "Claude Code writes each call of a response with two calls followed by its result; sxh writes both calls, then both results. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-sequence for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-sequence-oddhooks",
-  "class": "a",
-  "run": "^(oddhooks/disabled|oddhooks/start\\-ctx)\\.",
-  "field": "^(stdout\\.sequence)$",
-  "title": "oddhooks: lines around the init",
-  "note": "disabled: Claude Code starts with a system/ui_invalidate line; start-ctx: Claude Code writes hook_started and hook_response before the init, sxh the init and a system/informational line between them. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-sequence for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-result-oddcli",
-  "class": "a",
-  "run": "^(oddcli/budget\\-tiny)\\.",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.text|stdout\\.api_error_status|stdout\\.errors|stdout\\.first_content_frame_ms|stdout\\.is_error|stdout\\.modelUsage\\.claude\\-opus\\-5\\-6\\.inputTokens|stdout\\.modelUsage\\.claude\\-opus\\-5\\-6\\.outputTokens|stdout\\.num_turns|stdout\\.result|stdout\\.stop_reason|stdout\\.subtype|stdout\\.terminal_reason|stdout\\.time_to_request_ms|stdout\\.ttft_ms|stdout\\.ttft_stream_ms|stdout\\.usage\\.input_tokens|stdout\\.usage\\.output_tokens)$",
-  "title": "oddcli/budget-tiny: the result of a run Claude Code stops for its budget",
-  "note": "Owner decision b-budget-price: sxh has no price and runs on, so every field of the result differs (subtype, is_error, num_turns, usage, …). (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-result for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-result-oddcli2",
-  "class": "a",
-  "run": "^(oddcli2/model\\-retired)\\.",
-  "field": "^(stdout\\.modelUsage\\.claude\\-3\\-5\\-haiku\\-20241022\\.canonicalModel)$",
-  "title": "oddcli2/model-retired: modelUsage canonicalModel",
-  "note": "Claude Code: claude-3-5-haiku; sxh: the id with its date. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-result for these runs.)",
-  "location": "see the note"
- },
- {
-  "id": "a-stream-result-oddhooks",
-  "class": "a",
-  "run": "^(oddhooks/pre\\-defer|oddhooks/stop\\-block|oddhooks/stop\\-forever)\\.",
-  "field": "^(stdout\\[result/success#\\d+\\]\\.first_content_frame_ms|stdout\\[result/success#\\d+\\]\\.time_to_request_ms|stdout\\[result/success#\\d+\\]\\.ttft_ms|stdout\\[result/success#\\d+\\]\\.ttft_stream_ms|stdout\\[result/success#\\d+\\]\\.usage\\.input_tokens|stdout\\[result/success#\\d+\\]\\.usage\\.output_tokens)$",
-  "title": "oddhooks: the result of a turn a Stop hook continues, or a hook defers",
-  "note": "usage of the result: Claude Code adds up the requests of the continued turn (600/60, 1300/130), sxh has the last request's (100/10) (stop-block, stop-forever). pre-defer: sxh's result has the timing fields (first_content_frame_ms, time_to_request_ms, ttft_ms, ttft_stream_ms), Claude Code's has none. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-result for these runs.)",
-  "location": "see the note"
  },
  {
   "id": "a-sdk-stream-messages-sdk",
@@ -1120,5 +1049,50 @@
   "title": "init's status of an MCP server that never answers: Claude Code's wait and the server's start limit end together",
   "note": "A print run of Claude Code 2.1.358 waits for its MCP servers as long as the start limit (MCP_TIMEOUT, 30 s by default), which is also when the connection attempt gives up: the init line is written at that moment and says \"pending\" or \"failed\" by which of the two ended first. Seven runs of the same binary on 2026-12-29, same scenario files: mcphang/search (MCP_TIMEOUT=5000) pending, failed, pending, failed; mcphang/t5 (the same limit and arguments) failed, pending, failed, failed; mcphang/t60 failed, then pending. sxh writes init after the attempt ended, so it says \"failed\" every time. The request that follows is the same in both (the \"still connecting\" notice).",
   "location": "cmd/sxh/headless_cc.go ccInitServers"
+ },
+ {
+  "id": "b-budget-result",
+  "class": "b",
+  "run": "^(oddcli/budget\\-tiny)\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.text|stdout\\.api_error_status|stdout\\.errors|stdout\\.first_content_frame_ms|stdout\\.is_error|stdout\\.modelUsage\\.claude\\-opus\\-5\\-6\\.inputTokens|stdout\\.modelUsage\\.claude\\-opus\\-5\\-6\\.outputTokens|stdout\\.num_turns|stdout\\.result|stdout\\.stop_reason|stdout\\.subtype|stdout\\.terminal_reason|stdout\\.time_to_request_ms|stdout\\.ttft_ms|stdout\\.ttft_stream_ms|stdout\\.usage\\.input_tokens|stdout\\.usage\\.output_tokens)$",
+  "title": "oddcli/budget-tiny: the result of a run Claude Code stops for its budget",
+  "note": "Follows from the owner decision of b-budget-price (differences-from-cc.md, \"--max-budget-usd needs a configured price\"): sxh has no price, warns that the budget cannot be enforced and runs on, so the result is that of a finished run where Claude Code's is error_max_budget_usd (subtype, is_error, num_turns, usage, stop_reason, the timing fields and the text sent back all differ). Nothing to fix without prices. (OWN-122 order round, 2026-12-29: was the class \"a\" entry a-stream-result-oddcli; its class now says what its note said.)",
+  "location": "cmd/sxh"
+ },
+ {
+  "id": "c-order-of-concurrent-results",
+  "class": "c",
+  "run": "^oddorder/(read-unknown-read|read-read-unknown|bash-unknown-bash|unknown-read-read)\\.",
+  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result\\.(stdout|file\\.(content|filePath)))|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content)$",
+  "title": "oddorder: which of two calls that run at the same time ends first",
+  "note": "As c-parallel-order. Claude Code 2.1.358 gave the results of [Read, Read, Read], [Read, NoSuchTool, Read], [Read, Read, NoSuchTool] and [Bash echo, NoSuchTool, Bash echo] in another order from one run to the next (three harness runs of 2026-12-29: 02,03,01 then 03,02,01 for three Reads; 02,03,01 then 02,01,03 for Read, NoSuchTool, Read). What does not change, and sxh matches: the result of the call that names no tool comes first, before the next call's line (TestImmediateResultsComeBeforeTheNextCall).",
+  "location": "internal/runtime/agent/loop.go immediateCalls, nextFinished"
+ },
+ {
+  "id": "a-stream-messages-oddorder",
+  "class": "a",
+  "run": "^oddorder/",
+  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result(\\.noOutputExpected)?)$",
+  "title": "oddorder: noOutputExpected of `touch`, and the tool_use_result of an input the schema refuses",
+  "note": "Not about order; the same two differences as a-stream-messages-oddkinds (tool_use_result.noOutputExpected is true in Claude Code for `touch x`, false in sxh) and a-stream-messages-oddbash (the validator's issue list behind \"InputValidationError: \" in Claude Code, the model's sentence in sxh), seen in the scenario added for the order of results. Fields inside tool results: outside the order round's area (OWN-122, 2026-12-29).",
+  "location": "cmd/sxh/headless_cc.go ccToolUseResult"
+ },
+ {
+  "id": "c-hook-async-when",
+  "class": "c",
+  "run": "^oddhooks/pre-async\\.",
+  "field": "^body\\.messages(\\(len\\)|\\[\\d+\\]\\.(role|content(\\[\\d+\\]\\.(id|input|name|tool_use_id|type|content|text|cache_control))?))$",
+  "title": "oddhooks/pre-async: which request carries what the background hook says a second later",
+  "note": "The hook prints {\"async\": true}, sleeps one second and prints a systemMessage; the scenario's four calls take about as long. Which request then carries \"PreToolUse:Bash hook additional context: later\" (or none, when the run ends first) is the machine's timing in both programs: Claude Code's own runs differ. Where it goes when it is there in time is compared by oddhooks/pre-async-slow and pre-async-ctx, which sxh matches (a system message after the results; TestCommandHookSaysAsync, TestBackgroundHookAnswerWords). Replaces a-hook-async-context-order.",
+  "location": "internal/hooks/run.go runWatched"
+ },
+ {
+  "id": "c-sdk-timing-lines",
+  "class": "c",
+  "run": "^sdk/(foldint|requeue|mcp|listchanged)\\.",
+  "field": "^(stdout\\.sequence)$",
+  "title": "sdk/foldint, requeue, mcp, listchanged: lines whose place is the machine's timing",
+  "note": "foldint and requeue run `sleep 3`: a foreground command gets task_started and task_notification lines when it has run for three seconds, so a command of just that length has them in some runs and not in others, in Claude Code (present in requeue and absent in foldint, then the reverse, harness runs of 2026-12-29) and in sxh alike. mcp and listchanged: the SDK server's tools/list request comes before or after the mcp_status response and the message's queued line in Claude Code's own runs. What is fixed and matches: the server's initialize, the initialize response, notifications/initialized, and tools/list before the message's started line (TestSDKHookAndMCP); the stream events of a tool call (TestStreamJSONPartialToolCalls); the status line of a queued turn (TestRequestingOfAnAdoptedTurn); the task lines of a rewind (TestRewindWritesTheLinesOfTheCommandsItStops). Replaces a-sdk-stream-sequence-sdk.",
+  "location": "cmd/sxh/headless_fgtask.go, cmd/sxh/headless_sdk_init.go"
  }
 ]

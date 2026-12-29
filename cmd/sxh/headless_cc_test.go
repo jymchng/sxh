@@ -467,6 +467,22 @@ func TestPromptToolMissing(t *testing.T) {
 	}
 }
 
+// OWN-122 (a-prompt-tool-missing-request): the daemon ends the turn at
+// its first tool call when the permission prompt tool does not exist;
+// the run prints Claude Code's text and exits with status 1. Any other
+// failed turn is not taken for it.
+func TestPromptToolGone(t *testing.T) {
+	note := "Error: MCP tool foo (passed via --permission-prompt-tool) not found. Available MCP tools: none"
+	gone := &state.Turn{Status: state.TurnFailed, Error: "agent: " + note, Metadata: map[string]string{"error_code": "prompt_tool_missing"}}
+	if got := promptToolGone(gone); got != note {
+		t.Fatalf("got %q", got)
+	}
+	if promptToolGone(nil) != "" || promptToolGone(&state.Turn{Status: state.TurnFailed, Error: note, Metadata: map[string]string{"error_code": "internal"}}) != "" ||
+		promptToolGone(&state.Turn{Status: state.TurnCompleted, Metadata: gone.Metadata}) != "" {
+		t.Fatal("another turn is taken for one the missing prompt tool ended")
+	}
+}
+
 // HEAD (knowledge 15:108): a turn that starts in a deleted working
 // directory gets Claude Code 2.1.346's stream-json warning, once.
 func TestStreamJSONWarnsDeletedCwd(t *testing.T) {

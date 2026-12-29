@@ -358,6 +358,12 @@ func criticalText(kind string) string {
 		return removalDriveText
 	case removalHome:
 		return removalHomeText
+	case removalSubst:
+		return removalSubstText
+	case removalUnread:
+		return removalUnreadText
+	case removalUnreadRm:
+		return removalUnreadRmText
 	}
 	return ""
 }

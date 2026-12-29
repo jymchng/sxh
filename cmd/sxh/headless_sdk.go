@@ -121,9 +121,12 @@ type sdkUser struct {
 type sdkCtl struct {
 	link daemonlink.Link
 	caps daemonlink.Capabilities
-	sid  string
-	out  io.Writer
-	errw io.Writer
+	// maxTurns: --max-turns, sent with each prompt the control queues
+	// (headlessRun.submitLimit).
+	maxTurns float64
+	sid      string
+	out      io.Writer
+	errw     io.Writer
 	// stdio: --permission-prompt-tool stdio; the host answers the
 	// permission prompts with can_use_tool.
 	stdio bool
@@ -155,6 +158,17 @@ type sdkCtl struct {
 	hooks      *sdkHooks
 	mcp        *sdkMCPProxy
 	served     map[string]bool // SDK MCP servers registered with the daemon
+	// The order of an SDK server's first messages (headless_sdk_init.go
+	// serveSDKMCP): mcpInit names the servers whose initialize was
+	// answered; mcpGate, while open (not nil, not closed), holds what
+	// follows it back until the initialize response is written;
+	// mcpReady is closed when the servers have connected (a message
+	// starts after that).
+	mcpInit  map[string]bool
+	mcpGate  chan struct{}
+	mcpReady chan struct{}
+	// mcpSettling: closed when the servers have connected.
+	mcpSettling chan struct{}
 	// setSDK are the in-process (type sdk) servers mcp_set_servers named
 	// that the host does not serve, in order: Claude Code adds them,
 	// listed pending (2.1.353, capture cc-2.1.353/sdk-capabilities).
@@ -199,6 +213,9 @@ type sdkCtl struct {
 	// reqIter is the last model request the running turn announced
 	// (model.requesting's iteration).
 	reqIter int
+	// heldReq is a model request announced before the run read the
+	// stored event of a message it takes (sdkHoldRequest).
+	heldReq *sdkHeldRequest
 }
 
 // sdkReply is the host's control_response to one of sxh's requests.
@@ -213,7 +230,7 @@ func newSDKCtl(r headlessRun, stdio, bypass bool, sdkMCP []string) *sdkCtl {
 		bypassLaunched: bypass, sdkMCP: sdkMCP, wake: make(chan struct{}, 1),
 		pending: map[string]chan sdkReply{}, decided: map[string]string{}, asked: map[string]bool{},
 		served: map[string]bool{}, turns: map[string]string{}, ours: map[string]bool{}, adopted: map[string]bool{},
-		start: time.Now(), noSlash: r.noSlash}
+		start: time.Now(), noSlash: r.noSlash, maxTurns: r.submitLimit()}
 }
 
 func (c *sdkCtl) write(v any) {
@@ -330,12 +347,15 @@ func (c *sdkCtl) read(ctx context.Context, in io.Reader, newScanner func(io.Read
 			u.text, u.images = promptOf(msg["message"])
 			u.uuid, _ = msg["uuid"].(string)
 			u.local = !plainPrompt(u.text, c.noSlash)
+			// Its queued line first: once the message is in the queue the
+			// turn loop can take it and write its started line (seen the
+			// other way round in parity run sdk/rewind).
+			c.lifecycle(u.uuid, "queued")
 			c.mu.Lock()
 			c.nextN++
 			u.n = c.nextN
 			c.queue = append(c.queue, u)
 			c.mu.Unlock()
-			c.lifecycle(u.uuid, "queued")
 			// Behind a running turn it waits in the daemon's queue,
 			// where the turn can take it in (headless_sdk_fold.go).
 			c.presubmit(ctx)
@@ -415,6 +435,7 @@ func (c *sdkCtl) setTurn(id string) {
 	c.mu.Lock()
 	if id != c.turn {
 		c.reqIter = 0
+		c.heldReq = nil
 	}
 	c.turn = id
 	c.live = id != ""
@@ -2218,19 +2239,65 @@ func (c *sdkCtl) stopProcessesOf(ctx context.Context, removed []sdkTurnLines) {
 	for _, h := range removed {
 		turns[h.turn] = true
 	}
+	type process struct {
+		ID        string    `json:"id"`
+		TurnID    string    `json:"turn_id"`
+		CallID    string    `json:"call_id"`
+		Name      string    `json:"name"`
+		Command   string    `json:"command"`
+		LogPath   string    `json:"log_path"`
+		RuntimeMS int64     `json:"runtime_ms"`
+		StartedAt time.Time `json:"started_at"`
+	}
 	var list struct {
-		Processes []struct {
-			ID     string `json:"id"`
-			TurnID string `json:"turn_id"`
-		} `json:"processes"`
+		Processes []process `json:"processes"`
 	}
 	if c.link.Call(ctx, "process.list", map[string]any{"session_id": c.sid, "status": "running"}, &list) != nil {
 		return
 	}
+	var stopped, left []process
 	for _, p := range list.Processes {
-		if turns[p.TurnID] {
-			_ = c.link.Call(ctx, "process.stop", map[string]any{"process_id": p.ID, "notice": false}, nil)
+		if !turns[p.TurnID] {
+			left = append(left, p)
+			continue
 		}
+		rec := p
+		if c.link.Call(ctx, "process.stop", map[string]any{"process_id": p.ID, "notice": false}, &rec) != nil {
+			left = append(left, p)
+			continue
+		}
+		stopped = append(stopped, rec)
+	}
+	// The lines of each command that ended, written here: no turn of
+	// the run reads the session's events now. Claude Code 2.1.358 (live,
+	// parity run sdk/rewind) writes, before the request's response,
+	// task_updated (status killed), task_notification (status stopped,
+	// the summary the command's description) and
+	// background_tasks_changed with the tasks left.
+	for i, p := range stopped {
+		now := time.Now()
+		line := func(subtype string, fields map[string]any) {
+			m := map[string]any{"type": "system", "subtype": subtype, "session_id": c.sid,
+				"uuid": ccUUID(c.sid, "rewind", subtype, p.ID), "written_at": ccTime(now)}
+			for k, v := range fields {
+				m[k] = v
+			}
+			c.write(m)
+		}
+		line("task_updated", map[string]any{"task_id": p.ID, "run_id": p.ID,
+			"patch": map[string]any{"status": "killed", "end_time": now.UnixMilli()}})
+		n := map[string]any{"task_id": p.ID, "run_id": p.ID, "status": "stopped", "output_file": p.LogPath,
+			"summary": firstOf(p.Name, p.Command), "duration_ms": p.RuntimeMS}
+		if p.CallID != "" {
+			n["tool_use_id"] = p.CallID
+		}
+		line("task_notification", n)
+		tasks := []map[string]any{}
+		for _, q := range append(append([]process(nil), left...), stopped[i+1:]...) {
+			tasks = append(tasks, map[string]any{"task_id": q.ID, "run_id": q.ID, "task_type": "local_bash",
+				"description": firstOf(q.Name, q.Command), "start_time": q.StartedAt.UnixMilli()})
+		}
+		line("background_tasks_changed", map[string]any{"tasks": tasks})
 	}
 }
 

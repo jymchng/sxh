@@ -42,6 +42,7 @@ func (c *sdkCtl) initialize(ctx context.Context, id string, req map[string]any) 
 	if !again {
 		if msg := c.applyInitialize(ctx, req); msg != "" {
 			c.fail(id, msg, "")
+			c.releaseSDKMCP(ctx)
 			return
 		}
 	}
@@ -50,6 +51,7 @@ func (c *sdkCtl) initialize(ctx context.Context, id string, req map[string]any) 
 		body["sdk_mcp_manifests_parked"] = parked
 	}
 	c.success(id, body)
+	c.releaseSDKMCP(ctx)
 }
 
 func (c *sdkCtl) applyInitialize(ctx context.Context, req map[string]any) string {
@@ -1053,27 +1055,98 @@ func (c *sdkCtl) serveSDKMCP(ctx context.Context, names []string) error {
 		cur[n] = map[string]any{"type": "http", "url": base + "/mcp/" + n}
 	}
 	c.mcp = &sdkMCPProxy{}
+	c.mcpInit = map[string]bool{}
+	c.mcpGate, c.mcpReady = make(chan struct{}), make(chan struct{})
 	c.mu.Unlock()
 	b, _ := json.Marshal(map[string]any{"mcpServers": cur})
 	if _, err := c.link.Configure(ctx, c.sid, map[string]any{"mcp_config": string(b)}); err != nil {
+		c.releaseSDKMCP(ctx)
 		return err
 	}
-	// Claude Code answers initialize once its SDK servers connected
-	// (probe7): wait for them, at most as long as it does (30 s).
+	// Claude Code 2.1.358 answers the host's initialize once its SDK
+	// servers answered theirs (at most 30 s, probe7), and sends them
+	// what follows (notifications/initialized, tools/list) after that
+	// response; a message of the host starts when their tools are
+	// listed (live, parity runs sdk/mcp, sdk/listchanged and
+	// sdk/manifests: mcp_message initialize, control_response,
+	// mcp_message notifications/initialized, command_lifecycle queued,
+	// mcp_message tools/list, command_lifecycle started). So: wait here
+	// for each server's initialize (or its failure); serveMCP holds the
+	// rest back until releaseSDKMCP.
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
-		settled := true
+		// A server not listed yet, or known and not started ("idle"),
+		// is still to connect.
+		status := map[string]string{}
 		for _, s := range c.mcpList(ctx) {
-			if c.isSDKServer(s.Name) && (s.Status == "pending" || s.Status == "starting" || s.Status == "connecting") {
-				settled = false
+			status[s.Name] = s.Status
+		}
+		settled := true
+		for _, n := range names {
+			c.mu.Lock()
+			answered := c.mcpInit[n]
+			c.mu.Unlock()
+			switch status[n] {
+			case "", "idle", "pending", "starting", "connecting":
+				if !answered {
+					settled = false
+				}
 			}
 		}
 		if settled {
 			break
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(20 * time.Millisecond)
 	}
 	return nil
+}
+
+// releaseSDKMCP lets the SDK servers' handshakes go on once the
+// initialize response is written, and marks them ready when none is
+// still connecting (at most until the 30 s of serveSDKMCP are over).
+func (c *sdkCtl) releaseSDKMCP(ctx context.Context) {
+	c.mu.Lock()
+	gate, ready := c.mcpGate, c.mcpReady
+	c.mcpGate, c.mcpReady = nil, nil
+	c.mu.Unlock()
+	if gate == nil {
+		return
+	}
+	close(gate)
+	c.mu.Lock()
+	c.mcpSettling = ready
+	c.mu.Unlock()
+	go func() {
+		defer close(ready)
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) && ctx.Err() == nil {
+			settled := true
+			for _, s := range c.mcpList(ctx) {
+				if c.isSDKServer(s.Name) && (s.Status == "pending" || s.Status == "starting" || s.Status == "connecting") {
+					settled = false
+				}
+			}
+			if settled {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+}
+
+// waitSDKMCP waits until the SDK servers registered with initialize
+// have connected.
+func (c *sdkCtl) waitSDKMCP(ctx context.Context) {
+	c.mu.Lock()
+	ready := c.mcpSettling
+	c.mu.Unlock()
+	if ready == nil {
+		return
+	}
+	select {
+	case <-ready:
+	case <-ctx.Done():
+	}
 }
 
 func (c *sdkCtl) serveMCP(w http.ResponseWriter, r *http.Request, name string) {
@@ -1113,7 +1186,25 @@ func (c *sdkCtl) serveMCP(w http.ResponseWriter, r *http.Request, name string) {
 		// server then asks for neither.
 		params["capabilities"] = map[string]any{}
 	}
+	c.mu.Lock()
+	gate := c.mcpGate
+	c.mu.Unlock()
+	if gate != nil && msg["method"] != "initialize" {
+		// After the host's initialize response (serveSDKMCP).
+		select {
+		case <-gate:
+		case <-r.Context().Done():
+			return
+		}
+	}
 	reply := c.request(r.Context(), map[string]any{"subtype": "mcp_message", "server_name": name, "message": msg}, true)
+	if msg["method"] == "initialize" {
+		c.mu.Lock()
+		if c.mcpInit != nil {
+			c.mcpInit[name] = true
+		}
+		c.mu.Unlock()
+	}
 	if _, hasID := msg["id"]; !hasID {
 		w.WriteHeader(http.StatusAccepted) // a notification
 		return

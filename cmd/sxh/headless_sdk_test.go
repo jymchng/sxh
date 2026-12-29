@@ -378,7 +378,8 @@ func TestSDKHookAndMCP(t *testing.T) {
 		{ToolCalls: []fake.ToolCall{{ID: "call_m", Name: "mcp__calc__add", Args: args}}},
 		{Text: []string{"added"}},
 	}}}})
-	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "add"}})
+	h.send(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "add"},
+		"uuid": "11111111-1111-4111-8111-111111111111"})
 	res := h.wait(isType("result", ""))
 	if res["subtype"] != "success" {
 		t.Fatalf("result: %v", res)
@@ -394,7 +395,34 @@ func TestSDKHookAndMCP(t *testing.T) {
 	}
 	h.mu.Lock()
 	out, _ := json.Marshal(h.lines)
+	// OWN-122 (a-sdk-stream-sequence-sdk): the server's initialize, the
+	// host's initialize response, then the rest of the handshake, and
+	// the message starts once the tools are listed (Claude Code
+	// 2.1.358, live, parity runs sdk/mcp, sdk/listchanged, sdk/manifests).
+	var order []string
+	for _, l := range h.lines {
+		switch l["type"] {
+		case "control_request":
+			if req, _ := l["request"].(map[string]any); req["subtype"] == "mcp_message" {
+				m, _ := req["message"].(map[string]any)
+				if meth, _ := m["method"].(string); meth != "tools/call" {
+					order = append(order, meth)
+				}
+			}
+		case "control_response":
+			if resp, _ := l["response"].(map[string]any); resp["request_id"] == "i1" {
+				order = append(order, "response")
+			}
+		case "command_lifecycle":
+			if l["state"] == "started" {
+				order = append(order, "started")
+			}
+		}
+	}
 	h.mu.Unlock()
+	if got := strings.Join(order, " "); got != "initialize response notifications/initialized tools/list started" {
+		t.Errorf("order of the SDK server's first messages: %s", got)
+	}
 	if !strings.Contains(string(out), "SUM-IS-5") {
 		t.Errorf("the tool result is not in the stream")
 	}

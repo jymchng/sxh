@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -112,7 +113,30 @@ func promptToolMissing(promptTool bool, e state.Event) string {
 	return p.Note
 }
 
-// checkPromptTool is Claude Code's start-up error for a
+// featurePromptToolAtCall: the daemon ends a turn at its first tool
+// call when the session's permission prompt tool does not exist, as
+// Claude Code 2.1.358 does (a run that calls no tool ends as usual;
+// parity runs oddcli2/prompt-tool-bogus*). The turn fails with the error
+// code codePromptToolMissing and Claude Code's text.
+const (
+	featurePromptToolAtCall = "permission_prompt_tool_at_call"
+	codePromptToolMissing   = "prompt_tool_missing"
+)
+
+// promptToolGone is the text of a turn the daemon ended because the
+// permission prompt tool does not exist, "" for any other turn.
+func promptToolGone(t *state.Turn) string {
+	if t == nil || t.Status != state.TurnFailed || t.Metadata["error_code"] != codePromptToolMissing {
+		return ""
+	}
+	if i := strings.Index(t.Error, "Error: MCP tool "); i >= 0 {
+		return t.Error[i:]
+	}
+	return t.Error
+}
+
+// checkPromptTool is the same error found before the prompt is sent
+// (a daemon without featurePromptToolAtCall): the error for a
 // --permission-prompt-tool that names no MCP tool: not an
 // mcp__<server>__<tool> name, or one of a server the session does not
 // have. A tool of a server not yet connected is checked when a prompt
@@ -392,12 +416,12 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			return exitOK // nothing waits for a reply
 		}
 	}
-	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool), budgetWarned: new(bool), keyHelperTold: new(bool),
+	r := headlessRun{link: link, caps: caps, sid: sid, out: os.Stdout, errw: os.Stderr, format: o.outputFormat, unsavedTold: new(bool), budgetWarned: new(bool), keyHelperTold: new(bool), modelSignal: new(string),
 		maxTurns: o.maxTurns, maxBudget: o.maxBudget, denyPrompts: o.permPrompts != "host",
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
 		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, piped: o.printPiped, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
-		cc: newCCOut(sid), waitBackground: !streamIn}
+		cc: newCCOut(sid), waitBackground: !streamIn, setupFrom: o.setupFrom, setupTrigger: o.setupTrigger}
 	if c, ok := link.(*daemonlink.Client); ok && !planned && !streamIn && o.promptTool == "" && caps.Features[featureSessionOpen] {
 		// The model check and the run's attach in one session.open
 		// (startup_open.go, PERF-BOOT-10).
@@ -424,9 +448,12 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			return exitError
 		}
 	}
-	if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
-		fmt.Fprintln(os.Stderr, msg)
-		return exitError
+	if !caps.Features[featurePromptToolAtCall] {
+		// An older daemon: the name is checked before the prompt is sent.
+		if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
+			fmt.Fprintln(os.Stderr, msg)
+			return exitError
+		}
 	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
@@ -456,7 +483,19 @@ type headlessRun struct {
 	errw io.Writer
 	// keyHelperTold: the apiKeyHelper's failure was printed.
 	keyHelperTold *bool
-	format        string // text (""), json or stream-json
+	// setupFrom: the session's event sequence before the launch's Setup
+	// hooks ran (options.setupFrom); the run's first turn writes their
+	// stream lines and sets it to -1.
+	setupFrom *int64
+	// setupTrigger: what ran them ("init", "maintenance"): Claude Code
+	// names their lines by it (hook_name "Setup:init"; live, 2.1.358,
+	// parity run oddhooks/setup-sys).
+	setupTrigger string
+	// modelSignal holds the unknown-model signal line until the run's
+	// first model request (warnUnknownModel, modelRequested); nil: the
+	// line is printed at once.
+	modelSignal *string
+	format      string // text (""), json or stream-json
 	// images are the prompt's (stream-json input).
 	images []daemonlink.SubmitImage
 	// budgetWarned: stderr said that --max-budget-usd cannot count the
@@ -691,7 +730,13 @@ func (r headlessRun) runCost(ctx context.Context, before *client.SessionUsage) (
 // text-mode message and its `errors` entry when a limit stops the turn.
 // The budget counts the turn's subagents (the session's usage with its
 // children); the events' own cost is the fallback.
-func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string, calls *int, cost *float64, before *client.SessionUsage) (subtype, msg, reason string) {
+//
+// daemonLimit: the daemon ends the turn at --max-turns itself (the turn
+// was submitted with max_turns, feature turn_max_turns): no request
+// follows the last allowed one, and the run ends with the turn
+// (endedAtLimit). Without it the run stops the turn when the next
+// request is announced, which that request can outrun.
+func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string, daemonLimit bool, calls *int, cost *float64, before *client.SessionUsage) (subtype, msg, reason string) {
 	budget := func() (string, string, string) {
 		amount := strconv.FormatFloat(r.maxBudget, 'f', -1, 64)
 		return "error_max_budget_usd", "Error: Exceeded USD budget (" + amount + ")", "Reached maximum budget ($" + amount + ")"
@@ -703,7 +748,7 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 		}
 		return "", "", ""
 	}
-	if _, own := requestingOf(e, turnID); own && r.maxTurns != 0 && *calls > 0 && float64(*calls) >= r.maxTurns {
+	if _, own := requestingOf(e, turnID); own && !daemonLimit && r.maxTurns != 0 && *calls > 0 && float64(*calls+1) > r.maxTurns {
 		// The request after the last allowed one: its tool calls ran
 		// and their results are written.
 		return r.maxTurnsHit()
@@ -735,10 +780,40 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 	// Code 2.1.358 (live, parity run oddcli/max-turns-1) writes the
 	// calls and their results first: with a daemon that announces its
 	// model requests the run stops at the next one (above).
-	if r.maxTurns != 0 && float64(*calls) >= r.maxTurns && u.StopReason == "tool_use" && !r.caps.Features["model_requesting"] {
+	if r.maxTurns != 0 && !daemonLimit && float64(*calls+1) > r.maxTurns && u.StopReason == "tool_use" && !r.caps.Features["model_requesting"] {
 		return r.maxTurnsHit()
 	}
 	return "", "", ""
+}
+
+// metaMaxTurns is the metadata of a turn submitted with max_turns, and
+// reasonMaxTurns the error of a turn the daemon ended at that limit
+// (application.MetaMaxTurns, ReasonMaxTurns).
+const (
+	metaMaxTurns   = "max_turns"
+	reasonMaxTurns = "max_turns"
+)
+
+// submitLimit is the max_turns a prompt is submitted with: --max-turns
+// when the daemon applies it.
+func (r headlessRun) submitLimit() float64 {
+	if r.caps.Features["turn_max_turns"] {
+		return r.maxTurns
+	}
+	return 0
+}
+
+// endedAtLimit reports a turn the daemon ended at --max-turns.
+func endedAtLimit(t *state.Turn) bool {
+	return t != nil && t.Status == state.TurnCancelled && t.Error == reasonMaxTurns && t.Metadata[metaMaxTurns] != ""
+}
+
+// setupHookEvent reports the record of a Setup hook's run.
+func setupHookEvent(e state.Event) bool {
+	var p struct {
+		Event string `json:"event"`
+	}
+	return e.Type == "hook.executed" && e.Decode(&p) == nil && p.Event == "Setup"
 }
 
 // maxTurnsHit is the result of a run stopped by --max-turns. The number
@@ -771,6 +846,18 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		// A turn the daemon started by itself: its events since the
 		// run's last turn.
 		cursor = adoptAfter
+	}
+	// The launch's Setup hooks ran before this attach: their events are
+	// read again for their hook_started and hook_response lines, which
+	// Claude Code 2.1.358 writes before the init (live, parity runs
+	// oddhooks/setup-sys and setup-fail). Nothing else of that stretch
+	// is looked at: the snapshot has it.
+	setupTo := int64(0)
+	if r.setupFrom != nil && *r.setupFrom >= 0 {
+		if adoptID == "" && *r.setupFrom < cursor {
+			cursor, setupTo = *r.setupFrom, snap.Cursor
+		}
+		*r.setupFrom = -1
 	}
 	r.sdk.seen(cursor) // what the run reads from here on, not what the snapshot is ahead of it
 	go func() {
@@ -842,7 +929,11 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// not read yet. The snapshot (or a later batch's state) can be ahead
 	// of the events that were read, whose lines come before the result.
 	behind := false
+	var parked []state.Event // sdkHoldRequest
 	if turn.ID == "" && adoptID != "" {
+		if r.cc != nil {
+			r.cc.adoptedTurn = adoptID
+		}
 		turn = state.Turn{ID: adoptID}
 		if t := s.Turn(adoptID); t != nil {
 			turn = *t
@@ -854,7 +945,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			// the snapshot before they were all read.
 			replayTo = snap.Cursor
 			behind = true
-		} else if r.sdk.carried() && adoptAfter > 0 {
+		} else if adoptAfter > 0 {
+			// As is a turn the daemon started by itself (a scheduled
+			// fire), read from before its start: judged from a snapshot
+			// that already showed its end, its result had no
+			// stop_reason and no times (parity run sdk/cron on a busy
+			// machine).
 			behind = true
 		} else {
 			// It may have ended before the stream caught up: look once.
@@ -862,7 +958,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	if turn.ID == "" {
-		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown, Images: r.images})
+		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown, Images: r.images, MaxTurns: r.submitLimit()})
 		if err != nil {
 			fmt.Fprintln(r.errw, submitFailure(err))
 			return exitError
@@ -941,12 +1037,18 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// result is out (PERF-BOOT-01; Claude Code 2.1.346 `claude -p` exits
 	// right after the answer when nothing was started in the background).
 	bgStarted := false
+	var fgDue chan string // nil without stream-json's lines: never ready
+	if r.cc != nil && r.cc.fg != nil {
+		fgDue = r.cc.fg.due
+	}
 	for {
 		select {
 		case <-wait.tick:
 			if wait.over(s, done) {
 				return wait.end(r, s)
 			}
+		case callID := <-fgDue:
+			r.fgDue(callID) // a command that runs in the foreground for long
 		case sig := <-sigs:
 			if wait.active {
 				// Nothing of the run is running in the foreground.
@@ -971,7 +1073,28 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if !ok {
 				continue
 			}
-			for _, e := range ev.Events {
+			evs := ev.Events
+			for i := 0; ; i++ {
+				// The live events that came while a request's line waits
+				// for a stored event (sdkHoldRequest) follow that line.
+				if len(parked) > 0 && !r.sdk.holding() {
+					evs = slices.Insert(slices.Clone(evs), i, parked...)
+					parked = nil
+				}
+				if i >= len(evs) {
+					break
+				}
+				e := evs[i]
+				if e.Sequence <= 0 && r.sdk.holding() {
+					parked = append(parked, e)
+					continue
+				}
+				if e.Sequence > 0 && e.Sequence <= setupTo {
+					if r.cc != nil && setupHookEvent(e) {
+						r.ccHook(e)
+					}
+					continue
+				}
 				s.Apply(e)
 				r.sdk.seen(e.Sequence)
 				if e.Sequence >= replayTo {
@@ -991,6 +1114,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 							done[turn.ID] = true
 							if r.cc != nil {
 								r.cc.goalTurns++
+								r.cc.chain = append(r.cc.chain, turn.ID)
 							}
 							if r.maxTurns > 0 && float64(calls+1) > r.maxTurns {
 								// Claude Code counts the continuation as a
@@ -1053,6 +1177,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				if forwardFirst {
 					r.forwardSubagent(ctx, s, e, subCalls)
 				}
+				r.modelRequested(e)
 				r.ccEvent(s, e, turn.ID)
 				if msg := promptToolMissing(r.promptTool, e); msg != "" {
 					// Claude Code ends the run when the permission prompt
@@ -1099,7 +1224,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 						r.forwardSubagent(ctx, s, e, subCalls)
 					}
 				}
-				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, &calls, &cost, before); sub != "" && limit == nil {
+				if sub, msg, reason := r.limitHit(ctx, e, turn.ID, turn.Metadata[metaMaxTurns] != "", &calls, &cost, before); sub != "" && limit == nil {
 					_ = r.link.Cancel(context.Background(), r.sid, turn.ID)
 					limit = &limitStop{sub: sub, msg: msg, reason: reason}
 				}
@@ -1190,6 +1315,20 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				// background; their text is written when they complete,
 				// before the result.
 				continue
+			}
+			if msg := promptToolGone(t); msg != "" {
+				// Claude Code ends the run with the error alone and
+				// status 1: no result is written.
+				fmt.Fprintln(r.errw, msg)
+				return exitError
+			}
+			if endedAtLimit(t) {
+				// The daemon ended the turn in place of the request after
+				// the last allowed one; the calls' results are written.
+				sub, msg, reason := r.maxTurnsHit()
+				r.limitText(msg)
+				finish(sub, nil, reason)
+				return exitError
 			}
 			if compacting {
 				return r.compactDone(ctx, s, t, compactArgs, start, before)
@@ -1469,6 +1608,7 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			// (headless_sdk_fold.go).
 			text = ""
 		}
+		c.waitSDKMCP(ctx) // the host's servers have listed their tools
 		c.lifecycle(u.uuid, "started")
 		if r.cc != nil {
 			// Claude Code 2.1.351 writes an init before each turn of a

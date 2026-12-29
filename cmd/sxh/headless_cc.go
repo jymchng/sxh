@@ -67,6 +67,14 @@ type ccOut struct {
 	uuidOnAssistant, uuidOnStart bool
 	// requestings counts the status "requesting" lines written.
 	requestings int
+	// earlyRequest: the first model request of a turn the run has not
+	// taken up yet (ccEvent).
+	earlyRequest *ccEarlyRequest
+	// adoptedTurn: the run's turn when the daemon started it from its
+	// queue, until its first status "requesting" line is written;
+	// requestedTurn: the turn whose first line was written without its
+	// announcement (which is then not written again).
+	adoptedTurn, requestedTurn string
 	// sess is the session mirror of the last event (the Agent results
 	// read its agents).
 	sess *state.Session
@@ -88,6 +96,8 @@ type ccOut struct {
 	// outputFiles: the output file of a background task by the call that
 	// started it (its task_notification output_file).
 	outputFiles map[string]string
+	// fg: the Bash calls that run in the foreground (headless_fgtask.go).
+	fg *fgTasks
 	// promptTool: how the --permission-prompt-tool answered a call
 	// ("allow", "deny", or "invalid" for an answer it could not read).
 	promptTool map[string]string
@@ -134,6 +144,11 @@ type ccOut struct {
 	// the daemon started its first model call and when the first
 	// content arrived.
 	turnStart, firstRequest, firstContent time.Time
+	// chain: the daemon turns this turn of the run continues (a Stop
+	// hook's block, a goal's continuation), oldest first. Claude Code
+	// has one turn there, and its result's usage counts every request
+	// of it (result).
+	chain []string
 	// firstUsage: the turn's first response's input tokens (cache
 	// included) and cache reads.
 	firstUsage *[2]int64
@@ -493,7 +508,7 @@ func uncheckedError(denials []ccDenial) string {
 
 func newCCOut(sid string) *ccOut {
 	return &ccOut{sid: sid, calls: map[string]ccCall{}, denied: map[string]bool{}, written: map[string]bool{},
-		pendingDenied: map[string]ccPendingDenial{}, outputFiles: map[string]string{}, promptTool: map[string]string{}}
+		pendingDenied: map[string]ccPendingDenial{}, outputFiles: map[string]string{}, promptTool: map[string]string{}, fg: newFgTasks()}
 }
 
 // ccUUID derives a stable UUID from an sxh id (item, event or turn id):
@@ -533,7 +548,7 @@ func ccTime(t time.Time) string {
 // SessionStart or Setup hook line (Claude Code writes those first).
 func (c *ccOut) newTurn(init func() any) {
 	c.denials, c.lastUsage, c.stopReason = nil, nil, ""
-	c.toolResults, c.goalTurns, c.begun = 0, 0, nil
+	c.toolResults, c.goalTurns, c.begun, c.chain = 0, 0, nil, nil
 	c.stopProblem, c.hookStopped, c.stopOverridden, c.hookDeferred = false, "", false, nil
 	c.turnStart, c.firstRequest, c.firstContent, c.firstUsage = time.Now(), time.Time{}, time.Time{}, nil
 	c.thinkStart, c.thinkEnd, c.thoughtTokens = time.Time{}, time.Time{}, 0
@@ -635,6 +650,7 @@ func (r headlessRun) emitReplay(msg map[string]any) {
 // output style.
 func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[string]any {
 	sid := map[string]any{"session_id": r.sid}
+	r.uiInvalidate(ctx)
 	info := s.Info()
 	cwd := s.Cwd()
 	if cwd == "" {
@@ -773,6 +789,32 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 	}
 	r.initPlaces(ctx, msg, cwd)
 	return msg
+}
+
+// uiInvalidate writes, before the init, the line Claude Code 2.1.358
+// starts a run with when the settings turn every hook off
+// (disableAllHooks): `{"type":"system","subtype":"ui_invalidate",
+// "event":"ui.render",…}`, which tells a surface that draws through
+// ui.render hooks to ask again (live, parity run oddhooks/disabled; no
+// other run of the harness has the line).
+func (r headlessRun) uiInvalidate(ctx context.Context) {
+	if !r.caps.Features["hooks_state"] {
+		return
+	}
+	var hooks struct {
+		Disabled string `json:"disabled"`
+	}
+	if r.link.Call(ctx, "hooks.list", map[string]any{"session_id": r.sid}, &hooks) != nil || hooks.Disabled == "" {
+		return
+	}
+	msg := map[string]any{"type": "system", "subtype": "ui_invalidate", "event": "ui.render",
+		"uuid": ccUUID(r.sid, "ui-invalidate"), "session_id": r.sid, "written_at": ccTime(time.Now())}
+	switch {
+	case r.format == formatStreamJSON:
+		r.writeLine(msg)
+	case r.format == formatJSON && r.verbose:
+		r.cc.collected = append(r.cc.collected, msg)
+	}
 }
 
 // initPlaces adds the init keys Claude Code 2.1.339 writes about where
@@ -1024,10 +1066,51 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 	// the turn's start.
 	announced := r.caps.Features["model_requesting"]
 	iter, own := requestingOf(e, turnID)
-	if (announced && e.Type == "model.requesting" && own) ||
+	// A turn the daemon started from its queue (two messages sent while
+	// a turn ran, parity runs sdk/join and sdk/requeue) made its first
+	// request before the run began to read its events: that request's
+	// announcement is not a stored event, so the line is written at the
+	// first sign of the turn, as for a daemon that announces nothing.
+	lateAdopt := announced && c.adoptedTurn != "" && c.adoptedTurn == turnID && first && !c.firstRequest.IsZero()
+	if lateAdopt {
+		c.adoptedTurn = ""
+	}
+	if announced && e.Type == "model.requesting" && own && iter <= 1 && c.requestedTurn == turnID && turnID != "" {
+		c.requestedTurn = "" // its line is written already
+	} else if (announced && e.Type == "model.requesting" && own) || lateAdopt ||
 		(!announced && first && !c.firstRequest.IsZero() && c.firstContent.IsZero()) {
-		r.sdk.requesting(iter)
-		r.ccRequesting(e)
+		if lateAdopt {
+			iter, c.requestedTurn = 1, turnID
+		} else if own && iter <= 1 {
+			c.adoptedTurn = ""
+		}
+		if lateAdopt || e.Type != "model.requesting" || !r.sdkHoldRequest(e, iter) {
+			r.sdk.requesting(iter)
+			r.ccRequesting(e)
+		}
+	}
+	// The first request of a turn that waited in the queue can be
+	// announced before the run has taken that turn up (the daemon's live
+	// events are not ordered against its stored ones): its status line
+	// is written once the turn is the run's, before anything else of it
+	// (Claude Code 2.1.358, live, parity runs sdk/join and sdk/requeue:
+	// init, then system/status "requesting" with the uuids of the
+	// messages the turn answers).
+	if announced && r.partial && e.Type == "model.requesting" && !own {
+		var p struct {
+			TurnID    string `json:"turn_id"`
+			Iteration int    `json:"iteration"`
+		}
+		if e.Decode(&p) == nil && p.TurnID != "" && p.Iteration <= 1 && (e.SessionID == "" || e.SessionID == r.sid) {
+			c.earlyRequest = &ccEarlyRequest{turn: p.TurnID, e: e}
+		}
+	} else if er := c.earlyRequest; er != nil && er.turn == turnID && turnID != "" {
+		c.earlyRequest = nil
+		if c.requestedTurn != turnID {
+			c.adoptedTurn = ""
+			r.sdk.requesting(1)
+			r.ccRequesting(er.e)
+		}
 	}
 	switch e.Type {
 	case "agent.started":
@@ -1046,10 +1129,15 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			CacheWrite int64  `json:"cache_write_tokens"`
 			StopReason string `json:"stop_reason"`
 			Model      string `json:"model"`
+			ToolCalls  int    `json:"tool_calls"`
+			Dropped    bool   `json:"dropped"`
 		}
 		if e.Decode(&p) == nil && (turnID == "" || p.TurnID == turnID) {
 			if c.firstUsage == nil {
 				c.firstUsage = &[2]int64{p.Input + p.CacheRead + p.CacheWrite, p.CacheRead}
+			}
+			if r.partial && !p.Dropped {
+				c.stream.calls = p.ToolCalls // their blocks follow (ccStreamCall)
 			}
 			r.ccStreamStop(e, p.StopReason, p.Output)
 			c.lastUsage = map[string]any{"input_tokens": p.Input, "output_tokens": p.Output,
@@ -1216,16 +1304,37 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			"uuid":    ccUUID(r.sid, "model_fallback", turnID, p.From.Model, p.To.Model),
 			"trigger": ccFallbackTrigger(p.Reason), "original_model": p.From.Model, "fallback_model": p.To.Model,
 			"content": content, "session_id": r.sid, "written_at": ccTime(e.At())})
+	case "tool.output":
+		// The process of a command that runs in the foreground
+		// (headless_fgtask.go).
+		var p struct {
+			CallID  string `json:"call_id"`
+			Process string `json:"process_id"`
+			Done    bool   `json:"done"`
+		}
+		if r.format == formatStreamJSON && e.Decode(&p) == nil && p.Process != "" && !p.Done {
+			r.fgProcess(p.CallID, p.Process)
+		}
 	case "agent.progress":
 		// A PreToolUse hook deferred a call: the run ends with it
 		// (Claude Code 2.1.358, live, parity run oddhooks/pre-defer).
 		var p struct {
-			TurnID string `json:"turn_id"`
-			Phase  string `json:"phase"`
-			Tool   string `json:"tool"`
-			CallID string `json:"call_id"`
+			TurnID     string `json:"turn_id"`
+			Phase      string `json:"phase"`
+			Tool       string `json:"tool"`
+			CallID     string `json:"call_id"`
+			Background bool   `json:"background"` // a Bash call with run_in_background
 		}
-		if e.Decode(&p) != nil || p.Phase != "hook_deferred" || turnID != "" && p.TurnID != turnID {
+		if e.Decode(&p) != nil || turnID != "" && p.TurnID != turnID {
+			return
+		}
+		if p.Phase == "tool_call" && p.Tool == "Bash" && r.format == formatStreamJSON {
+			// The command begins to run: a long one gets its task lines
+			// (headless_fgtask.go).
+			r.fgBegin(p.CallID, p.Background)
+			return
+		}
+		if p.Phase != "hook_deferred" {
 			return
 		}
 		c.hookDeferred = map[string]any{"id": p.CallID, "name": p.Tool, "input": c.calls[p.CallID].input}
@@ -1290,10 +1399,25 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 // timings notes when the turn's first model call began and when its
 // first content arrived.
 func (c *ccOut) timings(e state.Event, turnID string) {
+	// A stored event carries the time it was made: the times of a turn
+	// read from behind (a scheduled fire, a turn the queue carried) are
+	// the turn's, not those of the reading.
+	now := time.Now()
+	if at := e.At(); e.Sequence > 0 && !at.IsZero() && at.Before(now) {
+		now = at
+	}
 	switch e.Type {
 	case "turn.started", "agent.started", "provider.retrying":
+		if e.Type == "turn.started" && turnID != "" && !c.turnStart.IsZero() && now.Before(c.turnStart) {
+			var p struct {
+				TurnID string `json:"turn_id"`
+			}
+			if e.Decode(&p) == nil && p.TurnID == turnID {
+				c.turnStart = now // it began before the run followed it
+			}
+		}
 		if c.firstRequest.IsZero() {
-			c.firstRequest = time.Now()
+			c.firstRequest = now
 		}
 	case "agent.thinking":
 		var p struct {
@@ -1316,7 +1440,7 @@ func (c *ccOut) timings(e state.Event, turnID string) {
 				return
 			}
 		}
-		c.firstContent = time.Now()
+		c.firstContent = now
 		if c.firstRequest.IsZero() {
 			c.firstRequest = c.firstContent
 		}
@@ -1346,6 +1470,13 @@ func (c *ccOut) noteBegun(id string) {
 		}
 	}
 	c.begun = append(c.begun, id)
+}
+
+// ccEarlyRequest is a model.requesting event of a turn that is not the
+// run's yet.
+type ccEarlyRequest struct {
+	turn string
+	e    state.Event
 }
 
 // requestingOf reads a model.requesting event: its iteration, and
@@ -1404,6 +1535,10 @@ func (r headlessRun) ccHook(e state.Event) {
 		Hook     string `json:"hook"`
 		// NoVerdict: the hook did not check the call, which went on.
 		NoVerdict bool `json:"no_verdict"`
+		// Background: the hook ran in the background. Claude Code
+		// 2.1.358 writes no informational line for what it says (live,
+		// parity run oddhooks/pre-async-slow).
+		Background bool `json:"background"`
 		// Stopped: continue: false; SystemMessage: systemMessage.
 		Stopped       bool   `json:"stopped"`
 		SystemMessage string `json:"system_message"`
@@ -1413,7 +1548,12 @@ func (r headlessRun) ccHook(e state.Event) {
 	}
 	// Claude Code 2.1.358 (live, parity scenario oddhooks): what a hook
 	// says, a run it ended, a Stop hook that failed.
-	if p.SystemMessage != "" {
+	// What a SessionStart or Setup hook says is not written: the hook
+	// ran before the conversation, and its hook_response carries the
+	// answer (2.1.358, live, parity runs oddhooks/start-ctx and
+	// setup-sys; the line would also put the init before the hook's
+	// response).
+	if p.SystemMessage != "" && !alwaysHookEvents[p.Event] && !p.Background {
 		who := p.Event
 		if p.Tool != "" {
 			who += ":" + p.Tool
@@ -1457,6 +1597,8 @@ func (r headlessRun) ccHook(e state.Event) {
 		name += ":" + p.Matcher
 	case p.Event == "SessionStart":
 		name += ":" + r.startSource()
+	case p.Event == "Setup" && r.setupTrigger != "":
+		name += ":" + r.setupTrigger
 	}
 	key := hookKey(p.Event, p.TurnID, p.Tool)
 	id, open := r.cc.hooksOpen[key]
@@ -1603,6 +1745,12 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 		// permission_denied line; its tool_result_meta names the hook.
 		return
 	}
+	// The hint about xargs after the part that needs approval is the
+	// model's alone: the line has the sentence before it (Claude Code
+	// 2.1.358, live, parity run oddguard/prefix).
+	if lead, _, ok := strings.Cut(message, "\n\nPermission rules already allow "); ok && strings.HasPrefix(lead, "This Bash command contains multiple operations. ") {
+		message = lead
+	}
 	line := map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": p.tool, "tool_use_id": callID,
 		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())}
 	if t := ccDeniedReasonType(message); t != "" {
@@ -1643,6 +1791,13 @@ func ccDeniedReasonType(message string) string {
 		return "sandboxOverride"
 	case dontAskRefusal(message):
 		return "mode" // refused by dontAsk mode (live, sandbox/dis-dontask)
+	case ccSafetyWarning(message) != "":
+		// A removal that cannot be checked (2.1.358, live, parity run
+		// oddguard).
+		return "safetyCheck"
+	case message == "Parse error", ccTargetReason(message) != "",
+		strings.HasPrefix(message, "find with '") && strings.HasSuffix(message, " so a general rule for find doesn't cover it"):
+		return "other" // same run
 	case strings.HasSuffix(message, " can't be checked before it runs"), message == "This command requires approval",
 		strings.HasPrefix(message, "Refusing to write ") && strings.Contains(message, " it is a symbolic link."):
 		// 2.1.358 (live, full parity run of 2026-12-29: oddkinds,
@@ -1668,8 +1823,39 @@ func ccDeniedReason(message, t string) string {
 		return ""
 	case strings.HasPrefix(message, "Refusing to write "):
 		return "Write target is a symbolic link"
+	case ccSafetyWarning(message) != "":
+		return ccSafetyWarning(message)
+	case ccTargetReason(message) != "":
+		return ccTargetReason(message)
 	}
 	return message
+}
+
+// ccSafetyWarning is the decision_reason of a refusal made for a
+// removal that cannot be checked, "" for any other message: the
+// warning line of its prompt, not the message (Claude Code 2.1.358,
+// live, parity run oddguard; the daemon's texts are in
+// internal/permissions/unreadable.go).
+func ccSafetyWarning(message string) string {
+	switch {
+	case strings.HasPrefix(message, "Dangerous rm operation detected: the target is the output of a command substitution "):
+		return "Dangerous rm operation on statically-unresolvable target: command substitution output"
+	case strings.HasPrefix(message, "sxh can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. This requires explicit approval."):
+		return "sxh can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does."
+	case strings.HasPrefix(message, "This command could not be checked for dangerous rm operations: "):
+		return "Dangerous rm operation not ruled out — the shell may read this command differently than it was parsed"
+	}
+	return ""
+}
+
+// ccTargetReason is the decision_reason beside "rm target contains
+// command-substitution or untracked-variable output — …" (same run).
+func ccTargetReason(message string) string {
+	name, ok := strings.CutSuffix(message, " target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated")
+	if !ok || name == "" || strings.ContainsAny(name, " \n") {
+		return ""
+	}
+	return "The files " + name + " may change or delete aren't known until it runs"
 }
 
 // ccReadReason is the permission_decision reason_type of a read-only
@@ -1973,7 +2159,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			c.mainCalls = append(c.mainCalls, id)
 		}
 		c.calls[id] = ccCall{name: name, input: args, onlyReads: resp.OnlyReads}
-		line := assistant(resp.ResponseID, toolUseAsCalled(id, name, args, resp.CalledAs, resp.CalledArgs))
+		block := toolUseAsCalled(id, name, args, resp.CalledAs, resp.CalledArgs)
+		streamed := parent == nil && r.ccStreamCall(it.ID, resp.ResponseID, block)
+		line := assistant(resp.ResponseID, block)
 		called := name
 		if resp.CalledAs != "" {
 			called = resp.CalledAs
@@ -1991,12 +2179,16 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		r.emit(line)
 		if parent == nil {
+			if streamed {
+				r.ccStreamCallEnd(it.ID)
+			}
 			r.ccStreamFlush(false)
 		}
 	case state.ItemToolResult:
 		id, out, isErr := it.ToolResult()
 		c.written[it.ID] = true
 		if parent == nil {
+			r.fgEnd(id, isErr)
 			r.ccFlushDenied(id, out)
 			c.toolResults++
 		}
@@ -2600,6 +2792,14 @@ func (r headlessRun) warnUnknownModel(ctx context.Context) {
 		if r.format == formatText && ml.Session.Configured != "" {
 			fmt.Fprintln(r.errw, msg)
 		}
+		// The signal line belongs to the model request (its
+		// query_source): a run that makes none, such as the prompt
+		// /model, prints the sentence alone (2.1.358, live, parity runs
+		// slash/model-pinned and slash/model-unknown).
+		if r.modelSignal != nil {
+			*r.modelSignal = unrecognizedModelSignal(ml.Session.Model)
+			return
+		}
 		fmt.Fprintln(r.errw, unrecognizedModelSignal(ml.Session.Model))
 		return
 	}
@@ -2608,6 +2808,21 @@ func (r headlessRun) warnUnknownModel(ctx context.Context) {
 			fmt.Fprintln(r.errw, msg)
 		}
 	}
+}
+
+// modelRequested prints the unknown-model signal line warnUnknownModel
+// kept, at the first model request of the run: the daemon's
+// model.requesting, or the agent's start with a daemon that does not
+// announce its requests.
+func (r headlessRun) modelRequested(e state.Event) {
+	if r.modelSignal == nil || *r.modelSignal == "" {
+		return
+	}
+	if e.Type != "model.requesting" && (e.Type != "agent.started" || r.caps.Features["model_requesting"]) {
+		return
+	}
+	fmt.Fprintln(r.errw, *r.modelSignal)
+	*r.modelSignal = ""
 }
 
 // modelNotice is Claude Code 2.1.358's stderr line of a text -p run
@@ -3763,6 +3978,11 @@ type ccStream struct {
 	stopReason any
 	output     int64
 	at         state.Event
+	// calls: the tool calls of the response whose items have not come
+	// yet (usage.recorded tool_calls). Their blocks are written with
+	// their items (ccStreamCall); message_delta and message_stop wait
+	// for the last one.
+	calls int
 }
 
 func (r headlessRun) streamEvent(e state.Event, event map[string]any, extra map[string]any) {
@@ -3774,6 +3994,80 @@ func (r headlessRun) streamEvent(e state.Event, event map[string]any, extra map[
 		msg[k] = v
 	}
 	r.emit(msg)
+}
+
+// ccStreamBegin opens the streamed message of a response: message_start
+// with the provider's message id and usage (id is used without them).
+func (r headlessRun) ccStreamBegin(e state.Event, id string) {
+	c := r.cc
+	st := &c.stream
+	{ // (one block: the message's own values)
+		usage := map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+		// The provider's message id and message_start usage, as Claude
+		// Code writes them (api_message_id, begun_message_ids).
+		if ns := c.nextStart; ns != nil {
+			if ns.id != "" {
+				id = ns.id
+			}
+			for k, v := range ns.usage {
+				usage[k] = v
+			}
+			c.nextStart = nil
+		}
+		*st = ccStream{id: id, started: true, index: -1, pending: map[string]int{}, calls: st.calls,
+			stopped: st.stopped, stopReason: st.stopReason, output: st.output, at: st.at}
+		c.noteBegun(id)
+		ttft := int64(0)
+		if !c.turnStart.IsZero() {
+			ttft = max(time.Since(c.turnStart).Milliseconds(), 0)
+		}
+		r.streamEvent(e, map[string]any{"type": "message_start", "message": map[string]any{"id": id, "type": "message",
+			"role": "assistant", "model": c.model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil,
+			"usage": usage}},
+			map[string]any{"ttft_ms": ttft, "thinking_display": "updates"})
+	}
+}
+
+// ccStreamCall writes the stream events of a tool call's block before
+// its assistant message: message_start when the response streamed
+// nothing before (a response that is only calls), content_block_start
+// with the call's id and name and an empty input, and one
+// content_block_delta with the whole input as an input_json_delta.
+// Claude Code 2.1.358 (live, parity runs sdk/foldint and sdk/requeue):
+// message_start, content_block_start, content_block_delta, the
+// assistant message, content_block_stop, message_delta, message_stop.
+// It reports whether the block was written: only for a response whose
+// usage.recorded told its calls (feature usage_tool_calls).
+func (r headlessRun) ccStreamCall(itemID, responseID string, block map[string]any) bool {
+	c := r.cc
+	st := &c.stream
+	if !r.partial || st.calls <= 0 {
+		return false
+	}
+	e := st.at
+	if !st.started {
+		r.ccStreamBegin(e, firstOf(responseID, itemID))
+	}
+	if st.block != "" {
+		st.pending[st.block] = st.index
+		st.block = ""
+		r.ccStreamFlush(false)
+	}
+	st.index++
+	input, _ := json.Marshal(block["input"])
+	r.streamEvent(e, map[string]any{"type": "content_block_start", "index": st.index,
+		"content_block": map[string]any{"type": "tool_use", "id": block["id"], "name": block["name"], "input": map[string]any{}}}, nil)
+	r.streamEvent(e, map[string]any{"type": "content_block_delta", "index": st.index,
+		"delta": map[string]any{"type": "input_json_delta", "partial_json": string(input)}}, nil)
+	return true
+}
+
+// ccStreamCallEnd closes a tool call's block once its assistant message
+// is written; the last one lets the message end (ccStreamFlush).
+func (r headlessRun) ccStreamCallEnd(itemID string) {
+	st := &r.cc.stream
+	st.pending[itemID] = st.index
+	st.calls--
 }
 
 // ccStreamDelta writes Claude Code's stream events for one streamed
@@ -3798,28 +4092,8 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 				id = resp.ResponseID
 			}
 		}
-		usage := map[string]any{"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
-		// The provider's message id and message_start usage, as Claude
-		// Code writes them (api_message_id, begun_message_ids).
-		if ns := c.nextStart; ns != nil {
-			if ns.id != "" {
-				id = ns.id
-			}
-			for k, v := range ns.usage {
-				usage[k] = v
-			}
-			c.nextStart = nil
-		}
-		*st = ccStream{id: id, started: true, index: -1, pending: map[string]int{}}
-		c.noteBegun(id)
-		ttft := int64(0)
-		if !c.turnStart.IsZero() {
-			ttft = max(time.Since(c.turnStart).Milliseconds(), 0)
-		}
-		r.streamEvent(e, map[string]any{"type": "message_start", "message": map[string]any{"id": id, "type": "message",
-			"role": "assistant", "model": c.model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil,
-			"usage": usage}},
-			map[string]any{"ttft_ms": ttft, "thinking_display": "updates"})
+		*st = ccStream{} // nothing of a response whose calls never came
+		r.ccStreamBegin(e, id)
 	}
 	thinking := false
 	if it := s.Item(itemID); it != nil && it.Type == state.ItemReasoning {
@@ -3851,7 +4125,7 @@ func (r headlessRun) ccStreamDelta(s *state.Session, e state.Event, itemID, delt
 // tokens, message_stop.
 func (r headlessRun) ccStreamStop(e state.Event, stopReason string, output int64) {
 	c := r.cc
-	if !r.partial || !c.stream.started {
+	if !r.partial || !c.stream.started && c.stream.calls <= 0 {
 		return
 	}
 	st := &c.stream
@@ -3898,7 +4172,7 @@ func (r headlessRun) ccStreamFlush(force bool) {
 		r.streamEvent(st.at, map[string]any{"type": "content_block_stop", "index": st.pending[id]}, nil)
 		delete(st.pending, id)
 	}
-	if !st.stopped || len(st.pending) > 0 {
+	if !st.stopped || len(st.pending) > 0 || st.calls > 0 && !force {
 		return
 	}
 	r.streamEvent(st.at, map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": st.stopReason, "stop_sequence": nil},

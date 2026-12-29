@@ -88,6 +88,9 @@ type livePhase struct {
 	asked    time.Time // when the latest model call went out
 	callID   string    // the tool call being executed
 	tool     string
+	// took: the queued prompts the turn took at the boundary before its
+	// coming model request; that request's announcement names them.
+	took []string
 }
 
 type sendNowWatch struct {
@@ -198,12 +201,23 @@ func (s *Services) sendNowHooks() (head, tail *agent.Hooks) {
 	tail = &agent.Hooks{
 		BeforeModelCall: []func(context.Context, *agent.CallState) error{
 			func(_ context.Context, cs *agent.CallState) error {
-				s.setPhase(cs.TurnInfo, func(p *livePhase) { p.sampling, p.asked, p.callID, p.tool = true, time.Now(), "", "" })
+				var took []string
+				s.setPhase(cs.TurnInfo, func(p *livePhase) {
+					p.sampling, p.asked, p.callID, p.tool = true, time.Now(), "", ""
+					took, p.took = p.took, nil
+				})
 				// The request is about to go out (Claude Code's
 				// system/status "requesting" before every model request).
-				s.events.Optional(context.Background(), cs.SessionID, event.ModelRequesting, map[string]any{
-					"session_id": cs.SessionID, "turn_id": cs.TurnID, "iteration": cs.Iteration,
-				})
+				// took names the queued prompts it carries for the first
+				// time (feature model_requesting_took): this event is
+				// not ordered against their stored turn.queued_delivered,
+				// and a client that names a request's prompts waits for
+				// those it has not read.
+				payload := map[string]any{"session_id": cs.SessionID, "turn_id": cs.TurnID, "iteration": cs.Iteration}
+				if len(took) > 0 {
+					payload["took"] = took
+				}
+				s.events.Optional(context.Background(), cs.SessionID, event.ModelRequesting, payload)
 				return nil
 			},
 		},
