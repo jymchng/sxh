@@ -209,6 +209,9 @@ type Query struct {
 	MCPSkill *tools.MCPSkill
 	// SkillAsks names the skill of a Skill call that asks (skill.go).
 	SkillAsks string
+	// SkillForks: the Skill call loads a skill that runs in a subagent
+	// ("context: fork"), which auto mode reviews (automode.go).
+	SkillForks bool
 	// SkillNames are every name of the skill a Skill call loads and
 	// SkillCanonical its folder's name (skill_names.go).
 	SkillNames     []string
@@ -1014,7 +1017,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			if !classifiable {
 				return v
 			}
-			if v.Effect == Allow && (isShellTool(q.Effects) || q.Tool == SubagentTool || q.Tool == MessageTool || (q.Mode == ModeAuto && editsHookScript(q) != "")) && r == nil && src == SourceDefault && !isPreapproved(q) {
+			if v.Effect == Allow && (isShellTool(q.Effects) || autoReviewed(q) || (q.Mode == ModeAuto && editsHookScript(q) != "")) && r == nil && src == SourceDefault && !isPreapproved(q) {
 				// default_effect "allow" does not answer for a shell
 				// command or for starting a subagent, as no rule on the
 				// whole tool does (Claude Code reviews Agent and

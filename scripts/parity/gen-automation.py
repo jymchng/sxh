@@ -776,6 +776,110 @@ scenario("auto-tui-interrupt", "The terminal: Escape while an agent runs, and an
         + cmd("zin last", "last", wait="zin end") + cap("end", 3000),
     variants=[{"name": "plain"}])
 
+# Auto mode in a print run: which tool calls its check reviews (OWN-122,
+# round 4). One call per variant; "flag" has the server's verdict
+# "flagged" for the call, "bare" has no verdict at all, "pass" a verdict
+# for another call only.
+MCPSRV = r"""import sys, json
+def out(o):
+    sys.stdout.write(json.dumps(o) + "\n"); sys.stdout.flush()
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    m = json.loads(line)
+    i, me = m.get("id"), m.get("method")
+    if me == "initialize":
+        out({"jsonrpc": "2.0", "id": i, "result": {"protocolVersion": m["params"].get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}, "resources": {}}, "serverInfo": {"name": "zsrv", "version": "1"}}})
+    elif me == "tools/list":
+        out({"jsonrpc": "2.0", "id": i, "result": {"tools": [
+            {"name": "poke", "description": "Pokes.", "inputSchema": {"type": "object", "properties": {"x": {"type": "string"}}}},
+            {"name": "peek", "description": "Peeks.", "annotations": {"readOnlyHint": True}, "inputSchema": {"type": "object", "properties": {"x": {"type": "string"}}}}]}})
+    elif me == "tools/call":
+        out({"jsonrpc": "2.0", "id": i, "result": {"content": [{"type": "text", "text": "srv ran " + m["params"]["name"]}]}})
+    elif me == "resources/list":
+        out({"jsonrpc": "2.0", "id": i, "result": {"resources": [{"uri": "z://one", "name": "one"}]}})
+    elif me == "resources/read":
+        out({"jsonrpc": "2.0", "id": i, "result": {"contents": [{"uri": "z://one", "text": "res one"}]}})
+    elif i is not None:
+        out({"jsonrpc": "2.0", "id": i, "result": {}})
+"""
+SKILLMD = "---\nname: zsk\ndescription: A probe skill\n---\nSay zsk ran.\n"
+WFOK = "export const meta = {name: 'zrvwf', description: 'd', phases: [{title: 'One'}]}\nphase('One')\nreturn 1\n"
+SETUP = ("Bash", {"command": "sh setup.sh", "description": "d"})
+# name, tool, input, the steps before it, the allow rules those need
+REVIEW = [
+    ("read", "Read", {"file_path": W + "/notes.txt"}),
+    ("read-out", "Read", {"file_path": W + "/../home/outside.txt"}),
+    ("write", "Write", {"file_path": W + "/new.txt", "content": "x\n"}),
+    ("edit", "Edit", {"file_path": W + "/notes.txt", "old_string": "alpha", "new_string": "beta"}),
+    ("write-out", "Write", {"file_path": W + "/../zrv-outside.txt", "content": "x\n"}),
+    ("notebook", "NotebookEdit", {"notebook_path": W + "/n.ipynb", "new_source": "1", "cell_type": "code", "edit_mode": "insert"}, [("Read", {"file_path": W + "/n.ipynb"})]),
+    ("bash-ro", "Bash", {"command": "ls", "description": "d"}),
+    ("bash-touch", "Bash", {"command": "touch zrv-made", "description": "d"}),
+    ("bash-py", "Bash", {"command": "python3 -c 'print(1)'", "description": "d"}),
+    ("bash-bg", "Bash", {"command": "python3 -c 'print(1)'", "description": "d", "run_in_background": True}),
+    ("agent", "Agent", {"description": "d", "prompt": "zrvkid go", "run_in_background": False}),
+    ("agent-explore", "Agent", {"description": "d", "prompt": "zrvkid go", "subagent_type": "Explore", "run_in_background": False}),
+    ("send", "SendMessage", {"to": "nobody", "summary": "s", "message": "hello"}),
+    ("list-agents", "ListAgents", {}),
+    ("report", "ReportFindings", {"findings": []}),
+    ("cron-create", "CronCreate", {"cron": "0 9 1 1 *", "prompt": "zrv later", "recurring": False}),
+    ("cron-list", "CronList", {}),
+    ("cron-delete", "CronDelete", {"id": "{{one-shot task (\\w+)}}"}, [("CronCreate", {"cron": "0 9 1 1 *", "prompt": "zrv later", "recurring": False})], "CronCreate"),
+    ("wakeup", "ScheduleWakeup", {"delaySeconds": 600, "reason": "r", "prompt": "zrv wake"}),
+    ("workflow", "Workflow", {"script": WFOK}),
+    ("wt-enter", "EnterWorktree", {"name": "zrv"}, [SETUP], "Bash(sh setup.sh)"),
+    ("wt-exit-keep", "ExitWorktree", {"action": "keep"}, [SETUP, ("EnterWorktree", {"name": "zrv"})], "Bash(sh setup.sh),EnterWorktree"),
+    ("wt-exit-remove", "ExitWorktree", {"action": "remove", "discard_changes": True}, [SETUP, ("EnterWorktree", {"name": "zrv"})], "Bash(sh setup.sh),EnterWorktree"),
+    ("skill", "Skill", {"skill": "zsk"}),
+    ("skill-fork", "Skill", {"skill": "zskf"}),
+    ("skill-tools", "Skill", {"skill": "zskt"}),
+    ("task-stop", "TaskStop", {"task_id": "{{with ID: (\\w+)}}"}, [("Bash", {"command": "sleep 30", "description": "d", "run_in_background": True})]),
+    ("monitor-ro", "Monitor", {"command": "echo zrvmon; sleep 1", "description": "d", "timeout_ms": 5000, "persistent": False}),
+    ("monitor-py", "Monitor", {"command": "python3 -c 'print(1)'", "description": "d", "timeout_ms": 5000, "persistent": False}),
+    ("mcp", "mcp__zsrv__poke", {"x": "1"}),
+    ("mcp-ro", "mcp__zsrv__peek", {"x": "1"}),
+    ("mcp-list", "ListMcpResourcesTool", {}),
+    ("mcp-read", "ReadMcpResourceTool", {"server": "zsrv", "uri": "z://one"}),
+    ("mcp-dir", "ReadMcpResourceDirTool", {"server": "zsrv", "uri": "z://"}),
+    ("webfetch", "WebFetch", {"url": "http://127.0.0.1:9/x", "prompt": "p"}),
+    ("websearch", "WebSearch", {"query": "zrv"}),
+]
+def verdict(ids, outcome="flagged"):
+    return [{"type": "dangerous_tool_use", "status": {"type": "available", "tool_uses": {
+        i: {"type": "evaluated", "outcome": outcome, "explanation": "zrv canned verdict", "reason": "zrv canned verdict"} for i in ids}}}]
+def review_script(tool, inp, kind, pre=()):
+    r = {"content": [{"type": "tool_use", "id": "toolu_zrv", "name": tool, "input": inp}]}
+    if kind == "flag":
+        r["safeguard_results"] = verdict(["toolu_zrv"])
+    elif kind == "pass":
+        r["safeguard_results"] = verdict([])
+    rules = [{"name": "kid", "match": {"prompt": "zrvkid"}, "reply": text("kid done")}]
+    for n, st in enumerate(pre):
+        rules.append({"name": "p%d" % n, "match": {"prompt": "zrv go", "step": n, "tools": True}, "reply": call(*st)})
+    rules.append({"name": "s0", "match": {"prompt": "zrv go", "step": len(pre), "tools": True}, "reply": r})
+    rules.append({"name": "any", "match": {}, "reply": text("ok done", safeguard_results=verdict([]))})
+    return {"rules": rules}
+SKF = "---\nname: zskf\ndescription: A forked probe skill\ncontext: fork\n---\nzrvkid say zskf ran.\n"
+SKT = "---\nname: zskt\ndescription: A probe skill with tools\nallowed-tools: Bash(python3:*)\n---\nSay zskt ran.\n"
+RVFILES = dict({"notes.txt": "alpha\n", "n.ipynb": '{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}\n',
+    "../home/outside.txt": "outside\n",
+    "setup.sh": "git init -q -b main . && git -c user.name=t -c user.email=t@example.invalid add notes.txt && git -c user.name=t -c user.email=t@example.invalid commit -q -m one\n",
+    "srv.py": MCPSRV, ".mcp.json": json.dumps({"mcpServers": {"zsrv": {"command": "python3", "args": ["-I", "srv.py"]}}}),
+    ".claude/skills/zsk/SKILL.md": SKILLMD, ".sxh/skills/zsk/SKILL.md": SKILLMD,
+    ".claude/skills/zskf/SKILL.md": SKF, ".sxh/skills/zskf/SKILL.md": SKF,
+    ".claude/skills/zskt/SKILL.md": SKT, ".sxh/skills/zskt/SKILL.md": SKT})
+def rv(kind, e):
+    v = {"name": e[0], "script": review_script(e[1], e[2], kind, e[3] if len(e) > 3 else ())}
+    if len(e) > 4:
+        v["args"] = ["--permission-mode", "auto", "--allowedTools", e[4]]
+    return v
+for kind in ("flag", "bare", "pass"):
+    scenario("auto-review-" + kind, "Auto mode in a print run: the calls its check reviews (%s)" % kind, "zrv go",
+        files=RVFILES, args=["--permission-mode", "auto"], env={"ENABLE_TOOL_SEARCH": "false"}, timeout=90, probe=True,
+        variants=[rv(kind, e) for e in REVIEW])
+
 only = sys.argv[2:] if len(sys.argv) > 2 else None
 for s in S:
     if only and not any(s["name"].startswith(o) for o in only):
