@@ -43,7 +43,7 @@ func init() {
 		if !turnProducedNothing(m.s, tid) || !m.comp.Empty() || strings.TrimSpace(input) == "" {
 			return nil
 		}
-		m.comp.SetValue(input)
+		m.restoreInterrupted(input)
 		return nil
 	})
 	// A prompt a hook blocked is not in the conversation: it goes back
@@ -82,10 +82,26 @@ func init() {
 			return nil
 		}
 		if t := m.s.Turn(p.TurnID); t != nil && t.FromUser() && strings.TrimSpace(t.Input) != "" {
-			m.comp.SetValue(t.Input)
+			m.restoreInterrupted(t.Input)
 		}
 		return nil
 	})
+}
+
+// restoreInterrupted puts an interrupted turn's prompt back into the
+// composer and takes it out of this run's prompt history, where it
+// would be listed beside the draft (Claude Code 2.1.358, live: Ctrl+R
+// after Esc does not list it; of two queued prompts that came back
+// together, the last one is gone).
+func (m *Model) restoreInterrupted(input string) {
+	last := input
+	if i := strings.LastIndexByte(input, '\n'); i >= 0 {
+		last = input[i+1:]
+	}
+	if !m.comp.ForgetLastPrompt(input) {
+		m.comp.ForgetLastPrompt(last)
+	}
+	m.comp.SetValue(input)
 }
 
 // sentPrompt is the prompt last sent from the composer and its turn. The

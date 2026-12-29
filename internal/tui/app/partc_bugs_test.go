@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"github.com/sxh-io/sxh/internal/tui/composer"
 	"strings"
 	"testing"
 	"time"
@@ -331,6 +332,31 @@ func TestInterruptBeforeOutputRestoresPrompt(t *testing.T) {
 	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-1"}))
 	if !f.m.comp.Empty() {
 		t.Fatalf("the interrupted prompt came back with a prompt queued: %q", f.m.comp.Value())
+	}
+
+	// The prompt that came back is no longer in this run's history: it
+	// is the draft (Claude Code 2.1.358, live: Ctrl+R does not list it).
+	f = newFixture(t, daemonlink.RoleApprover)
+	f.typeText("explain calc.py")
+	f.key("enter")
+	inHistory := func() bool {
+		es, _ := f.m.comp.PromptHistory(composer.ScopeAll)
+		for _, e := range es {
+			if e.Text == "explain calc.py" {
+				return true
+			}
+		}
+		return false
+	}
+	if !inHistory() {
+		t.Fatal("the submitted prompt is not in the history")
+	}
+	start(f)
+	f.key("esc")
+	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-1"}))
+	f.emit(f.ev("session.rewound", map[string]any{"to_turn_id": "turn-1", "mode": "conversation", "boundary_seq": 0, "reason": "cancelled_before_output"}))
+	if got := f.m.comp.Value(); got != "explain calc.py" || inHistory() {
+		t.Fatalf("after the cancel: draft %q, in the history %v", got, inHistory())
 	}
 
 	// A turn that started from two queued prompts gives both back, one
