@@ -21,6 +21,25 @@ func orderNotes(msgs []Message) []Message {
 			continue
 		}
 		j, ranks := i+1, []int(nil)
+		// again: everything is told again here, the environment
+		// included, which happens after a compaction in the middle of
+		// a turn. The tokens left, told with the tool result before the
+		// compaction, then stand first (Claude Code 2.1.358, live,
+		// claude-sonnet-4-6, parity run autocompact/kept).
+		again := false
+		for k := j; k < len(msgs) && (msgs[k].Role == RoleSystem || msgs[k].Role == RoleUser && allReminders(msgs[k].Blocks)); k++ {
+			for _, b := range msgs[k].Blocks {
+				if tb, ok := b.(TextBlock); ok && strings.HasPrefix(strings.TrimPrefix(tb.Text, reminderHead), "# Environment\n") {
+					again = true
+				}
+			}
+		}
+		noteRank := func(b ContentBlock) int {
+			if r := noteRank(b); r != 2 || !again {
+				return r
+			}
+			return -3
+		}
 		for ; j < len(msgs) && (msgs[j].Role == RoleSystem || msgs[j].Role == RoleUser && allReminders(msgs[j].Blocks)); j++ {
 			for _, b := range msgs[j].Blocks {
 				ranks = append(ranks, noteRank(b))

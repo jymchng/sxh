@@ -420,6 +420,13 @@ and `/autocompact` measure against it while no window is configured);
 `context_window_model_default` is set for a model whose window Claude
 Code words as "default for this model" (Sonnet 4.6, Opus 4.6).
 
+Feature `context_window_raised` (OWN-122; Claude Code 2.1.358, live):
+the ephemeral event `session.context_window_raised {session_id, turn_id,
+from_window, to_window}` is sent before the first model call that would
+have been compacted without the raise for load (below), once for each
+new value until the next compaction. Print mode writes Claude Code's line for it:
+`{"type":"system","subtype":"informational","level":"notice","tag":"auto_compact_window","content":"Raised this conversation's auto-compact window from 400k to 631.9k tokens · /context to see why"}`.
+
 Feature `context_load_raise` (OWN-051, Claude Code 2.1.337 `zXs`,
 `IAt`; the conditions are 2.1.358's, live): the window Claude Code tunes
 for a 1M model when nobody configured one (400000 tokens: at least

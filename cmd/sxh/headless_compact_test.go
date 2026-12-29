@@ -65,6 +65,7 @@ func TestStreamJSONAutomaticCompaction(t *testing.T) {
 			state.Item{ID: "it-9", Seq: 9, SessionID: "ses-1", TurnID: "turn-1", Type: "compaction", Content: raw}),
 		link.Event("usage.recorded", map[string]any{"turn_id": "turn-1", "input_tokens": 600, "output_tokens": 8, "purpose": "compaction"}),
 		link.Event("session.compacted", map[string]any{"turn_id": "turn-1", "item_id": "it-9", "automatic": true, "tokens_before": 150000, "tokens_after": 2000}),
+		link.Event("session.context_window_raised", map[string]any{"turn_id": "turn-1", "from_window": 400000, "to_window": 631900}),
 	} {
 		s.Apply(e)
 		r.ccEvent(s, e, "turn-1")
@@ -78,7 +79,7 @@ func TestStreamJSONAutomaticCompaction(t *testing.T) {
 		}
 		got = append(got, k)
 	}
-	want := "system/init assistant system/status:compacting:<nil> system/status:<nil>:failed system/status:compacting:<nil> system/status:<nil>:success system/compact_boundary user"
+	want := "system/init assistant system/status:compacting:<nil> system/status:<nil>:failed system/status:compacting:<nil> system/status:<nil>:success system/compact_boundary user system/informational"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("lines:\n%s\nwant\n%s", strings.Join(got, " "), want)
 	}
@@ -97,6 +98,9 @@ func TestStreamJSONAutomaticCompaction(t *testing.T) {
 	if text, _ := blocks[0].(map[string]any)["text"].(string); text != history.SummaryText(comp) ||
 		!strings.Contains(text, "/x/s.jsonl\nContinue the conversation from where it left off") || !strings.HasSuffix(text, "may already have happened in them.") {
 		t.Errorf("summary text:\n%q\nwant\n%q", text, history.SummaryText(comp))
+	}
+	if lines[8]["content"] != "Raised this conversation's auto-compact window from 400k to 631.9k tokens \u00b7 /context to see why" || lines[8]["tag"] != "auto_compact_window" || lines[8]["level"] != "notice" {
+		t.Errorf("raise line: %v", lines[8])
 	}
 	// The summary requests: not the conversation's usage, not a response.
 	if u := r.cc.compactUsage; u.Input != 1100 || u.Output != 15 || u.Requests != 2 || r.cc.compactions != 1 {

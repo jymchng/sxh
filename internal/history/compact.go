@@ -427,6 +427,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	delete(m.calib, sessionID)
 	delete(m.anchors, sessionID)
 	delete(m.loads, sessionID)
+	delete(m.raiseTold, sessionID)
 	m.mu.Unlock()
 	if hooks != nil {
 		hooks.RunPostCompact(context.WithoutCancel(ctx), sessionID, turnID, trigger, summary)

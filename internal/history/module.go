@@ -79,6 +79,9 @@ type Module struct {
 	// loads is what loads with every request of each session since its
 	// last compaction (loadraise.go).
 	loads map[string]loadTrack
+	// raiseTold is the raised window last told to each session
+	// (session.context_window_raised), until its next compaction.
+	raiseTold map[string]int64
 	// push is the pushed context level (context_push.go).
 	push *contextPusher
 }

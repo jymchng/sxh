@@ -83,6 +83,11 @@ const (
 	// SessionCompacting reports compaction progress. Payload:
 	// {session_id, turn_id, automatic, phase: started|failed, error?}.
 	SessionCompacting = "session.compacting"
+	// SessionWindowRaised tells that the auto-compact window of a
+	// session was raised for load (ephemeral; feature
+	// "context_window_raised"). Payload: {session_id, turn_id,
+	// from_window, to_window}.
+	SessionWindowRaised = "session.context_window_raised"
 	// SideQueryDelta streams the answer of a session.side_query. Payload:
 	// {query_id, client_id, delta}.
 	SideQueryDelta = "side_query.delta"
@@ -103,5 +108,5 @@ const (
 const FeatureKeyHelperFailed = "key_helper_failed"
 
 func init() {
-	RegisterEphemeral(ToolStarted, ToolPreview, UsageEstimated, MessageStarted, ProviderRetrying, KeyHelperFailed, SessionCompacting, SideQueryDelta, SideQueryRetrying, TurnSendNow, ModelRequesting)
+	RegisterEphemeral(ToolStarted, ToolPreview, UsageEstimated, MessageStarted, ProviderRetrying, KeyHelperFailed, SessionCompacting, SessionWindowRaised, SideQueryDelta, SideQueryRetrying, TurnSendNow, ModelRequesting)
 }

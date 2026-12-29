@@ -2,6 +2,7 @@ package providers
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -55,5 +56,35 @@ func TestOrderNotesKeepsDeferredBeforeAgents(t *testing.T) {
 	}
 	if out := orderNotes(msgs); !reflect.DeepEqual(out, msgs) {
 		t.Fatalf("reordered: %#v", out)
+	}
+}
+
+// OWN-122: after a compaction in the middle of a turn everything is
+// told again behind the tool result; the tokens left stand before it
+// (Claude Code 2.1.358, live, parity run autocompact/kept).
+func TestOrderNotesTokensBeforeWhatIsToldAgain(t *testing.T) {
+	sys := func(s string) Message {
+		return Message{Role: RoleSystem, Blocks: []ContentBlock{TextBlock{Text: s}}}
+	}
+	msgs := []Message{
+		{Role: RoleTool, Blocks: []ContentBlock{ToolResultBlock{Content: "out"}}},
+		sys("The following deferred tools are now available via ToolSearch. x"),
+		sys("# Environment\nYou have been invoked"),
+		sys("<total_tokens>100 tokens left</total_tokens>"),
+	}
+	out := orderNotes(msgs)
+	var got []string
+	for _, m := range out[1:] {
+		for _, b := range m.Blocks {
+			got = append(got, b.(TextBlock).Text[:8])
+		}
+	}
+	if want := []string{"<total_t", "The foll", "# Enviro"}; !slices.Equal(got, want) {
+		t.Errorf("order %q, want %q", got, want)
+	}
+	// Without the environment the tokens left stay last.
+	out = orderNotes([]Message{msgs[0], msgs[3], msgs[1]})
+	if last := out[len(out)-1].Blocks; !strings.HasPrefix(last[len(last)-1].(TextBlock).Text, "<total_tokens>") {
+		t.Errorf("order %+v", out[1:])
 	}
 }

@@ -96,3 +96,28 @@ func TestRaiseForLoad(t *testing.T) {
 		t.Fatal("raised without a measured load")
 	}
 }
+
+// OWN-122, COMPACT-29: the raise is told before the first request that
+// would have been compacted without it, once for each value (Claude
+// Code 2.1.358, live, parity run autocompact/raised: not after a
+// response of 300000 tokens, after the one of 400000).
+func TestRaiseToTell(t *testing.T) {
+	m := &Module{}
+	pol := compactPolicy{RaisedFrom: 400000, RaisedOver: 367000, Configured: 631900}
+	if m.raiseToTell("s", pol, 300000) {
+		t.Error("told under the threshold of the window that was raised")
+	}
+	if !m.raiseToTell("s", pol, 400000) {
+		t.Error("not told at the first request the raise matters for")
+	}
+	if m.raiseToTell("s", pol, 410000) {
+		t.Error("told twice")
+	}
+	pol.Configured = 700000
+	if !m.raiseToTell("s", pol, 410000) {
+		t.Error("a new value was not told")
+	}
+	if m.raiseToTell("s", compactPolicy{Configured: 400000}, 410000) {
+		t.Error("told without a raise")
+	}
+}

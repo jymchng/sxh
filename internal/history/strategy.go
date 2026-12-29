@@ -217,6 +217,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	pol := m.policyFor(ctx, sess, cs.ProviderName, cs.Request.Model)
 	tr := m.trackFor(cs.TurnID)
 	current, calibrated := m.currentTokens(cs)
+	m.tellRaise(ctx, cs, pol, current)
 	blocked := pol.Blocking > 0 && m.roughTokens(cs) >= pol.Blocking
 	if !pol.Enabled {
 		// Nothing makes room: a request at the blocking limit is not

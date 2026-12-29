@@ -80,6 +80,7 @@ func (c *MessageCache) Reset() {
 // their block slices are not shared with what the cache changes later
 // (appending to them or replacing a block does not change the cache).
 func (c *MessageCache) Map(items []conversation.Item, mappers map[conversation.ItemType]ItemMapper) ([]providers.Message, map[string]string) {
+	items = dateAfterCompaction(items)
 	if c == nil {
 		m := newHistoryMapper(mappers, len(items))
 		for _, it := range items {

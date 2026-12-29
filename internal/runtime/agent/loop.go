@@ -421,6 +421,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// step5/first-400 and first-403).
 			req.MaxTokens = providers.FallbackMaxTokens(settings.Model, req.Model, req.MaxTokens)
 		}
+		reloaded := false
 		if cs.ReloadHistory {
 			// The durable history changed under the turn (compaction):
 			// rebuild the running list from storage. Injected input is
@@ -430,6 +431,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			}
 			req.Messages = append([]providers.Message(nil), messages...)
 			cs.ReloadHistory = false
+			reloaded = announced[afterCompactionKey] != ""
 		}
 		// What changed about the session since it was last told goes in
 		// a mid-conversation system message after the last message.
@@ -437,9 +439,20 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		if err != nil {
 			return fail(fmt.Errorf("agent: notices: %w", err))
 		}
-		for _, notice := range notices {
-			messages = appendSystemText(messages, notice)
-			req.Messages = appendSystemText(req.Messages, notice)
+		if reloaded && len(notices) > 0 {
+			// Told again after a compaction in the middle of the turn:
+			// the stored notices are read back, which puts the date
+			// behind the summary (dateAfterCompaction), as every later
+			// request of the session will have it.
+			if messages, announced, err = l.loadView(ctx, tr.SessionID); err != nil {
+				return fail(err)
+			}
+			req.Messages = append([]providers.Message(nil), messages...)
+		} else {
+			for _, notice := range notices {
+				messages = appendSystemText(messages, notice)
+				req.Messages = appendSystemText(req.Messages, notice)
+			}
 		}
 		if followsToolResults(req.Messages) && ccprompt.ParallelNudge(settings.Model) && !settings.Subagent {
 			// Claude Code 2.1.351, claude-fable-5-1 and claude-mythos-5-1:

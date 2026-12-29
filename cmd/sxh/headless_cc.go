@@ -11,6 +11,7 @@ import (
 	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/shellline"
+	"github.com/sxh-io/sxh/internal/tui/anim"
 	"io"
 	"net/url"
 	"os"
@@ -1402,6 +1403,19 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			c.compactingSince = time.Time{}
 			failed("auto-failed")
 		}
+	case "session.context_window_raised":
+		// Claude Code 2.1.358, live (parity run autocompact/raised).
+		var p struct {
+			From int64 `json:"from_window"`
+			To   int64 `json:"to_window"`
+		}
+		if e.Decode(&p) != nil || p.To <= p.From {
+			return
+		}
+		at := ccTime(e.At())
+		r.emit(map[string]any{"type": "system", "subtype": "informational", "level": "notice", "tag": "auto_compact_window",
+			"content": "Raised this conversation's auto-compact window from " + anim.FormatTokens(p.From) + " to " + anim.FormatTokens(p.To) + " tokens \u00b7 /context to see why",
+			"uuid":    ccUUID(r.sid, "window-raised", at), "session_id": r.sid, "written_at": at})
 	case "session.compacted":
 		// The automatic compaction the status line announced is stored:
 		// its result, the boundary and the message the model reads in

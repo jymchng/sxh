@@ -2,6 +2,7 @@ package history
 
 import (
 	"context"
+	"github.com/sxh-io/sxh/internal/domain/event"
 	"math"
 	"strings"
 
@@ -92,6 +93,39 @@ func (m *Module) trackLoad(cs *agent.CallState, prompt int64) {
 			m.svc.BumpPromptState() // session.context reads it (PERF-DMN-10)
 		}
 	}
+}
+
+// tellRaise tells a session, once for each new value, that its
+// auto-compact window was raised for load: Claude Code 2.1.358 writes
+// "Raised this conversation's auto-compact window from 400k to 631.9k
+// tokens · /context to see why" before the first request that would
+// have been compacted without the raise: not after a response of 300000
+// tokens, after the one of 400000 (live, parity run autocompact/raised).
+func (m *Module) tellRaise(ctx context.Context, cs *agent.CallState, pol compactPolicy, current int64) {
+	if m.svc == nil || !m.raiseToTell(cs.SessionID, pol, current) {
+		return
+	}
+	m.svc.Events().Ephemeral(ctx, cs.SessionID, event.SessionWindowRaised, map[string]any{
+		"session_id": cs.SessionID, "turn_id": cs.TurnID, "from_window": pol.RaisedFrom, "to_window": pol.Configured,
+	})
+}
+
+// raiseToTell reports whether the raise of pol is to be told now, and
+// notes it as told.
+func (m *Module) raiseToTell(sessionID string, pol compactPolicy, current int64) bool {
+	if pol.RaisedFrom <= 0 || pol.Configured <= pol.RaisedFrom || current < pol.RaisedOver {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.raiseTold[sessionID] == pol.Configured {
+		return false
+	}
+	if m.raiseTold == nil {
+		m.raiseTold = map[string]int64{}
+	}
+	m.raiseTold[sessionID] = pol.Configured
+	return true
 }
 
 // conversationTokens estimates the conversation's part of a request's
