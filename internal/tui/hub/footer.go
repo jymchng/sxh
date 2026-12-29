@@ -23,8 +23,12 @@ const (
 	ValFocusRow  = "tui5.focus.row" // the selected panel row: "0" = main, "i" = the i-th agent
 	ValNeedYou   = "tui5.needyou"   // other sessions waiting for the user (HUB-14)
 	ValForAgents = "tui5.foragents" // "1" while `← for agents` shows
-	ValDone      = "tui5.done"      // other sessions that just finished (HUB-14: `← N done`)
-	ValNeedCue   = "tui5.needcue"   // "awaiting" or "done" while the need-you count is coloured (HUB-14)
+	// ValAgentsLead is "1" in a session that runs in the background (one
+	// opened from the agents view, or with `sxh attach`): its agents hint
+	// stands right after the mode.
+	ValAgentsLead = "tui5.agentslead"
+	ValDone       = "tui5.done"    // other sessions that just finished (HUB-14: `← N done`)
+	ValNeedCue    = "tui5.needcue" // "awaiting" or "done" while the need-you count is coloured (HUB-14)
 	// The agent panel of the panel's session (the root while a child is
 	// viewed): how many agent rows it lists, and the hint for the
 	// selected row ("" while no row is selected).
@@ -66,7 +70,18 @@ type Focus struct {
 func init() {
 	statusline.RegisterSegment(statusline.Segment{Name: "panel.hint", Priority: 0, Exclusive: true, Render: panelHintSegment})
 	statusline.RegisterSegment(statusline.Segment{Name: "subagents.hint", Priority: SubagentsHintPriority, Render: subagentsHint})
-	statusline.RegisterSegment(statusline.Segment{Name: "agents", Priority: 30, Render: agentsSegment})
+	statusline.RegisterSegment(statusline.Segment{Name: statusline.AgentsLeadSegment, Priority: SubagentsHintPriority, Render: func(c statusline.Ctx) (string, string) {
+		if c.Val(ValAgentsLead) != "1" {
+			return "", ""
+		}
+		return agentsSegment(c)
+	}})
+	statusline.RegisterSegment(statusline.Segment{Name: "agents", Priority: 30, Render: func(c statusline.Ctx) (string, string) {
+		if c.Val(ValAgentsLead) == "1" {
+			return "", ""
+		}
+		return agentsSegment(c)
+	}})
 	statusline.RegisterSegment(statusline.Segment{Name: "tasks", Priority: TasksPriority, Render: tasksSegment})
 	statusline.RegisterSegment(statusline.Segment{Name: "tasks.hint", Priority: 55, Render: tasksHint})
 }
@@ -103,6 +118,15 @@ func pill(c statusline.Ctx, text string, focused bool) string {
 	return sp.Render(text)
 }
 
+// In a session that runs in the background the hint stands right after
+// the mode, before `esc to interrupt`, and `? for shortcuts` is not
+// shown beside it: Claude Code 2.1.358 (live, captures
+// cc-2.1.358/session-marks) writes `⏸ manual mode on · ← for agents ·
+// esc to interrupt` in a session opened from the agents view and
+// `⏸ manual mode on · ← for agents` after `claude attach`, where a
+// session started in the terminal has `⏸ manual mode on · ? for
+// shortcuts · ← for agents` and `… · esc to interrupt · ← for agents`.
+//
 // agentsSegment is the hint for the other sessions (Claude Code's fleet
 // hint; docs/cc-parity/agent-panel.md §2): `← N agents` while N other
 // sessions wait for the user (`← 2 agents`, `← 1 agent`), `← N done`

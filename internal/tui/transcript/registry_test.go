@@ -117,6 +117,18 @@ func TestHeaderLines(t *testing.T) {
 	if !strings.Contains(got[2], "@sxh · ~/") || !strings.HasSuffix(got[2], "/ws") || term.Width(got[2]) > 56 {
 		t.Errorf("the mark with a long folder: %q", got[2])
 	}
+	// A narrow window: the mark and the folder are one text, wrapped at
+	// its words (Claude Code 2.1.358, live, captures
+	// cc-2.1.358/session-marks/agent-long-narrow.txt).
+	narrow := RenderCtx{W: 40, O: opts().withDefaults()}
+	text := strings.Join(strip(renderHeader(Header{Version: "v0.2.0", Mark: "@rev", Cwd: "~/a/b"}, narrow)), "\n")
+	if !strings.Contains(text, "@rev · ~/a/b") {
+		t.Errorf("the mark in a narrow window:\n%s", text)
+	}
+	text = strings.Join(strip(renderHeader(Header{Version: "v0.2.0", Mark: "@claude-code-guide", Cwd: "~/ws/proj"}, narrow)), "\n")
+	if !strings.Contains(text, "@claude-code-guide ·\n") || !strings.Contains(text, "~/ws/proj") {
+		t.Errorf("a long mark in a narrow window:\n%s", text)
+	}
 	c.O.Glyphs = term.ASCIIGlyphs
 	got = strip(renderHeader(testHeader, c))
 	if len(got) != 4 || got[0] != "" || got[1] != "sxh  sxh v0.1.0" || got[3] != "     ~/src/calc" {

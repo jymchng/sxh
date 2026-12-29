@@ -824,8 +824,12 @@ func renderHeader(h Header, c RenderCtx) []string {
 		add(theme.Subtle, model)
 		add(theme.Subtle, term.Sanitize(h.Provider, term.Inline))
 		if h.Cwd != "" {
-			add(theme.Subtle, term.Sanitize(h.Mark, term.Inline))
-			add(theme.Subtle, elideNarrow(term.Sanitize(h.Cwd, term.Inline), tw-8))
+			// The mark and the folder are one text, wrapped as the other
+			// parts are (Claude Code 2.1.358, live, captures
+			// cc-2.1.358/session-marks/agent-long-narrow.txt:
+			// "@claude-code-guide ·" over "~/ws/proj" at 40 columns,
+			// "@claude · ~/ws/proj" on one row at 30).
+			add(theme.Subtle, join(term.Sanitize(h.Mark, term.Inline), elideNarrow(term.Sanitize(h.Cwd, term.Inline), tw-8)))
 		}
 	} else {
 		add(theme.TextStrong, join(ver, dver))

@@ -74,6 +74,9 @@ type footState struct {
 	// until showUntil.
 	needYou, others int
 	showUntil       time.Time
+	// fromHub: the sessions the agents view handed the screen back to
+	// (ValAgentsLead).
+	fromHub map[string]bool
 	// done is how many other sessions finished a turn successfully at
 	// the last overview that had any (`← N done` until doneUntil, while
 	// none needs the user); status is each one's last hub status.
@@ -218,6 +221,15 @@ func init() {
 		// view, gone 11.5 s after it). sxh's leftArrowOpensAgents
 		// preference can turn the hint off.
 		if st := foot(m); m.now.Before(st.showUntil) && m.leftOpensAgents() {
+			return "1"
+		}
+		return ""
+	})
+	RegisterStatusValue(hub.ValAgentsLead, func(m *Model) string {
+		// A session that runs in the background: its "background"
+		// setting (the agents view's tasks, `sxh --bg`), or one the
+		// agents view handed the screen back to (it moved there with ←).
+		if m.s.Config("background") == "true" || foot(m).fromHub[m.s.ID()] {
 			return "1"
 		}
 		return ""

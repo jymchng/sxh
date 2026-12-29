@@ -1645,7 +1645,12 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 // agentsHintExpired after k0n=1e4 ms; 2.1.341 live: shown 0.8 s after
 // Esc, gone 11.5 s after it).
 func (m *Model) backFromHub() {
-	foot(m).showUntil = m.now.Add(agentsHintFor)
+	st := foot(m)
+	st.showUntil = m.now.Add(agentsHintFor)
+	if st.fromHub == nil {
+		st.fromHub = map[string]bool{}
+	}
+	st.fromHub[m.s.ID()] = true
 }
 
 // switchTo attaches to session id and shows it; the current session is

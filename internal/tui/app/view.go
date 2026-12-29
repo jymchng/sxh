@@ -435,6 +435,15 @@ func (m *Model) composerRule(w int) string {
 	if n := m.s.Info().Name; title == "" && n != "" && (src == "user" || (src == "auto" && m.s.Config("background") == "true")) {
 		title = term.Sanitize(n, term.Inline)
 	}
+	// Until the session has such a name, the agent it runs as: Claude
+	// Code 2.1.358 (live, captures cc-2.1.358/session-marks) draws
+	// `──── claude ─` over the prompt of a task the agents view started
+	// and `──── rev ─` under `--agent rev`, then `──── ok. ─` once the
+	// model has labelled a background session, or the name /rename
+	// gave. sxh writes its own name for Claude Code's "claude".
+	if title == "" && m.comp.RuleTitle() == "" {
+		title = term.Sanitize(state.SessionAgent(m.s.Info()), term.Inline)
+	}
 	if m.comp.RuleTitle() == "" {
 		for _, fn := range ruleTexts {
 			if t := fn(m); t != "" && w-term.Width(title)-term.Width(t) >= 12 {
