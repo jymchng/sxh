@@ -7,3 +7,7 @@ local port. The private directory is written `<t>`.
 - `skipped-rules.txt`: `-p hi` with malformed permission rules in the
   user, project and local settings files and in `--settings`; the
   terminal (tmux, 110 columns) at start and `/status`.
+- `model-auto-mode.txt`: the terminal (tmux, 120 columns) 14 s after
+  `--model <id>` (header, warning and footer rows), Shift+Tab four
+  times on claude-haiku-4-5, `--permission-mode auto` with it, and the
+  init line of `-p` with `--permission-mode auto`.

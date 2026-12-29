@@ -101,6 +101,11 @@ type Module struct {
 	// asyncNotes holds, per session, what background hooks said for the
 	// model's next request; onceDone the once hooks that already ran.
 	asyncNotes map[string][]string
+	// mcpToldConnecting holds, per session, the MCP servers an earlier
+	// request told the model as still connecting
+	// (connectingMCPServersNotice): one that ran into the start limit is
+	// told as failed from then on (failedMCPServersNotice).
+	mcpToldConnecting map[string]map[string]bool
 	// rewakeLimits holds, per main session, the wake limit of
 	// asyncRewake hooks; rewakeRepeats drops the repeats of a
 	// broken-installation report (hooks_runner.go rewakeNotice).
@@ -452,8 +457,10 @@ func (m *Module) Init(s *application.Services) error {
 		BeforeModelCall:  []func(context.Context, *agent.CallState) error{m.attachDeferred},
 		Notices: []agent.Notice{
 			{Kind: deferredSectionKind, Order: agent.NoticeOrderDeferred, Build: m.deferredNotice},
-			{Kind: noticeFailedMCPServers, Order: failedMCPServersOrder, Build: m.failedMCPServersNotice},
+			// The connecting notice first: the failed one reads what
+			// it told in earlier requests.
 			{Kind: noticeConnectingMCPServers, Order: failedMCPServersOrder, Build: m.connectingMCPServersNotice},
+			{Kind: noticeFailedMCPServers, Order: failedMCPServersOrder, Build: m.failedMCPServersNotice},
 			{Kind: noticeMCPInstructions, Order: agent.NoticeOrderMCPInstructions, Build: m.mcpInstructionsNotice},
 			{Kind: noticeUnavailableMCPTools, Order: agent.NoticeOrderUnavailableMCPTools, Build: m.unavailableMCPToolsNotice},
 			{Kind: "invoked_skills", Order: agent.NoticeOrderInvokedSkills, Build: m.invokedSkillsNotice},
@@ -1286,6 +1293,7 @@ func (m *Module) dropSessionMCP(sessionID string) {
 			delete(m.mcpWasConnected, k)
 		}
 	}
+	delete(m.mcpToldConnecting, sessionID)
 	m.mu.Unlock()
 	m.pool.DropSession(sessionID)
 }

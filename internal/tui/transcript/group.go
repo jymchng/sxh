@@ -1205,6 +1205,16 @@ func noSuchTool(v toolView) bool {
 	return v.isErr && strings.HasPrefix(noSuchToolOutput(v), noSuchToolText)
 }
 
+// invalidParamsText is Claude Code's row for a call of a tool without a
+// row of its own whose input the tool refused.
+const invalidParamsText = "Invalid tool parameters"
+
+// invalidParams reports a call that failed the check of its input (the
+// result is Claude Code's InputValidationError).
+func invalidParams(v toolView) bool {
+	return v.isErr && strings.HasPrefix(noSuchToolOutput(v), "InputValidationError:")
+}
+
 // noSuchToolOutput is the result text without Claude Code's
 // <tool_use_error> tags, which its screen does not show.
 func noSuchToolOutput(v toolView) string {

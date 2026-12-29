@@ -311,6 +311,12 @@ func hiddenToolCall(s *state.Session, it *state.Item, detailed bool) bool {
 		// available: EndConversation. …" rows).
 		return false
 	}
+	if r.Hidden && s != nil && invalidParams(inspectTool(s, it)) {
+		// Nor is a call whose input the tool refused silent: Claude
+		// Code draws "⎿  Invalid tool parameters" (2.1.358, live, parity
+		// run oddcli2/chapters-tui: MarkChapter without its title).
+		return false
+	}
 	return r.Hidden || r.BriefHidden && !detailed
 }
 

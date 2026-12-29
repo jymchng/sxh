@@ -353,6 +353,12 @@ func renderToolCall(it *state.Item, c RenderCtx) []string {
 		text := term.Sanitize(strings.TrimSpace(noSuchToolOutput(v)), term.Inline)
 		return fitLines(resultBlock(wrapSpans([]span{{text: text, sp: c.O.Theme.Spec(theme.Error)}}, avail, avail), c), c.W)
 	}
+	if r, ok := toolRenderer(v.name); ok && r.Hidden && invalidParams(v) && !c.O.Detailed {
+		// A tool without a row of its own, called with input it
+		// refuses: only "⎿  Invalid tool parameters" (Claude Code
+		// 2.1.358, live, parity run oddcli2/chapters-tui).
+		return fitLines(resultBlock([]sline{{{text: invalidParamsText, sp: c.O.Theme.Spec(theme.Error)}}}, c), c.W)
+	}
 	if v.phase == phaseOK {
 		if r, ok := toolRenderer(v.name); ok && r.Whole != nil && !r.WholeAlways {
 			if rows := r.Whole(it, v.result, c); rows != nil {
