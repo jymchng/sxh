@@ -1,0 +1,83 @@
+$ claude mcp add --transport sse ssesrv http://127.0.0.1:35767/sse
+Added SSE MCP server ssesrv with URL: http://127.0.0.1:PORT/sse to local config
+File modified: /home/user/tmp/ext2-round/rt/mc11/h/.claude/.claude.json [project: /home/user/tmp/ext2-round/rt/mc11/w]
+[exit 0]
+$ claude mcp add --transport http httpsrv http://127.0.0.1:35767/mcp
+Added HTTP MCP server httpsrv with URL: http://127.0.0.1:PORT/mcp to local config
+File modified: /home/user/tmp/ext2-round/rt/mc11/h/.claude/.claude.json [project: /home/user/tmp/ext2-round/rt/mc11/w]
+[exit 0]
+$ claude mcp add --transport ws wsbad ws://127.0.0.1:35767/ws
+Invalid transport type: ws. Must be one of: stdio, sse, http (or streamable-http)
+[exit 0]
+$ claude mcp add-json wssrv {"type":"ws","url":"ws://127.0.0.1:35767/ws"}
+Added ws MCP server wssrv to local config
+[exit 0]
+$ claude mcp add-json deadsse {"type":"sse","url":"http://127.0.0.1:9/sse"}
+Added sse MCP server deadsse to local config
+[exit 0]
+$ claude mcp add-json deadws {"type":"ws","url":"ws://127.0.0.1:9/ws"}
+Added ws MCP server deadws to local config
+[exit 0]
+$ claude mcp list
+Checking MCP server health…
+
+ssesrv: http://127.0.0.1:PORT/sse (SSE) - ✔ Connected
+httpsrv: http://127.0.0.1:PORT/mcp (HTTP) - ✔ Connected
+wssrv: ws://127.0.0.1:PORT/ws (WS) - ✔ Connected
+deadsse: http://127.0.0.1:9/sse (SSE) - ✘ Failed to connect — SSE error: ECONNREFUSED: Unable to connect. Is the computer able to access the url?
+deadws: ws://127.0.0.1:9/ws (WS) - ✘ Failed to connect — ECONNREFUSED: WebSocket connection to 'ws://127.0.0.1:9' failed: Failed to connect
+[exit 0]
+$ claude mcp get ssesrv
+ssesrv:
+  Scope: Local config (private to you in this project)
+  Status: ✔ Connected
+  Type: sse
+  URL: http://127.0.0.1:PORT/sse
+
+To remove this server, run: claude mcp remove ssesrv -s local
+[exit 0]
+$ claude mcp get wssrv
+wssrv:
+  Scope: Local config (private to you in this project)
+  Status: ✔ Connected
+  Type: ws
+  URL: ws://127.0.0.1:PORT/ws
+
+To remove this server, run: claude mcp remove wssrv -s local
+[exit 0]
+$ claude mcp get deadws
+deadws:
+  Scope: Local config (private to you in this project)
+  Status: ✘ Failed to connect
+  Issue: ECONNREFUSED: WebSocket connection to 'ws://127.0.0.1:9' failed: Failed to connect
+  Type: ws
+  URL: ws://127.0.0.1:9/ws
+
+To remove this server, run: claude mcp remove deadws -s local
+[exit 0]
+$ claude -p 'hi there'
+{"type":"system","subtype":"init","cwd":"/home/user/tmp/ext2-round/rt/mc11/w","session_id":"b30ebf3b-b312-4f10-a498-150eff11cb40","tools":["Task","Bash","CronCreate","CronDelete","CronList","Edit","EnterWorktree","ExitWorktree","ListAgents","ListMcpResourcesTool","Monitor","NotebookEdit","Read","ReadMcpResourceDirTool","ReadMcpResourceTool","ReportFindings","ScheduleWakeup","SendMessage","Skill","TaskStop","ToolSearch","WebFetch","WebSearch","Workflow","Write","mcp__httpsrv__add","mcp__httpsrv__add_tool","mcp__httpsrv__crash","mcp__httpsrv__echo","mcp__httpsrv__fail","mcp__ssesrv__add","mcp__ssesrv__add_tool","mcp__ssesrv__crash","mcp__ssesrv__echo","mcp__ssesrv__fail","mcp__wssrv__add","mcp__wssrv__add_tool","mcp__wssrv__crash","mcp__wssrv__echo","mcp__wssrv__fail"],"mcp_servers":[{"name":"ssesrv","status":"connected","source":"local"},{"name":"httpsrv","status":"connected","source":"local"},{"name":"wssrv","status":"connected","source":"local"},{"name":"deadsse","status":"failed","source":"local"},{"name":"deadws","status":"failed","source":"local"}],"model":"claude-opus-5-6","permissionMode":"default","slash_commands":["compact","clear","goal","usage","code-review","context","loop","reload-skills","deep-research","dataviz","update-config","verify","debug","simplify","batch","fewer-permission-prompts","doctor","claude-api","workflow-authoring","run","run-skill-generator","plugin-authoring","agents","auto-mode-setup","autocompact","color","config","output-style","effort","fast","focus","heapdump","init","mcp","model","__remote-workflow","workflow-launch-exec","reload-plugins","rename","security-review","insights","recap","list-agents","team-onboarding","mcp__httpsrv__greet","mcp__wssrv__greet","mcp__ssesrv__greet"],"terminal_slash_commands":["doctor","color","focus","reload-plugins"],"apiKeySource":"ANTHROPIC_API_KEY","claude_code_version":"2.1.358","output_style":"default","agents":["claude","Explore","general-purpose","Plan","statusline-setup"],"skills":["deep-research","dataviz","update-config","verify","debug","code-review","simplify","batch","fewer-permission-prompts","doctor","loop","claude-api","workflow-authoring","run","run-skill-generator","plugin-authoring"],"plugins":[{"name":"cc-plugin-agents-md","path":"builtin","source":"cc-plugin-agents-md@builtin"},{"name":"cc-plugin-privacy","path":"builtin","source":"cc-plugin-privacy@builtin"},{"name":"cc-plugin-plugin-authoring","path":"builtin","source":"cc-plugin-plugin-authoring@builtin"},{"name":"cc-plugin-flag-gate","path":"builtin","source":"cc-plugin-flag-gate@builtin"},{"name":"cc-plugin-flag","path":"builtin","source":"cc-plugin-flag@builtin"},{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}],"capabilities":["interrupt_receipt_v1","interrupt_cancel_queued_v1","interrupt_send_now_v1","interrupt_requeue_taken_v1","msg_lifecycle_v1","request_marker_lists_v1","ask_user_question_unanswered_v1","lifecycle_wakeup_source_v1","sdk_mcp_tools_list_changed","sdk_mc
+{"type":"assistant","message":{"content":[{"text":"ok","type":"text"}],"id":"msg_stub0001","model":"claude-opus-5-6","role":"assistant","stop_reason":null,"stop_sequence":null,"type":"message","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":100,"output_tokens":1},"context_management":null},"parent_tool_use_id":null,"session_id":"b30ebf3b-b312-4f10-a498-150eff11cb40","uuid":"9ed12347-ff89-4db3-a65a-8ce1f8cf989d","timestamp":"2026-12-29T01:26:54.136Z","request_id":"req_stub"}
+{"duration_api_ms":175,"stop_reason":"end_turn","session_id":"b30ebf3b-b312-4f10-a498-150eff11cb40","total_cost_usd":0.0006000000000000001,"usage":{"input_tokens":100,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":10,"output_tokens_details":{"thinking_tokens":0},"server_tool_use":{"web_search_requests":0,"web_fetch_requests":0},"service_tier":"standard","cache_creation":{"ephemeral_1h_input_tokens":0,"ephemeral_5m_input_tokens":0},"inference_geo":"","iterations":[],"speed":"standard","fallback_credit":null},"modelUsage":{"claude-opus-5-6":{"inputTokens":100,"outputTokens":10,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"webSearchRequests":0,"costUSD":0.0006000000000000001,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":0,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationEphemeral1hInputTokens":0,"canonicalModel":"claude-opus-5-6","provider":"firstParty","costBasis":"list"}},"permission_denials":[],"terminal_reason":"completed","fast_mode_state":"off","fast_mode_disabled_reason":"sdk_opt_in_required","subagent_stats":{"spawned":0,"requested":{"background":0,"foreground":0,"unset":0},"started_in_background":0,"max_depth":0,"spawned_by_subagents":0,"completed":0,"failed":0,"killed":{"parent":0,"user":0,"system":0},"refused":{"depth_limit":0,"concurrency_limit":0,"budget":0},"by_type":{}},"safety_stops":0,"is_error":false,"num_turns":1,"subtype":"success","api_error_status":null,"result":"ok","ttft_ms":701,"type":"result","duration_ms":781,"uuid":"9fe5716a-c36f-4eb5-9c57-aaac6fd57ee4","ttft_stream_ms":699,"time_to_request_ms":681,"first_content_frame_ms":699,"queued_turn_count":0,"result_index":0,"model_usage_since_last_result":{"claude-opus-5-6":{"inputTokens":100,"outputTokens":10,"cacheReadInputTokens":0,"cacheCreationInputTokens":0,"webSearchRequests":0,"costUSD":0.0006000000000000001,"contextWindow":1000000,"maxOutputTokens":128000,"thinkingTokens":0,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationEphemeral1hInputTokens":0,"canonicalModel":"claude-opus-5-6","provider":"firstParty","costBasis":"list"}},"written_at":"2026-12-29T01:26:54.228Z"}
+[exit 0]
+$ claude -p 'do T_SSE'
+finished T_SSE
+[exit 0]
+$ claude -p 'do T_HTTP'
+finished T_HTTP
+[exit 0]
+$ claude -p 'do T_WS'
+finished T_WS
+[exit 0]
+$ claude -p 'do T_SSEADD'
+finished T_SSEADD
+[exit 0]
+$ claude -p 'do T_WSADD'
+finished T_WSADD
+[exit 0]
+--- stub log
+      7 GET /mcp accept="text/event-stream" proto=""
+      8 GET /sse accept="text/event-stream" proto=""
+      8 GET /ws accept="" proto="mcp"
+     41 POST /mcp accept="application/json, text/event-stream" proto=""
+     40 POST /messages?session=N accept="application/json, text/event-stream" proto=""

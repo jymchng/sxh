@@ -1,0 +1,8 @@
+hi m-haiku listing 63 total 5868 bulk whole 2 fixed chars 4318 ulong [7] uwhen [7]
+hi m-sonnet listing 63 total 5868 bulk whole 2 fixed chars 4318 ulong [7] uwhen [7]
+hi m-sonnet1m listing 63 total 37629 bulk whole 68 fixed chars 4318 ulong [1545] uwhen [1520]
+hi m-opus47 listing 63 total 27624 bulk whole 45 fixed chars 4318 ulong [1545] uwhen [1520]
+hi m-default listing 29814 total 27624 bulk whole 45 fixed chars 4318 ulong [1545] uwhen [1520]
+hi b-8000 listing 8058 total 5868 bulk whole 2 fixed chars 4318 ulong [7] uwhen [7]
+hi b-40000 listing 39819 total 37629 bulk whole 68 fixed chars 4318 ulong [1545] uwhen [1520]
+hi w-200 listing 29814 total 27624 bulk whole 45 fixed chars 4318 ulong [1545] uwhen [1520]

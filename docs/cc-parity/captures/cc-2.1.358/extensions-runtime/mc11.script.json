@@ -1,0 +1,216 @@
+{
+ "rules": [
+  {
+   "name": "T_SSEADD-0",
+   "match": {
+    "prompt": "T_SSEADD",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__ssesrv__add_tool",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SSEADD-1",
+   "match": {
+    "prompt": "T_SSEADD",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__ssesrv__extra",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SSEADD-end",
+   "match": {
+    "prompt": "T_SSEADD",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SSEADD"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_WSADD-0",
+   "match": {
+    "prompt": "T_WSADD",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__wssrv__add_tool",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_WSADD-1",
+   "match": {
+    "prompt": "T_WSADD",
+    "step": 1,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__wssrv__extra",
+      "input": {}
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_WSADD-end",
+   "match": {
+    "prompt": "T_WSADD",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_WSADD"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SSE-0",
+   "match": {
+    "prompt": "T_SSE",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__ssesrv__echo",
+      "input": {
+       "text": "over sse"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_SSE-end",
+   "match": {
+    "prompt": "T_SSE",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_SSE"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_HTTP-0",
+   "match": {
+    "prompt": "T_HTTP",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__httpsrv__echo",
+      "input": {
+       "text": "over http"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_HTTP-end",
+   "match": {
+    "prompt": "T_HTTP",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_HTTP"
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_WS-0",
+   "match": {
+    "prompt": "T_WS",
+    "step": 0,
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "tool_use",
+      "name": "mcp__wssrv__echo",
+      "input": {
+       "text": "over ws"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "T_WS-end",
+   "match": {
+    "prompt": "T_WS",
+    "tools": true
+   },
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "finished T_WS"
+     }
+    ]
+   }
+  },
+  {
+   "name": "any",
+   "match": {},
+   "reply": {
+    "content": [
+     {
+      "type": "text",
+      "text": "ok"
+     }
+    ]
+   }
+  }
+ ]
+}

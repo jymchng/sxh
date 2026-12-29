@@ -1,0 +1,24 @@
+▎ Auto mode is now Claude Code's default permission mode.
+▎ Auto mode lets Claude handle permission prompts automatically. Claude checks
+▎ each tool call for risky actions and prompt injection before executing, runs
+▎ the ones it assesses as lower-risk, and blocks the rest.
+▎ https://code.claude.com/docs/en/permission-modes
+
+❯ /plugin
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  MCP servers
+  4 servers
+
+    Local MCPs (/home/user/tmp/ext2-round/rt/tui3/h/.claude/.claude.json [pro…
+  ❯ ✘ bad
+    ✔ srv    17 tools
+
+    User MCPs (/home/user/tmp/ext2-round/rt/tui3/h/.claude/.claude.json)
+    ✔ usrv   17 tools
+
+    Plugin MCPs (/plugin to manage)
+    ✘ plugin:alpha:asrv
+
+  Learn more: https://code.claude.com/docs/en/mcp
+
+  ↑/↓ to navigate · enter to view · esc to close

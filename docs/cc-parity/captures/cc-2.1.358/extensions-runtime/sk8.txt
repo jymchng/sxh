@@ -1,0 +1,33 @@
+$ [none] -p '/pc'
+ok
+[exit 0]
+$ [none] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [pc off] -p '/pc'
+Skill "pc" is disabled via skillOverrides. Remove the override from your settings to run it. If your organization set it, only an admin can remove it.
+[exit 0]
+$ [pc off] -p '/uc'
+Skill "uc" is disabled via skillOverrides. Remove the override from your settings to run it. If your organization set it, only an admin can remove it.
+[exit 0]
+$ [pc off] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [pc user-invocable-only] -p '/pc'
+ok
+[exit 0]
+$ [pc user-invocable-only] -p '/uc'
+ok
+[exit 0]
+$ [pc user-invocable-only] -p 'do T_DP'
+finished T_DP
+[exit 0]
+$ [pc name-only] -p '/pc'
+ok
+[exit 0]
+$ [pc name-only] -p '/uc'
+ok
+[exit 0]
+$ [pc name-only] -p 'do T_DP'
+finished T_DP
+[exit 0]
