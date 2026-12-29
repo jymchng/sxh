@@ -1,0 +1,30 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   ~/ws/proj
+
+❯ say hi
+
+● ok done
+
+✻ Cogitated for 0s · done 3:14 AM
+
+❯ /branch
+  ⎿  Branched session. You're now in the new one (794cef28-3f99-4697-b197-b76daa39bcb1). Back to the original: /resume
+     08439318-0589-4e00-9d46-36e92de8d289, or claude -r 08439318-0589-4e00-9d46-36e92de8d289 in a new terminal.
+
+❯ /branch side
+  ⎿  Branched session "side". You're now in the new one (45dd071d-51b8-4eed-a366-de968d73bd6b). Back to the original:
+     /resume 794cef28-3f99-4697-b197-b76daa39bcb1 ("say hi (Branch)"), or claude -r 794cef28-3f99-4697-b197-b76daa39bcb1
+     in a new terminal.
+
+❯ /bug
+  ⎿  /bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────── side ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

@@ -716,7 +716,7 @@ func (m *Model) gapBeforeOf(i int) int {
 	if len(m.lines(i)) == 0 {
 		return 0
 	}
-	if m.apiErrorSummary(i) || (m.blocks[i].kind == blockItem && (hookRanRow(m.blocks[i].item) || attachedRow(m.blocks[i].item) || bareCall(m.blocks[i].item, m.lines(i)))) {
+	if m.apiErrorSummary(i) || (m.blocks[i].kind == blockItem && (hookRanRow(m.blocks[i].item) || attachedRow(m.blocks[i].item) || commandOutputRow(m.blocks[i].item) || bareCall(m.blocks[i].item, m.lines(i)))) {
 		return 0
 	}
 	if b := &m.blocks[i]; b.kind == blockGroup && len(b.members) == 1 && b.members[0].kind == blockItem && bareCall(b.members[0].item, m.lines(i)) {

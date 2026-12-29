@@ -356,8 +356,10 @@ func TestBackgroundCommand(t *testing.T) {
 	if f.m.Exit().Backgrounded {
 		t.Fatal("backgrounded with nothing to carry on")
 	}
-	// Claude Code 2.1.341: the command is recorded without output and
-	// the agents view opens with "Your session moved to the background".
+	// Claude Code 2.1.358, in a client that opened the agents view
+	// before: the command is recorded without output and the agents view
+	// opens with "Your session moved to the background".
+	hubUI(f.m).held = true
 	f.command("/background run the tests")
 	wantRecord(t, f, "background", "run the tests", "", "", false)
 	if f.m.Exit().Backgrounded || f.m.hub() == nil {
@@ -372,6 +374,15 @@ func TestBackgroundCommand(t *testing.T) {
 	}
 	if calls := f.link.CallsTo("turn.submit"); len(calls) != 1 || calls[0].Args[1] != "run the tests" {
 		t.Fatalf("turn.submit %+v", calls)
+	}
+	// In a client that never opened the agents view the terminal is
+	// freed with the backgrounded block (Claude Code 2.1.358, live).
+	h := cfgFixture(t, nil, withRecords(func(l *daemonlink.FakeLink) {
+		l.Respond("session.update", map[string]any{})
+	}), recFeatures...)
+	h.command("/background run the tests")
+	if !h.m.Exit().Backgrounded || h.m.hub() != nil {
+		t.Fatalf("not backgrounded in a client that never opened the agents view (exit %+v)", h.m.Exit())
 	}
 	// With the agents view turned off, sxh exits as Claude Code 2.1.337.
 	t.Setenv("CLAUDE_CODE_DISABLE_AGENT_VIEW", "1")

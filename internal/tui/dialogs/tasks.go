@@ -394,7 +394,8 @@ func (d *Tasks) rows(env Env) []taskRow {
 			return
 		}
 		// "Completed" is headed when it is alone too (2.1.358, live).
-		if groups > 1 || title == "Completed" {
+		// So is "Scheduled" (live: two jobs and nothing else).
+		if groups > 1 || title == "Completed" || title == "Scheduled" {
 			out = append(out, taskRow{header: title})
 		}
 		out = append(out, rs...)
@@ -425,6 +426,10 @@ func scheduleWhen(sc *state.Schedule, now time.Time) string {
 	switch {
 	case !sc.Enabled:
 		return "paused"
+	case sc.MaxRuns == 1 && sc.NextRunAt != nil:
+		// A cron job that fires once (Claude Code 2.1.358, live:
+		// `◯ zcx one    runs once in 16s` for `* * * * *`).
+		return "runs once in " + largestUnit(max(sc.NextRunAt.Sub(now), 0))
 	case sc.Cron != "":
 		s = schedtext.HumanCron(sc.Cron)
 	case sc.IntervalMS > 0:
@@ -849,12 +854,15 @@ func (d *Tasks) View(env Env, w, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	rows := d.rows(env)
 	d.current(env)
-	var shells, mons, agents, others, completed int
+	var shells, mons, agents, others, completed, scheds int
 	for _, r := range rows {
 		if r.done {
 			completed++
 		}
 		if r.live {
+			if r.kind == TaskScheduled {
+				scheds++
+			}
 			switch r.kind {
 			case TaskShell:
 				shells++
@@ -872,6 +880,10 @@ func (d *Tasks) View(env Env, w, h int) []string {
 	switch {
 	case others == 1 && shells+mons+agents == 0 && len(rows) > 0 && rows[0].kind == TaskSetup:
 		sub = SetupPillText
+	case scheds > 0 && scheds == others && shells+mons+agents == 0:
+		// Claude Code 2.1.358 (live): `2 scheduled tasks` when nothing
+		// else runs.
+		sub = plural(scheds, "scheduled task")
 	case others > 0:
 		sub = plural(shells+mons+agents+others, "background task")
 	case sub == "":

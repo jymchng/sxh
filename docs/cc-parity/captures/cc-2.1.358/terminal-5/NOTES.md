@@ -51,3 +51,4 @@ otherwise. One prompt starts a background agent (answering after 45 or
 | `typed-turn-waits.txt` | a prompt answered while that agent runs, then the agent's end |
 | `cron-rows.txt` | CronCreate twice, CronList, and the one-shot job's run |
 | `stop-blocked-<columns>.txt` | `/goal` with a check that never passes, after nine checks, at 76 to 120 columns |
+| `tasks-scheduled.txt` | `/tasks` right after the two CronCreate calls (a one-shot job and one every five minutes) |

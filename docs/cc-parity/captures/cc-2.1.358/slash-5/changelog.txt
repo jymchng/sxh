@@ -1,0 +1,39 @@
+ ▝▝   ▝▝   ~/ws/proj
+
+❯ say hi
+
+● ok done
+
+✻ Cogitated for 0s · done 3:14 AM
+
+❯ /branch
+  ⎿  Branched session. You're now in the new one (794cef28-3f99-4697-b197-b76daa39bcb1). Back to the original: /resume
+     08439318-0589-4e00-9d46-36e92de8d289, or claude -r 08439318-0589-4e00-9d46-36e92de8d289 in a new terminal.
+
+❯ /branch side
+  ⎿  Branched session "side". You're now in the new one (45dd071d-51b8-4eed-a366-de968d73bd6b). Back to the original:
+     /resume 794cef28-3f99-4697-b197-b76daa39bcb1 ("say hi (Branch)"), or claude -r 794cef28-3f99-4697-b197-b76daa39bcb1
+     in a new terminal.
+
+❯ /bug
+  ⎿  /bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Changelog
+
+  ⌕ type to search
+
+  ❯ 2.1.353   14 features · 90 fixes · 33 other changes
+    2.1.352   15 features · 73 fixes · 24 other changes
+    2.1.351   bug fixes
+    2.1.350   bug fixes
+    2.1.349   6 features · 58 fixes · 23 other changes
+    2.1.348   10 features · 71 fixes · 23 other changes
+    2.1.347   19 features · 61 fixes · 29 other changes
+    2.1.346   9 features · 58 fixes · 16 other changes
+
+  Some versions may be missing. See https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+
+  ↑/↓ to navigate · enter to view · esc to close

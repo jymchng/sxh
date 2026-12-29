@@ -2760,3 +2760,27 @@ Fourth round (terminal, OWN-122, 2026-12-28). Captures: [captures/cc-2.1.358/ter
 | the command menu | matched letters bold in the text colour, in the suggestion colour on the row under the cursor | done |
 | `/status`, `/config`, every tabbed dialog | the selected tab's label in the theme's inverse text (palette black or white in the ANSI themes, RGB at 24 bits) | done |
 
+## 17. Checked against Claude Code 2.1.358, live side by side, fifth round (OWN-122, 2026-12-29)
+
+The commands whose last live check was older than 2.1.358, without `/plugin`, `/mcp`, the skill commands, the agents view and the account commands. Captures: [captures/cc-2.1.358/slash-5/](captures/cc-2.1.358/slash-5/NOTES.md). The facts, with their tests: knowledge/14-tui.md, "Fifth round, slash commands".
+
+| Command | Claude Code 2.1.358 | sxh |
+|---|---|---|
+| `/background` | in a session that never opened the agents view the terminal is freed: `backgrounded · <id8>` and the four command rows. After ← opened the agents view once, the view opens with `Your session moved to the background · …` | **fixed** (sxh opened the agents view in both cases). TestBackgroundCommand |
+| `/branch`, `/branch <name>` | `Branched session. You're now in the new one (<id>). Back to the original: /resume <id>, or claude -r <id> in a new terminal.`; with a name `Branched session "side". … /resume <id> ("say hi (Branch)"), …`; the title in the rule above the prompt | equal |
+| `/btw <question>` | pane with the question, the answer, `c to copy · f to fork · esc to close` | equal |
+| `/bug`, `/feedback` | `/bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable` (the lab sets it); the form was not seen | equal |
+| `/changelog` | `❯ 2.1.353   14 features · 90 fixes · 33 other changes` rows, `Some versions may be missing. See …` | equal in layout; sxh lists its own versions (differences-from-cc.md) |
+| `/compact` | `⎿  Compacted (ctrl+o to see full summary)`, then `⎿  Skills restored (statusline)` after a skill command ran in the session | the second row is missing: not changed (skills are the extensions area; sxh restores the skills' text for the model, internal/extensions/module/skills.go invokedSkillsNotice, and says nothing in the terminal) |
+| `/exit` | `Resume this session with:` and `claude --permission-mode default --resume <id>`: the launch's flags are repeated (`--model`, `--verbose`, `--debug`, `--permission-mode`, `--allowedTools`, `--disallowedTools`, `--tools`, `--append-system-prompt`, `--fallback-model`, `--agent` seen; `--effort`, `--settings` and `--name` are not) | `sxh --resume <id>` with no flag: not changed (cmd/sxh, the launch area; which flags are kept is known only for those tried) |
+| `/fork` | `⎿  session waiting for a prompt · side · <id8>` | equal |
+| `/keybindings` | `Created <path>/keybindings.json with template. Opened in your editor.` | equal; the template's names are sxh's (differences-from-cc.md) |
+| `/list-agents` | `This session: side [f99acd] (the name other sessions use to message it)`, `No subagents, teammates or other Claude Code sessions — no other session is running on this machine right now; peer messaging itself is available.` | equal; sxh lists the daemon's other sessions (differences-from-cc.md, D13) |
+| `/plan` | `Turned on plan mode`; again `Already in plan mode. No plan written yet.`; `/plan open` the same with no plan; `/plan <description>`: `⎿  Already in plan mode.` right under the command's line, then the model's answer | with `sxhTui.planSidebar` off: equal, and the empty row above the output of `/plan <description>` is **fixed** (TestPlanCommandAsClaudeCode). With the setting on (the default) `/plan` writes a plan for review (owner decision OWN-044) |
+| shift+tab from plan mode | auto, manual, accept edits, plan | equal; sxh tries bypass permissions first and says the daemon refuses it (owner decision, 2026-12-08) |
+| `/resume` | lists `say hi (Branch)` and `say hi` from a session branched twice; hint `space to preview · enter to resume · ctrl+a to show all projects · ctrl+b to only show current branch · ctrl+r to rename · esc to close` | check only (sessions area): sxh lists `say hi` alone and adds `ctrl+e to archive · → to expand` to the hint |
+| `/rewind` | `Rewind`, `Restore the code and/or conversation to the point before…`, a row per prompt and command with `No code changes` | equal |
+| `/sandbox exclude "npm run"`, `/sandbox bogus` | `Added "npm run" to excluded commands in .claude/settings.local.json`; `Unknown subcommand "bogus". Available: exclude` | equal |
+| `/subtask`, `/subtask <task>` | `Usage: /subtask <task>`; `⎿  ⑂ forked count-the-lines (8906)`, then `● Agent "count the lines" finished · 0s` and the answer | equal |
+| `/statusline` | a prompt for the model: `❯ /statusline` and the answer | equal |
+

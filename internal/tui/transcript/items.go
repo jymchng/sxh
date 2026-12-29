@@ -634,6 +634,22 @@ func attachedRow(it *state.Item) bool {
 	return json.Unmarshal(it.Content, &lv) == nil && lv.Level == LevelAttached
 }
 
+// commandOutputRow reports the output a built-in command sent to the
+// model as its prompt (`/plan <description>`: a context item of source
+// "command" holding <local-command-stdout>). Claude Code 2.1.358 draws
+// it right under the command's line (live, captures
+// cc-2.1.358/slash-5/plan-description.txt).
+func commandOutputRow(it *state.Item) bool {
+	if it == nil || it.Type != "context" {
+		return false
+	}
+	var v struct {
+		Source string `json:"source"`
+		Text   string `json:"text"`
+	}
+	return json.Unmarshal(it.Content, &v) == nil && v.Source == "command" && strings.HasPrefix(v.Text, "<local-command-stdout>")
+}
+
 // renderSystem renders a system item as dim text indented 2.
 func renderSystem(it *state.Item, c RenderCtx) []string {
 	var lv struct {
