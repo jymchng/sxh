@@ -35,7 +35,7 @@ type markChapterTool struct{}
 
 func (markChapterTool) Definition() tools.Definition {
 	return tools.Definition{Name: ToolMarkChapter, Description: MarkChapterDescription,
-		InputSchema: json.RawMessage(markChapterSchema), Effects: []tools.Effect{tools.EffectRead}}
+		InputSchema: json.RawMessage(markChapterSchema), Effects: []tools.Effect{tools.EffectRead}, Instant: true}
 }
 
 // Summary implements the approval summary.

@@ -33,6 +33,11 @@ type Definition struct {
 	// of an MCP tool with readOnlyHint in parallel; captured from
 	// 2.1.339).
 	ConcurrencySafe bool `json:"-"`
+	// Instant marks a tool that only answers: its call does no work and
+	// waits for nothing (MarkChapter). At the start of a model response
+	// its result is recorded before the next call of that response, as
+	// Claude Code writes it (agent.Loop.immediateCalls).
+	Instant bool `json:"-"`
 }
 
 // Result is the structured outcome of one tool execution.

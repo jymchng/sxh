@@ -628,7 +628,18 @@ func runSetupHooks(ctx context.Context, link daemonlink.Link, caps daemonlink.Ca
 		fmt.Fprintln(errw, "sxh: --init and --maintenance need daemon support (feature setup_hooks)")
 		return exitError
 	}
-	if err := daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleController); err != nil {
+	// Print mode writes the hooks' stream lines before its init
+	// (headlessRun.run): it reads their events from where the session's
+	// events stood before they ran.
+	from := int64(-1)
+	if o.print {
+		snap, err := daemonlink.AttachTail(ctx, link, sid, daemonlink.RoleController, 0)
+		if err != nil {
+			fmt.Fprintln(errw, "sxh: attach:", err)
+			return exitError
+		}
+		from = snap.Cursor
+	} else if err := daemonlink.AttachOnly(ctx, link, sid, daemonlink.RoleController); err != nil {
 		fmt.Fprintln(errw, "sxh: attach:", err)
 		return exitError
 	}
@@ -641,6 +652,20 @@ func runSetupHooks(ctx context.Context, link daemonlink.Link, caps daemonlink.Ca
 	if err := link.Call(ctx, "hooks.run_setup", map[string]any{"session_id": sid, "trigger": trigger, "session_start": o.initOnly}, &res); err != nil {
 		fmt.Fprintln(errw, "sxh: Setup hooks:", err)
 		return exitError
+	}
+	if o.print {
+		// Claude Code 2.1.358 -p writes nothing of a Setup hook on
+		// stderr, whether it says something or fails (live, parity runs
+		// oddhooks/setup-sys and setup-fail, text and stream-json):
+		// stream-json has the hook's two lines.
+		// A Setup hook that ends with exit code 2 still stops the run in
+		// sxh: Claude Code ignores it and answers the prompt
+		// (oddhooks/setup-block), but nobody watches a print run, and
+		// the hook's author said stop (docs/differences-from-cc.md).
+		res.Messages = nil
+		if res.Ran > 0 {
+			o.setupFrom, o.setupTrigger = &from, trigger
+		}
 	}
 	for _, m := range res.Messages {
 		fmt.Fprintln(errw, term.Sanitize(m, term.Prose))

@@ -650,6 +650,12 @@ commit stamp counts as a development build and never updates itself
   its own. sxh holds the later lines back and gives them with the next
   event or with the notice that the monitor ended. The model reads the
   same lines, grouped differently.
+- **A Setup hook that exits 2 stops a print run** (kept by the
+  integration owner, 2026-12-29, not a decision of the project owner).
+  Claude Code 2.1.358 `-p --init` ignores the exit code and answers the
+  prompt; sxh prints "Setup hook blocked:" with the hook's reason and
+  exits 1, as it does without `-p`. The hook's author said stop, and
+  nobody watches a print run.
 - **The mark of a session from the agents view** (owner decision,
   2026-12-29). Claude Code 2.1.358 writes `@claude · <folder>` in the
   header of a session its agents view started; sxh writes

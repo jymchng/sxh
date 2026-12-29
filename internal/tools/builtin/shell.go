@@ -496,6 +496,14 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		var bg *BackgroundProcess
 		req := t.request(cc, a.Command, opts)
 		req.Argv, req.Description, req.OnExit = run.Argv, a.Description, run.Exited
+		req.OnStart = func(id string) {
+			// The id the command keeps if it moves to the background
+			// (feature tool_output_process_id): a client that says a
+			// command runs for long names the same task from the start,
+			// as Claude Code's stream-json does (task_started, then
+			// task_updated is_backgrounded; live, 2.1.358).
+			emit(map[string]any{"stream": "stdout", "chunk": "", "offset": int64(0), "process_id": id})
+		}
 		res, bg, err = t.cfg.Runner.RunShell(ctx, req)
 		if err == nil && bg != nil {
 			live.flush()

@@ -132,10 +132,44 @@ func TestUnpricedBudgetWarning(t *testing.T) {
 	r := headlessRun{maxBudget: 1, link: link, errw: &errw, budgetWarned: new(bool)}
 	calls, cost := 0, 0.0
 	for i := 0; i < 2; i++ {
-		r.limitHit(context.Background(), usageEvent("t1", "tool_use", 0), "t1", &calls, &cost, nil)
+		r.limitHit(context.Background(), usageEvent("t1", "tool_use", 0), "t1", false, &calls, &cost, nil)
 	}
 	if got := errw.String(); got != want+"\n" {
 		t.Errorf("stderr: %q", got)
+	}
+}
+
+// OWN-122 (a-stream-sequence-oddhooks): a run whose settings turn every
+// hook off starts with Claude Code 2.1.358's system/ui_invalidate line,
+// before the init (parity run oddhooks/disabled).
+func TestUIInvalidateBeforeInitWhenHooksAreOff(t *testing.T) {
+	for _, disabled := range []string{"", "settings", "managed"} {
+		f := daemonlink.NewFake()
+		f.Respond("hooks.list", map[string]any{"hooks": []any{}, "disabled": disabled})
+		var out bytes.Buffer
+		r := headlessRun{link: f, out: &out, errw: io.Discard, sid: "s", format: formatStreamJSON, cc: newCCOut("s"),
+			caps: daemonlink.Capabilities{Features: map[string]bool{"hooks_state": true}}}
+		r.cc.newTurn(func() any { return r.initMessage(context.Background(), state.New()) })
+		r.emit(map[string]any{"type": "assistant"})
+		var subtypes []string
+		for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+			var m map[string]any
+			if json.Unmarshal([]byte(l), &m) != nil {
+				t.Fatalf("line %q", l)
+			}
+			st, _ := m["subtype"].(string)
+			subtypes = append(subtypes, st)
+			if st == "ui_invalidate" && (m["event"] != "ui.render" || m["type"] != "system" || m["session_id"] != "s" || m["uuid"] == nil) {
+				t.Errorf("ui_invalidate line: %v", m)
+			}
+		}
+		want := "init,"
+		if disabled != "" {
+			want = "ui_invalidate,init,"
+		}
+		if got := strings.Join(subtypes, ","); got != want {
+			t.Errorf("disabled %q: lines %q, want %q", disabled, got, want)
+		}
 	}
 }
 
@@ -163,6 +197,24 @@ func TestHookStreamLines358(t *testing.T) {
 	if got := lines(); len(got) != 1 || got[0]["subtype"] != "informational" || got[0]["content"] != "PreToolUse:Bash says: a system message" || got[0]["level"] != "notice" {
 		t.Errorf("systemMessage: %v", got)
 	}
+	// Nor is what a hook that ran in the background says
+	// (oddhooks/pre-async-slow).
+	r.ccHook(hook(`{"event":"PreToolUse","tool":"Bash","system_message":"later","background":true}`))
+	if got := lines(); len(got) != 0 {
+		t.Errorf("a background hook's systemMessage: %v", got)
+	}
+	// What a SessionStart or Setup hook says is not written, and its
+	// two lines stay together before the init (a-stream-sequence-oddhooks,
+	// parity runs oddhooks/start-ctx and setup-sys).
+	inits := 0
+	r.cc.newTurn(func() any { inits++; return map[string]any{"type": "system", "subtype": "init"} })
+	r.ccHook(hook(`{"event":"SessionStart","system_message":"start sys","stdout":"{}"}`))
+	r.ccHook(hook(`{"event":"Setup","matcher":"init","system_message":"setup sys"}`))
+	if got := lines(); len(got) != 4 || inits != 0 || got[0]["subtype"] != "hook_started" || got[1]["subtype"] != "hook_response" ||
+		got[2]["hook_name"] != "Setup:init" || got[3]["subtype"] != "hook_response" {
+		t.Errorf("SessionStart and Setup systemMessage: %v (init written %d times)", got, inits)
+	}
+	r.cc.initDone, r.cc.init = true, nil
 	r.ccHook(hook(`{"event":"PreToolUse","tool":"Bash","stopped":true}`))
 	if r.cc.hookStopped != "hook_stopped" {
 		t.Errorf("PreToolUse continue false: %q", r.cc.hookStopped)

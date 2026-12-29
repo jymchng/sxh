@@ -31,6 +31,11 @@ func Canonical(model string) string {
 	return m
 }
 
+// WithoutDate is model without the date a dated id ends in
+// ("claude-3-5-haiku-20241022" → "claude-3-5-haiku"); anything else is
+// returned as it is.
+func WithoutDate(model string) string { return dateTail.ReplaceAllString(model, "") }
+
 // mediumDefaultEffort are the models Claude Code 2.1.339 sends "medium"
 // when no effort is chosen (parity harness, 2026-12-09: claude-opus-5-5,
 // claude-sonnet-5-5 and claude-haiku-5-5 get "medium", claude-sonnet-4-6
