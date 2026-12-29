@@ -132,8 +132,16 @@ Gl = lambda **k: ("Glob", k)
 sfiles = dict(files); sfiles.update({"a.go": "package a\n\nfunc Alpha() {}\n// alpha\n", "b.md": "# Alpha\nalpha beta\n", ".hidden/h.txt": "alpha hidden\n",
               "node_modules/m/x.js": "alpha mod\n", ".gitignore": "ignored.txt\n", "ignored.txt": "alpha ignored\n", "sub/deep/z.txt": "zeta alpha\n",
               "we[ird].txt": "alpha bracket\n", "UP.TXT": "ALPHA upper\n"})
+# The search results are ordered by modification time: every file gets a
+# fixed one, so that the order does not depend on how fast the files were
+# written. Three groups share a time on purpose: Glob lists such files in
+# the order their folders list them, Grep's file list by name.
+stimes = [[".gitignore"], [".hidden/h.txt"], ["UP.TXT"], ["a.go"], ["b.md"], ["crlf.txt"], ["ignored.txt"], ["node_modules/m/x.js"],
+          ["notes.txt", "sub/inner.txt", "sub/deep/z.txt"], ["sp ace.txt"], ["unicode-é.txt"], ["we[ird].txt"],
+          ["latin1.txt", "bom.txt", "nul.txt"], ["long.txt"], ["locked.txt"], ["nonl.txt"], ["utf16.txt", "mixed.txt", "empty.txt"]]
+ssetup = setup[:-len("echo ok")] + "; ".join("touch -d @%d %s" % (1767225600 + 60 * i, " ".join("'%s'" % f for f in g)) for i, g in enumerate(stimes)) + "; echo ok"
 scen("oddsearch", "Grep and Glob on unusual patterns and arguments.", [
-    B(setup),
+    B(ssetup),
     G(pattern="alpha"), G(pattern="("), G(pattern="alpha", path=W + "/notes.txt"), G(pattern="alpha", path=W + "/nope"), G(pattern="alpha", path="sub"),
     G(pattern="alpha", type="bogus"), G(pattern="alpha", type="go"), G(pattern="alpha", output_mode="bogus"), G(pattern="alpha", output_mode="content"),
     G(pattern="alpha", output_mode="count"), G(pattern="alpha", glob="*.{go,md}"), G(pattern="alpha", glob="!*.go"), G(pattern="alpha", glob="sub/**"),

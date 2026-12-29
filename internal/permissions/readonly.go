@@ -795,7 +795,52 @@ func runsUnasked(q Query, rs RuleSet, floor string) bool {
 // is left to the shell to expand. `echo $HOME` runs without a rule but
 // counts as may_change; `ls /etc`, refused for its path, counts as
 // read_only (live, parity scenario oddkinds).
+//
+// A command whose last single quote is not closed counts as it would
+// with the quote closed at its end: Claude Code reads `echo 'unterminated`
+// and `cat 'notes.txt` as read-only and runs them without a rule (the
+// shell then refuses them: unexpected EOF). This is for the count alone:
+// sxh asks before such a command.
 func ReadOnlyShellKind(cmd string) bool {
+	if openSingleQuote(cmd) {
+		cmd += "'"
+	}
 	p := parseShell(cmd)
 	return !p.Opaque && readOnlyParse(cmd, p)
+}
+
+// openSingleQuote reports a command that ends inside a single-quoted
+// string.
+func openSingleQuote(cmd string) bool {
+	const (
+		plain = iota
+		single
+		double
+	)
+	state := plain
+	for i := 0; i < len(cmd); i++ {
+		switch c := cmd[i]; state {
+		case single:
+			if c == '\'' {
+				state = plain
+			}
+		case double:
+			switch c {
+			case '\\':
+				i++
+			case '"':
+				state = plain
+			}
+		default:
+			switch c {
+			case '\\':
+				i++
+			case '\'':
+				state = single
+			case '"':
+				state = double
+			}
+		}
+	}
+	return state == single
 }

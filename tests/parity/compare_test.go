@@ -219,3 +219,18 @@ func TestRunZone(t *testing.T) {
 		}
 	}
 }
+
+// CronCreate's result names the job's random id and its next run, a
+// minute that depends on when the run reached the call: neither is
+// compared, the words around them are.
+func TestCronResultNormalized(t *testing.T) {
+	n := &normalizer{}
+	a := n.text("Scheduled one-shot task ce9e7c63 (* * * * *). Next run: Dec 29 9:38am. Session-only (x). It will fire once then auto-delete.")
+	b := n.text("Scheduled one-shot task a462bc50 (* * * * *). Next run: Dec 9 12:39pm. Session-only (x). It will fire once then auto-delete.")
+	if a != b || !strings.Contains(a, "task <job> (* * * * *). Next run: <when>. Session-only") {
+		t.Errorf("%q\n%q", a, b)
+	}
+	if c := n.text("Scheduled recurring task a462bc50 (*/5 * * * *). Next run: Dec 9 12:39pm."); c == b || !strings.Contains(c, "recurring task <job> (*/5") {
+		t.Errorf("another schedule reads the same: %q", c)
+	}
+}

@@ -148,6 +148,24 @@ func (o *OutputReader) Drain() {
 	}
 }
 
+// End makes the output end with the process itself: what is in the
+// pipes now is delivered, what descendants that still hold them write
+// later is read and dropped, and the read ends are closed once every
+// writer closed its own, so that such a descendant is neither blocked
+// nor ended by a closed pipe. It returns at once.
+//
+// Claude Code 2.1.358 gives a command its output file directly and
+// makes the result when the shell exits: a job the shell leaves running
+// (`sh -c ls &`, `time sleep 0.1 &`) adds nothing to the result and
+// keeps writing to the file (live, parity runs oddbg5 and oddbg7).
+func (o *OutputReader) End() {
+	o.Stop()
+	go func() {
+		o.Wait()
+		o.Close()
+	}()
+}
+
 // Wait waits until every source ended.
 func (o *OutputReader) Wait() { o.wg.Wait() }
 

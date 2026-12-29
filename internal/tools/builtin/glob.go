@@ -193,7 +193,8 @@ func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools
 // ripgrep's --glob does (gitignore syntax: a pattern without a slash
 // matches a name at any depth, one with a slash is anchored at root),
 // hidden files included, no ignore file applied, symbolic links not
-// followed, oldest modification first. stopped: ctx ended the walk, with
+// followed, oldest modification first, files of one time in the order
+// their folders list them. stopped: ctx ended the walk, with
 // what it had found.
 func globFiles(ctx context.Context, root, pattern string) (_ []string, stopped bool, _ error) {
 	st, err := os.Stat(root)
@@ -210,7 +211,10 @@ func globFiles(ctx context.Context, root, pattern string) (_ []string, stopped b
 	}
 	var hits []hit
 	n := 0
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	// Files of one modification time keep the order of the walk, which is
+	// the folders' own order (ripgrep's --sort=modified is a stable sort
+	// of an unsorted walk: Claude Code 2.1.358, live, oddsearch).
+	_ = walkDirOrder(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // an unreadable folder is skipped
 		}
@@ -264,4 +268,45 @@ func newGlobOverride(root, pattern string) *globSet {
 		gs.whitelists = 1
 	}
 	return gs
+}
+
+// walkDirOrder is filepath.WalkDir without its sorting: the entries of a
+// folder come in the order the folder lists them (readdir), a folder's
+// contents right after it, as ripgrep's single-threaded walk gives them.
+func walkDirOrder(root string, fn fs.WalkDirFunc) error {
+	err := walkDirOrderIn(root, fn)
+	if err == filepath.SkipAll || err == filepath.SkipDir {
+		return nil
+	}
+	return err
+}
+
+func walkDirOrderIn(dir string, fn fs.WalkDirFunc) error {
+	f, err := os.Open(dir)
+	if err != nil {
+		if err = fn(dir, nil, err); err == filepath.SkipDir {
+			return nil
+		}
+		return err
+	}
+	entries, _ := f.ReadDir(-1) // what could be read of it
+	_ = f.Close()
+	for _, d := range entries {
+		p := filepath.Join(dir, d.Name())
+		if err := fn(p, d, nil); err != nil {
+			if err == filepath.SkipDir && d.IsDir() {
+				continue
+			}
+			if err == filepath.SkipDir {
+				return nil // the rest of this folder
+			}
+			return err
+		}
+		if d.IsDir() {
+			if err := walkDirOrderIn(p, fn); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
