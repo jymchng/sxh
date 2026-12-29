@@ -199,3 +199,23 @@ func TestGoldenQuestionCountdown(t *testing.T) {
 func setQuestionTimeout(f *fixture, v string) {
 	f.m.prefs = f.m.prefs.With(prefs.QuestionTimeout, v)
 }
+
+// TestTextDeltaBeforeTheAnswerEvent: sxh-daemon sends text deltas and
+// durable events on two subscriptions that may interleave
+// (internal/server/subscribe.go), so the text of the model's next
+// response can reach the TUI before the event that resolves the
+// question. The pane stays until that event and closes with it.
+func TestTextDeltaBeforeTheAnswerEvent(t *testing.T) {
+	f := afkFixture(t)
+	f.turnStarted("turn-1", "pick a colour")
+	twoQuestions(f, "int-1", true)
+	f.mustContain("Choose red.")
+	f.emit(f.eph("message.delta", map[string]any{"turn_id": "turn-1", "delta": "Using blue.\n"}))
+	if s := f.screen(); !strings.Contains(s, "Using blue.") || !strings.Contains(s, "Choose red.") {
+		t.Fatalf("the delta before the answer event: want the text and the pane:\n%s", s)
+	}
+	afkAnswered(f, "int-1", map[string]any{"Which colour do you prefer?": "Blue"}, true)
+	if s := f.screen(); !strings.Contains(s, "Using blue.") || strings.Contains(s, "Choose red.") {
+		t.Fatalf("after the answer event: want the text and no pane:\n%s", s)
+	}
+}
