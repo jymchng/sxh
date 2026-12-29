@@ -4488,6 +4488,11 @@ func (h *Hub) activityOf(e *Entry, grp Group, key string, now time.Time) string 
 		return filepath.Base(filepath.Clean(e.WorkspacePath))
 	case e.fresh:
 		return "send a prompt to start"
+	case e.awaiting && e.SessionID != h.o.CameFrom:
+		// The session moved earlier, seen again after a visit to
+		// another one: Claude Code 2.1.358 (live, twice) reads what its
+		// job needs there, where it read the last answer before.
+		return "send a prompt to start"
 	}
 	return activityText(e, grp)
 }

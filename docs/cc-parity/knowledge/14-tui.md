@@ -1421,6 +1421,7 @@ Compared live on 2026-12-28, Claude Code 2.1.358 beside sxh (tmux, parity stub, 
   - on the header of `Needs input`, whose only row is the session one came from, the footer has `ctrl+x to remove all`; sxh leaves it out for a group that holds only its own session;
   - a background session opened from the view has `@claude · <folder>` in its header's third row and a `※ recap: … (turn off recaps in /config)` row after a turn that ended while nobody watched; sxh has neither (what `@claude` names was not established; the recap is written by Claude Code's background service).
 - sxh's own columns and header in this view (`shared`, `· sxh-daemon v<version>`, the folder on its own row) are recorded in "Second round, sessions".
+- The five points above, and the bypass and don't-ask views, were taken up in the sessions' fifth round: [06-agents-and-background.md](06-agents-and-background.md), "Fifth round, sessions (OWN-122)" (a bypass view hands its mode on in Claude Code, and now in sxh).
 
 ### Subagents
 

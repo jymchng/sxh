@@ -217,8 +217,8 @@ func TestEarlierMovedSessionStillAwaits(t *testing.T) {
 		t.Fatalf("the earlier moved session is not under Needs input:\n%s", out)
 	}
 	for _, l := range strings.Split(out, "\n") {
-		if strings.Contains(l, "hello") && !strings.HasSuffix(strings.TrimSpace(l), " 4m") {
-			t.Fatalf("its age does not count from the move: %q", l)
+		if strings.Contains(l, "hello") && (!strings.HasSuffix(strings.TrimSpace(l), " 4m") || !strings.Contains(l, "send a prompt to start")) {
+			t.Fatalf("its age does not count from the move, or its text is not what it needs: %q", l)
 		}
 	}
 	if other := strings.Index(out, "went on"); done < 0 || other < done {
