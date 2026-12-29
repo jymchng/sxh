@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"encoding/json"
-	"github.com/sxh-io/sxh/internal/bundledskills"
 	"regexp"
 	"slices"
 	"strconv"
