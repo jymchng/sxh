@@ -210,6 +210,9 @@ type Facts struct {
 	// Starting: a background session in its first turn, which has said
 	// and done nothing yet: the row reads StartingText, not the prompt.
 	Starting bool
+	// BackgroundJob: the session was started as a background job
+	// (`sxh --bg`, a task of an agents view).
+	BackgroundJob bool
 	// Job is the job state of a session whose latest turn ended (nil: the
 	// overview's own rules decide).
 	Job *JobFacts
@@ -319,6 +322,12 @@ type OverviewEntry struct {
 	// {async, job}, feature shell_terminal): its row opens the job's
 	// output, and a reply is the job's input.
 	ShellJob bool `json:"shell_job,omitempty"`
+	// BackgroundJob marks a session started as a background job: by
+	// `sxh --bg` or as a task of an agents view (feature
+	// overview_background_job). A hub tells by it a job that waits for
+	// its first prompt from a session of a terminal nothing was typed
+	// in, which it does not list (Claude Code lists jobs only).
+	BackgroundJob bool `json:"background_job,omitempty"`
 	// Cleared marks a session a /clear replaced that ran nothing since
 	// (feature overview_cleared): hubs do not list it, as Claude Code's
 	// /clear keeps one row. ClearedFrom, on the session the /clear
@@ -657,7 +666,7 @@ func BuildOverview(facts []Facts) []OverviewEntry {
 			Shell: f.Shell, HubHolder: f.HubHolder, ShellJob: f.ShellJob, Intent: f.Intent,
 			Cleared: f.Cleared, ClearedFrom: f.ClearedFrom, Removed: f.Removed,
 			StartError: f.StartError, Job: f.Job, Busy: f.Busy > 0, BackgroundShells: f.BackgroundShells,
-			PendingCommand: f.PendingCommand,
+			PendingCommand: f.PendingCommand, BackgroundJob: f.BackgroundJob,
 		}
 		if f.StartError != "" {
 			e.StartPrompt = f.StartPrompt

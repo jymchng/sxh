@@ -164,6 +164,23 @@ func (m *Model) loadDrafts() {
 	}
 }
 
+// SavedDrafts are the sessions drafts.json keeps an unsent draft or a
+// stash for (read from the file: other sessions than the composer's
+// own too).
+func (m *Model) SavedDrafts() map[string]bool {
+	out := map[string]bool{}
+	path := m.draftsPath()
+	if path == "" {
+		return out
+	}
+	for id, rec := range readDrafts(path) {
+		if !rec.Draft.empty() || !rec.Stash.empty() {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 // SaveDraft writes the unsent draft and the stash of the session to
 // drafts.json (the app calls it on exit and when it switches sessions).
 func (m *Model) SaveDraft() error { return m.saveDraftsWith(true) }

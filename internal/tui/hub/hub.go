@@ -156,6 +156,13 @@ type (
 		// session runs with Args (a "/name args" task chosen from the "/"
 		// menu, as Claude Code 2.1.341's agents view starts one).
 		Command, Args string
+		// Agent is the agent the task's leading "@name" (or
+		// "@agent-name") names, one of the view's "@" menu; Text is the
+		// task without it. Claude Code 2.1.358's view starts such a
+		// task as `--agent name` (live, captures
+		// cc-2.1.358/session-marks: job template rev, prompt "zwait
+		// eight" for "@rev zwait eight").
+		Agent string
 	}
 	// ReplyIntent sends peek reply text: Mode is "steer" (running),
 	// "queue" (busy, no steering), "submit" (idle), "shell" (a `!`
@@ -311,6 +318,14 @@ type Options struct {
 	// given at creation (Entry.NameSource, feature session_name_source).
 	// Without it every name counts as the user's for Ctrl+R.
 	NameSource bool
+	// BackgroundJobs: the daemon marks the sessions started as
+	// background jobs (Entry.BackgroundJob, feature
+	// overview_background_job): a terminal's session nothing was typed
+	// in is then not listed (unlisted).
+	BackgroundJobs bool
+	// HasDraft reports that this client keeps a draft for the session
+	// (nil: none known): such a session stays listed.
+	HasDraft func(sessionID string) bool
 	// Intent: the daemon reports each session's first prompt
 	// (Entry.Intent, feature overview_intent). Rows are then labelled as
 	// Claude Code labels them: a real name, else the first three words
@@ -594,7 +609,11 @@ func New(o Options) *Hub {
 var hubCommandNames = map[string]bool{"mode": true, "isolate": true, "new": true}
 
 // SetAgents gives the "@" completion its agents (agent.definitions.list).
-func (h *Hub) SetAgents(list []composer.Mention) { h.agents, h.agentsSet = list, true }
+// A menu already open on "@" gets them at once.
+func (h *Hub) SetAgents(list []composer.Mention) {
+	h.agents, h.agentsSet = list, true
+	h.syncMentions()
+}
 
 // SetNewSessionModel names what new sessions start with once the model
 // list is read: a view opened before it (`sxh agents`) had no model and
@@ -800,6 +819,9 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 		}
 		delete(h.starting, e.SessionID)
 		e.fresh = h.o.Intent && !fallback && neverPrompted(&e)
+		if h.unlisted(&e) {
+			continue
+		}
 		e.working = h.o.Working && !fallback
 		e.awaiting = h.o.Moved && !h.o.Root && e.SessionID == h.o.CameFrom && !e.fresh && e.Status == StatusIdle && e.TurnID != ""
 		if at, ok := h.o.MovedEarlier[e.SessionID]; ok && e.SessionID != h.o.CameFrom && !e.fresh && e.Status == StatusIdle &&
@@ -2093,6 +2115,9 @@ func (h *Hub) dispatch(attach bool) tea.Cmd {
 	if in.Workspace == "" {
 		in.Workspace = h.def.Workspace
 	}
+	if !shell && in.Command == "" {
+		in.Agent, in.Text = h.dispatchAgent(in.Text)
+	}
 	if !shell && len([]rune(in.Text)) < minTask {
 		h.restore(text)
 		h.say(tooShort)
@@ -2142,6 +2167,27 @@ func (h *Hub) dispatchWorkspace(text string) (string, string) {
 		if known[p] {
 			rest := strings.TrimSpace(strings.Join(append(append([]string{}, words[:i]...), words[i+1:]...), " "))
 			return p, rest
+		}
+	}
+	return "", text
+}
+
+// dispatchAgent takes the agent a task starts with: "@rev task" or
+// "@agent-rev task" gives ("rev", "task") when rev is an agent of the
+// "@" menu; ("", text) otherwise.
+func (h *Hub) dispatchAgent(text string) (string, string) {
+	first, rest, _ := strings.Cut(text, " ")
+	if !strings.HasPrefix(first, "@") || strings.TrimSpace(rest) == "" {
+		return "", text
+	}
+	name := strings.TrimPrefix(first, "@")
+	for _, a := range h.agents {
+		known := a.Label
+		if known == "" {
+			known = strings.TrimPrefix(a.Value, "agent-")
+		}
+		if known != "" && (name == known || name == "agent-"+known) {
+			return known, strings.TrimSpace(rest)
 		}
 	}
 	return "", text

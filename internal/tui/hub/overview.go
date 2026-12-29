@@ -165,6 +165,12 @@ type Entry struct {
 	// job.
 	StartError  string `json:"start_error,omitempty"`
 	StartPrompt string `json:"start_prompt,omitempty"`
+	// PendingCommand is the first slash command kept for the session
+	// until a client opens it (feature hub_commands).
+	PendingCommand string `json:"pending_command,omitempty"`
+	// BackgroundJob: started by `sxh --bg` or as an agents view's task
+	// (feature overview_background_job).
+	BackgroundJob bool `json:"background_job,omitempty"`
 	// Job is the session's job state (feature overview_working).
 	Job *JobState `json:"job_state,omitempty"`
 	// Busy: background agents or teammates of the session are at work
@@ -287,6 +293,34 @@ func named(e *Entry) bool {
 func neverPrompted(e *Entry) bool {
 	return e.Kind != "subagent" && e.Kind != "fork" && e.ForkedFrom == "" && e.TurnID == "" && e.Shell == nil &&
 		e.QueuedTurns == 0 && e.Intent == "" && e.Status == StatusIdle
+}
+
+// unlisted reports a session the view does not list: one of a terminal
+// that nothing was ever typed in. Claude Code 2.1.358's view lists jobs,
+// and a session left without a prompt is none (live, OWN-129: `claude`
+// started and left, then `claude agents`: no row; sxh listed `new
+// session  send a prompt to start` under Needs input for each).
+//
+// Only where nothing is lost by it. The row stays for a session a
+// client is attached to (the one this view was opened from too), one
+// the person named, one with a draft kept by this client, with a
+// message or command waiting, with a child, for a background job that
+// waits for its first prompt (`sxh --bg` without one: Claude Code lists
+// it so), for the session that follows a /clear, and whenever the
+// daemon does not tell jobs from terminal sessions. The session itself
+// is not touched: `sxh --resume` still finds it.
+func (h *Hub) unlisted(e *Entry) bool {
+	if !h.o.BackgroundJobs || !e.fresh || e.BackgroundJob || e.AttachedClients > 0 || h.mine(e.SessionID) {
+		return false
+	}
+	if e.NameSource == "user" || (!h.o.NameSource && strings.TrimSpace(e.Name) != "") {
+		return false
+	}
+	if e.QueuedMessages > 0 || e.PendingCommand != "" || e.Children > 0 || e.ClearedFrom != "" || e.StartError != "" ||
+		e.PendingApprovals > 0 || e.PendingInteractions > 0 {
+		return false
+	}
+	return h.o.HasDraft == nil || !h.o.HasDraft(e.SessionID)
 }
 
 // intentOf is the text a row is labelled after, Claude Code's job

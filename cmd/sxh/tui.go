@@ -993,7 +993,7 @@ func launch(o *options) int {
 		hubRows.WaitFor(hubOverviewWait)
 	}
 	info, err := app.Run(runCtx, app.Options{
-		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o),
+		Link: link, Caps: caps, Role: daemonlink.Role(o.role), Snapshot: snap, LaunchEnviron: launchEnviron(o), StartAs: startAsAgent,
 		ModeFromFlag: o.permModeFlag,
 		Term:         tcaps, Theme: th, Keys: keys, Motion: motion,
 		Header: header, HistoryPath: filepath.Join(cfgDir, sxhhome.HistoryFile), NoHistory: o.noPersist, Unsaved: unsaved,

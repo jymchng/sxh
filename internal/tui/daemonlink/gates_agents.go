@@ -50,6 +50,9 @@ const (
 	// background_shells) and turn.cancel takes stop (Ctrl+X on a
 	// working row: the session reads stopped).
 	GateOverviewWorking Gate = "overview_working" // feature overview_working
+	// GateOverviewBackgroundJob: session.overview marks the sessions
+	// started as background jobs (background_job).
+	GateOverviewBackgroundJob Gate = "overview_background_job" // feature overview_background_job
 )
 
 func init() {
@@ -80,4 +83,5 @@ func init() {
 	RegisterGate(GateOverviewIntent, nil)
 	RegisterGate(GateOverviewRemoved, []string{"session.update"})
 	RegisterGate(GateOverviewWorking, []string{"turn.cancel"})
+	RegisterGate(GateOverviewBackgroundJob, nil)
 }
