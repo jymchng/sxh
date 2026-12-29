@@ -37,8 +37,10 @@ func contentParts(server, dir string, content []mcp.Content) []tools.Part {
 				tools.Part{Type: tools.PartImage, MediaType: r.MimeType, Data: r.Blob})
 			continue
 		}
-		// A block that says nothing is not sent: the Anthropic API
-		// refuses a text block that is empty or white space alone.
+		// A text that is empty or white space alone is not sent: the
+		// Anthropic API refuses such a text block, and the adapter
+		// leaves it out (anthropic.resultBlocks). Claude Code 2.1.358
+		// sends it: known difference a-mcp-empty-text-block.
 		if text := blockText(server, dir, c); strings.TrimSpace(text) != "" {
 			parts = append(parts, tools.Part{Type: tools.PartText, Text: text})
 		}

@@ -86,10 +86,10 @@ func TestMCPCallResultShapes(t *testing.T) {
 	if len(res.Parts) != 2 || res.Parts[0].Text != "[Resource from odd at file:///p.png] " || res.Parts[1].Type != tools.PartImage || res.Parts[1].Data != onePixelPNG {
 		t.Errorf("picture resource: %+v", res.Parts)
 	}
-	// Links to resources are listed, and blocks that say nothing are
+	// Links to resources are listed, and a text that says nothing is
 	// not sent.
 	res = callResultIn("odd", "link", dir, mcp.CallResult{Content: []mcp.Content{
-		{Type: "resource_link", URI: "file:///y.txt", Name: "y.txt"}, text(""), text("  \n "),
+		{Type: "resource_link", URI: "file:///y.txt", Name: "y.txt"}, text(""),
 		{Type: "resource_link", URI: "https://example.com/z", Name: "z", Title: "Zed", MimeType: "text/html", Description: "d"},
 	}}, nil)
 	links, _ := json.Marshal(res.Data[DataMCPResourceLinks])
@@ -98,6 +98,10 @@ func TestMCPCallResultShapes(t *testing.T) {
 	}
 	if len(res.Parts) != 2 || res.Parts[0].Text != "[Resource link: y.txt] file:///y.txt" || res.Parts[1].Text != "[Resource link: z] https://example.com/z (d)" {
 		t.Errorf("link parts: %+v", res.Parts)
+	}
+	res = callResultIn("odd", "ws", dir, mcp.CallResult{Content: []mcp.Content{text("  \n "), text(" padded ")}}, nil)
+	if len(res.Parts) != 1 || res.Parts[0].Text != " padded " {
+		t.Errorf("white space: %+v", res.Parts)
 	}
 }
 
