@@ -3,7 +3,9 @@ package extmodule
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
 )
 
@@ -36,5 +38,77 @@ func TestFailedMCPServersNotice(t *testing.T) {
 	order := failedMCPServersOrder
 	if order <= agent.NoticeOrderDeferred || order >= agent.NoticeOrderAgents {
 		t.Errorf("order %d", order)
+	}
+}
+
+// OWN-122: a server whose connection attempt ran into the start limit
+// and is tried again is "still connecting" for the model, as in Claude
+// Code 2.1.358 (live, parity run mcphang), not "failed".
+func TestStartTimedOutIsStillConnecting(t *testing.T) {
+	retry := time.Now().Add(time.Minute)
+	for _, c := range []struct {
+		st   mcp.State
+		want bool
+	}{
+		{mcp.State{Status: mcp.StatusFailed, Error: "context deadline exceeded", NextRetry: retry}, true},
+		{mcp.State{Status: mcp.StatusFailed, Error: "connection timed out after 3000ms", NextRetry: retry}, true},
+		{mcp.State{Status: mcp.StatusFailed, Error: "context deadline exceeded"}, false},
+		{mcp.State{Status: mcp.StatusFailed, Error: "mcp: connection closed: server process exited", NextRetry: retry}, false},
+		{mcp.State{Status: mcp.StatusConnected, NextRetry: retry, Error: "timed out"}, false},
+	} {
+		if got := startTimedOut(c.st); got != c.want {
+			t.Errorf("%+v: %v", c.st, got)
+		}
+	}
+	text := connectingMCPServersText([]string{"a", "hang"})
+	if !strings.HasPrefix(text, "The following MCP servers are still connecting — their tools (typically named mcp__<server>__*) are not yet available but will appear shortly:\na\nhang\n\nIf the user's request might be served") ||
+		!strings.HasSuffix(text, "Do not report a capability as unavailable without first searching.") {
+		t.Errorf("text %q", text)
+	}
+}
+
+// OWN-122: the server that ran into the start limit is passed over in
+// the request that first sees it (it is told as still connecting there)
+// and is told as failed, with Claude Code's line, in the requests after
+// it, once (live 2.1.358, parity run mcphang/search).
+func TestFailedServersStep(t *testing.T) {
+	retry := time.Now().Add(time.Minute)
+	hang := mcp.State{Name: "hang", Status: mcp.StatusFailed, Error: "context deadline exceeded", NextRetry: retry}
+	dead := mcp.State{Name: "dead", Status: mcp.StatusFailed, Error: "mcp: connection closed: server process exited"}
+	told := map[string]bool{"hang": true}
+	if text, st := failedServersStep([]mcp.State{hang}, "", nil, 5*time.Second); text != "" || st != "" {
+		t.Fatalf("first request: text %q, state %q", text, st)
+	}
+	text, st := failedServersStep([]mcp.State{hang}, "", told, 5*time.Second)
+	if !strings.Contains(text, "\nhang (CONNECT_TIMEOUT): \"MCP server hang connection timed out after 5000ms\"\n") {
+		t.Fatalf("second request: %q", text)
+	}
+	if text, st2 := failedServersStep([]mcp.State{hang}, st, told, 5*time.Second); text != "" || st2 != st {
+		t.Fatalf("third request tells it again: %q (state %q, was %q)", text, st2, st)
+	}
+	// The pool tries it again meanwhile: told as failed all the same,
+	// once; a server that connects for the first time is not.
+	again := mcp.State{Name: "hang", Status: mcp.StatusConnecting, Restarts: 1}
+	text, st = failedServersStep([]mcp.State{again}, "", told, 5*time.Second)
+	if !strings.Contains(text, "hang (CONNECT_TIMEOUT)") {
+		t.Fatalf("second request while it is tried again: %q", text)
+	}
+	if text, _ := failedServersStep([]mcp.State{hang}, st, told, 5*time.Second); text != "" {
+		t.Fatalf("told again after the next attempt failed: %q", text)
+	}
+	if text, st := failedServersStep([]mcp.State{{Name: "hang", Status: mcp.StatusConnecting}}, "", told, 5*time.Second); text != "" || st != "" {
+		t.Fatalf("a server connecting for the first time: %q %q", text, st)
+	}
+	// Another kind of failure is told at once, the timed-out one after it.
+	text, st = failedServersStep([]mcp.State{dead, hang}, "", nil, 30*time.Second)
+	if !strings.Contains(text, "dead (CONNECTION_CLOSED)") || strings.Contains(text, "hang") {
+		t.Fatalf("first request with a dead server: %q", text)
+	}
+	text, _ = failedServersStep([]mcp.State{dead, hang}, st, told, 30*time.Second)
+	if !strings.Contains(text, "dead (CONNECTION_CLOSED)") || !strings.Contains(text, "hang (CONNECT_TIMEOUT): \"MCP server hang connection timed out after 30000ms\"") {
+		t.Fatalf("second request with a dead server: %q", text)
+	}
+	if text, st := failedServersStep(nil, "", nil, time.Second); text != "" || st != "" {
+		t.Fatalf("nothing failed: %q %q", text, st)
 	}
 }

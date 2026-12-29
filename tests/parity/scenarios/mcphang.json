@@ -31,5 +31,87 @@
         }
       }
     ]
-  }
+  },
+  "variants": [
+    {
+      "name": "t5",
+      "modes": [
+        "stream-json"
+      ],
+      "env": {
+        "MCP_TIMEOUT": "5000"
+      }
+    },
+    {
+      "name": "t60",
+      "modes": [
+        "stream-json"
+      ],
+      "env": {
+        "MCP_TIMEOUT": "60000"
+      }
+    },
+    {
+      "name": "search",
+      "modes": [
+        "stream-json"
+      ],
+      "env": {
+        "MCP_TIMEOUT": "5000"
+      },
+      "prompt": "parity mcphang search: go",
+      "script": {
+        "rules": [
+          {
+            "name": "s0",
+            "match": {
+              "prompt": "parity mcphang search",
+              "step": 0
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "ToolSearch",
+                  "input": {
+                    "query": "hang"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "name": "s1",
+            "match": {
+              "prompt": "parity mcphang search",
+              "step": 1
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "tool_use",
+                  "name": "mcp__hang__anything",
+                  "input": {}
+                }
+              ]
+            }
+          },
+          {
+            "name": "s2",
+            "match": {
+              "prompt": "parity mcphang search"
+            },
+            "reply": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "answered"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
 }

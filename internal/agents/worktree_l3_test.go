@@ -636,3 +636,67 @@ func TestExitWorktreeRefusesWhileAnotherSessionIsThere(t *testing.T) {
 		t.Fatalf("the worktree is still there: %v", err)
 	}
 }
+
+// A session that leaves a worktree another live session still works in
+// leaves the lock in place; the last one out releases it.
+func TestExitWorktreeKeepsTheLockForAnotherSession(t *testing.T) {
+	h := start(t, allowTools)
+	gitRepo(t, h.ws)
+	root := realPath(t, h.ws)
+	wt := filepath.Join(root, ".sxh-worktrees", "shared")
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "enter", Match: "^enter$", Steps: []fake.ScriptStep{
+			calls(toolCall("e1", "EnterWorktree", map[string]any{"name": "shared"})),
+			text("in"),
+		}},
+		{Name: "leave", Match: "^leave$", Steps: []fake.ScriptStep{
+			calls(toolCall("x1", "ExitWorktree", map[string]any{"action": "keep"})),
+			text("out"),
+		}},
+	}})
+	first := h.session("first", "controller")
+	h.waitTurn(first, h.submit(first, "enter"), "COMPLETED")
+	second := h.session("second", "controller")
+	h.waitTurn(second, h.submit(second, "enter"), "COMPLETED")
+	locked := func() bool {
+		_, l := wtlock.State(h.ctx, root, wt)
+		return l
+	}
+	if !locked() {
+		t.Fatal("not locked after two sessions entered")
+	}
+	h.waitTurn(first, h.submit(first, "leave"), "COMPLETED")
+	if !locked() {
+		t.Fatal("the first session's exit released the lock while the second is still in the worktree")
+	}
+	h.waitTurn(second, h.submit(second, "leave"), "COMPLETED")
+	if locked() {
+		t.Fatal("the last session's exit left the lock")
+	}
+}
+
+// A session told that its directory is no git repository is refused a
+// worktree also after `git init` there: Claude Code 2.1.358 looks once
+// (live, auto-worktree's first run), and what the environment said
+// stands (announcedRepo).
+func TestEnterWorktreeAfterGitInitMidSession(t *testing.T) {
+	h := start(t, allowTools)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "hello", Match: "^hello$", Steps: []fake.ScriptStep{text("hi")}},
+		{Name: "enter", Match: "^enter$", Steps: []fake.ScriptStep{
+			calls(toolCall("e1", "EnterWorktree", map[string]any{"name": "late"})),
+			text("done"),
+		}},
+	}})
+	sid := h.session("late", "controller")
+	h.waitTurn(sid, h.submit(sid, "hello"), "COMPLETED")
+	gitRepo(t, h.ws)
+	h.waitTurn(sid, h.submit(sid, "enter"), "COMPLETED")
+	res := allToolResults(h.d.Fake())
+	if !strings.Contains(res, "Cannot create a worktree: not in a git repository and no WorktreeCreate hooks are configured.") {
+		t.Fatalf("EnterWorktree after git init answered:\n%s", res)
+	}
+	if _, err := os.Stat(filepath.Join(realPath(t, h.ws), ".sxh-worktrees", "late")); err == nil {
+		t.Fatal("a worktree was made")
+	}
+}

@@ -1,0 +1,18 @@
+$ claude -p hi --mcp-config hang only
+init after about 32s [{"name": "hang", "status": "failed", "source": "dynamic"}]
+result after about 33s success
+$ claude -p hi --mcp-config init after 3 s
+init after about 6s [{"name": "s3", "status": "connected", "source": "dynamic"}]
+result after about 6s success
+$ claude -p hi --mcp-config init after 8 s
+init after about 11s [{"name": "s8", "status": "connected", "source": "dynamic"}]
+result after about 11s success
+$ claude -p hi --mcp-config fast and init after 8 s
+init after about 10s [{"name": "s8", "status": "connected", "source": "dynamic"}, {"name": "s0", "status": "connected", "source": "dynamic"}]
+result after about 10s success
+$ claude -p hi --mcp-config hang only, MCP_TIMEOUT=2000
+init after about 4s [{"name": "hang", "status": "failed", "source": "dynamic"}]
+result after about 4s success
+$ claude -p hi --mcp-config init after 3 s, MCP_TIMEOUT=2000
+init after about 4s [{"name": "s3", "status": "failed", "source": "dynamic"}]
+result after about 4s success

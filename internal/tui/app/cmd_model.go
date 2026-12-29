@@ -295,7 +295,7 @@ func pathPrompt(m *Model, sub composer.Submission) (tea.Cmd, bool) {
 	if _, ok := st.aliases[name]; ok {
 		return nil, false
 	}
-	if m.modelOnlyText(name) != "" || m.serviceCommandText(name) != "" {
+	if m.modelOnlyText(name) != "" || m.serviceCommandText(name) != "" || m.disabledSkillText(name) != "" {
 		return nil, false
 	}
 	// The name as typed (sub.Command is in lower case).
@@ -389,6 +389,8 @@ type modelPickState struct {
 	// warning is the warning about the session's model that the header
 	// shows (transcript.Header.ModelWarning).
 	warning string
+	// retiredTold is the retired model whose second notice was shown.
+	retiredTold string
 }
 
 type pickFrom uint8
@@ -1523,10 +1525,21 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 			w = modelNoticeRow(l, provider, model, time.Now())
 		}
 	}
+	// Under the header, as Claude Code 2.1.358 draws it; it follows the
+	// session's model. syncHeader takes it from here, also when the
+	// header is only there later (the model list can answer first; the
+	// row then moved to the start-up warnings for good: live, parity
+	// run oddcli2/model-soon-tui).
+	st := feature[modelPickState](m, "modelpick")
+	if note := retiredModelNote(l, provider, model, time.Now()); note != "" && w != "" && st.retiredTold != model {
+		// A retired model is also told above the prompt, once (Claude
+		// Code 2.1.358, live, parity run oddcli2/model-retired-tui; a
+		// model that retires later is not).
+		st.retiredTold = model
+		m.toasts.Show(note, m.now, 8*time.Second)
+	}
+	st.warning = w
 	if !m.o.Header.IsZero() {
-		// Under the header, as Claude Code 2.1.358 draws it; it follows
-		// the session's model.
-		feature[modelPickState](m, "modelpick").warning = w
 		m.syncHeader()
 		return
 	}
@@ -1545,6 +1558,11 @@ func (m *Model) warnUnknownModel(l modelList, provider, model string) {
 // UnknownModelDocs is where Claude Code sends the user to set the window
 // of a model it does not know.
 const UnknownModelDocs = "https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id"
+
+// unknownModelRowDocs is the address the warning row ends with (Claude
+// Code 2.1.358, live, parity run oddcli2/model-unknown-claude-tui: "…
+// update Claude Code, or see https://code.claude.com/docs/en/model-config").
+const unknownModelRowDocs = "https://code.claude.com/docs/en/model-config"
 
 // unknownModelTexts are the two texts for a session model its
 // provider's list does not name ("" when it is known, or the list is
@@ -1615,11 +1633,11 @@ func unknownModelTexts(l modelList, provider, model string) (row, sentence strin
 	// Claude Code 2.1.339: `⚠ Model "gpt-6-luna" isn't recognized ·
 	// context assumed to be 1m tokens · update Claude Code, or see the
 	// docs`. An older sxh-daemon does not say what it assumes.
-	w := `Model "` + model + `" isn't recognized · context window unknown · update sxh, or see the docs`
+	w := `Model "` + model + `" isn't recognized · context window unknown · update sxh, or see ` + unknownModelRowDocs
 	long := `sxh doesn't recognize the model "` + model + `". Update sxh, or see ` + UnknownModelDocs + ` to set the window.`
 	if l.Session != nil && l.Session.AssumedContextWindow > 0 {
 		n := ccTokens(l.Session.AssumedContextWindow)
-		w = `Model "` + model + `" isn't recognized · context assumed to be ` + n + ` tokens · update sxh, or see the docs`
+		w = `Model "` + model + `" isn't recognized · context assumed to be ` + n + ` tokens · update sxh, or see ` + unknownModelRowDocs
 		long = `sxh doesn't recognize the model "` + model + `", so it assumes a context window of ` + n + ` tokens. Update sxh, or see ` + UnknownModelDocs + ` to set the window.`
 	}
 	// A mistyped name: the closest listed model (Claude Code's docs:
@@ -1658,6 +1676,25 @@ func init() {
 // guessed from its name.
 func effortDeclared(info state.ModelInfo) bool {
 	return info.Source == "config" || info.Source == "picker"
+}
+
+// retiredModelNote is Claude Code 2.1.358's second notice for a model
+// that is retired already: `⚠ Claude 3.5 Haiku was retired on February
+// 19, 2026. Consider switching to a newer model.` "" for any other
+// model, one that retires later included, and on a provider that does
+// not speak the Anthropic API.
+func retiredModelNote(l modelList, provider, model string, now time.Time) string {
+	if !l.anthropicProvider(provider) {
+		return ""
+	}
+	asked := model
+	if l.Session != nil && l.Session.Configured != "" {
+		asked = l.Session.Configured
+	}
+	if _, on, ok := claudemodel.Retirement(asked); !ok || now.Before(on) {
+		return ""
+	}
+	return claudemodel.RetirementNotice(asked, now)
 }
 
 // modelNoticeRow is Claude Code 2.1.358's start-up warning for a Claude

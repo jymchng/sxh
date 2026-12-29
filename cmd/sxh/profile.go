@@ -17,6 +17,7 @@ import (
 
 	"github.com/sxh-io/sxh/internal/tui/app"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
+	"github.com/sxh-io/sxh/internal/tui/term"
 )
 
 // Settings flags of the launcher (docs/config.md, "Profiles";
@@ -196,6 +197,7 @@ func applySettingsFlags(ctx context.Context, link daemonlink.Link, caps daemonli
 	defer func() {
 		lines, listed := o.launchFlags.settingsRuleLines(ctx, link, sid)
 		o.launchFlags.warnCLIRules(stderr, denyGiven, lines, listed)
+		o.launchFlags.warnSkippedRules(ctx, link, sid, o.settingsFlags.settings, stderr)
 	}()
 	changes, err := o.settingsFlags.changesWith(&o.launchFlags, newSession, os.Getenv)
 	if err != nil {
@@ -484,6 +486,105 @@ func (f *launchFlags) warnCLIRules(w io.Writer, deny []string, settings []string
 			"move the whole rule to permissions.%s in settings this session reads.%s\n", l.flag, l.dropped[0], l.risk, l.key, more)
 	}
 	f.droppedAllow, f.droppedDeny = nil, nil
+}
+
+// skippedEntry is a settings entry sxh-daemon skipped (settings.get
+// validation_errors with severity "warning").
+type skippedEntry struct {
+	File     string `json:"file"`
+	Path     string `json:"path"`
+	Message  string `json:"message"`
+	Severity string `json:"severity"`
+}
+
+// warnSkippedRules writes Claude Code's lines about the settings
+// entries that were skipped, a malformed permission rule above all
+// (2.1.358, live, -p with text output: user, project and local files
+// and --settings; one line an entry, the sources lowest first):
+//
+//	These settings entries were skipped; the rest of each source is in effect:
+//	  <file> (permissions.deny): Invalid permission rule "Bash(" was skipped: …
+//	Fix each problem listed, then start Claude Code again. …
+//
+// With json or stream-json output Claude Code prints nothing. sxh
+// still names the skipped deny and ask rules there: each was a guard
+// the user asked for and does not have (docs/differences-from-cc.md).
+func (f *launchFlags) warnSkippedRules(ctx context.Context, link daemonlink.Link, sid, flagValue string, w io.Writer) {
+	if !f.nonInteractive || link == nil {
+		return
+	}
+	var got struct {
+		ValidationErrors []skippedEntry `json:"validation_errors"`
+	}
+	if link.Call(ctx, "settings.get", map[string]any{"session_id": sid}, &got) != nil {
+		return
+	}
+	writeSkippedEntries(w, got.ValidationErrors, f.quietOutput(), flagValue)
+}
+
+// writeSkippedEntries writes the block of warnSkippedRules; guardsOnly
+// keeps the deny and ask rules alone. flagValue is --settings as given
+// (its entries are named as Claude Code names them).
+func writeSkippedEntries(w io.Writer, entries []skippedEntry, guardsOnly bool, flagValue string) {
+	// Claude Code's order: the sources as they come, and in each the
+	// allow rules, then deny, then ask (live: --settings with deny and
+	// ask rules, a user file with all three).
+	rank := func(path string) int {
+		switch path {
+		case "permissions.allow":
+			return 0
+		case "permissions.deny":
+			return 1
+		case "permissions.ask":
+			return 2
+		}
+		return 3
+	}
+	first := map[string]int{}
+	for i, e := range entries {
+		if _, ok := first[e.File]; !ok {
+			first[e.File] = i
+		}
+	}
+	entries = append([]skippedEntry(nil), entries...)
+	sort.SliceStable(entries, func(a, b int) bool {
+		if fa, fb := first[entries[a].File], first[entries[b].File]; fa != fb {
+			return fa < fb
+		}
+		return rank(entries[a].Path) < rank(entries[b].Path)
+	})
+	var lines []string
+	for _, e := range entries {
+		if e.Severity != "warning" {
+			continue
+		}
+		if guardsOnly && e.Path != "permissions.deny" && e.Path != "permissions.ask" {
+			continue
+		}
+		source := e.File
+		if source == flagSettingsFile {
+			source = "--settings (inline JSON)"
+			if t := strings.TrimSpace(flagValue); t != "" && !strings.HasPrefix(t, "{") {
+				source = t
+				if abs, err := filepath.Abs(t); err == nil {
+					source = abs
+				}
+			}
+		}
+		line := "  " + source
+		if e.Path != "" {
+			line += " (" + e.Path + ")"
+		}
+		lines = append(lines, line+": "+e.Message)
+	}
+	if len(lines) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "These settings entries were skipped; the rest of each source is in effect:")
+	for _, l := range lines {
+		fmt.Fprintln(w, term.Sanitize(l, term.Prose))
+	}
+	fmt.Fprintln(w, "Fix each problem listed, then start sxh again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.")
 }
 
 // knownRuleTools are the tool names Claude Code 2.1.358 knows in a deny

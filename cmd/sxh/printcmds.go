@@ -333,8 +333,10 @@ func (r headlessRun) printRemoteWorkflow(context.Context, string) (string, bool)
 func (r headlessRun) slashCommand(ctx context.Context, snap state.Snapshot, name, args string) slashOutcome {
 	lname := strings.ToLower(name)
 	builtin := app.PrintCommandKind(lname) == "builtin" && lname != "skill-doctor"
-	custom, modelOnly := r.customCommand(ctx, name)
+	custom, modelOnly, disabled := r.customCommand(ctx, name)
 	switch {
+	case disabled != "":
+		return slashOutcome{handled: true, text: app.DisabledSkillText(disabled)}
 	case modelOnly:
 		return slashOutcome{handled: true, text: app.ModelOnlyText(name)}
 	case !custom && (lname == "schedule" || lname == "plan"):
@@ -437,35 +439,47 @@ const gateUnknownCommand daemonlink.Gate = "unknown_command"
 // MCP prompt of the session (commands.list), by name or alias.
 //
 // modelOnly: name is a skill only the model may invoke.
-func (r headlessRun) customCommand(ctx context.Context, name string) (custom, modelOnly bool) {
+//
+// disabled: the skill skillOverrides turns off that name names ("" for
+// none).
+func (r headlessRun) customCommand(ctx context.Context, name string) (custom, modelOnly bool, disabled string) {
 	var cmds struct {
 		ModelOnly []struct {
 			Name string `json:"name"`
 		} `json:"model_only"`
+		Disabled []struct {
+			Name    string   `json:"name"`
+			Aliases []string `json:"aliases"`
+		} `json:"disabled"`
 		Commands []struct {
 			Name    string   `json:"name"`
 			Aliases []string `json:"aliases"`
 		} `json:"commands"`
 	}
 	if r.link.Call(ctx, "commands.list", map[string]any{"session_id": r.sid}, &cmds) != nil {
-		return false, false
+		return false, false, ""
 	}
 	for _, c := range cmds.Commands {
 		if c.Name == name || strings.EqualFold(c.Name, name) {
-			return true, false
+			return true, false, ""
 		}
 		for _, a := range c.Aliases {
 			if strings.EqualFold(a, name) {
-				return true, false
+				return true, false, ""
 			}
 		}
 	}
 	for _, c := range cmds.ModelOnly {
 		if strings.EqualFold(c.Name, name) {
-			return false, true
+			return false, true, ""
 		}
 	}
-	return false, false
+	for _, c := range cmds.Disabled {
+		if c.Name == name || containsString(c.Aliases, name) {
+			return false, false, c.Name
+		}
+	}
+	return false, false, ""
 }
 
 // localDone writes the answer of a local command: the text, or the
@@ -597,8 +611,10 @@ func (r headlessRun) printGoal(ctx context.Context, args string) slashOutcome {
 			return slashOutcome{handled: true, text: "Goal cleared: " + g.Goal.Condition}
 		}
 	}
-	if n := len(utf16.Encode([]rune(cond))); n > 4000 {
-		return slashOutcome{handled: true, text: fmt.Sprintf("Goal condition is limited to 4000 characters (got %d)", n)}
+	// 8,000 UTF-16 units (Claude Code 2.1.358, live: auto-goal long and
+	// huge; 4,000 before 2.1.354).
+	if n := len(utf16.Encode([]rune(cond))); n > 8000 {
+		return slashOutcome{handled: true, text: fmt.Sprintf("Goal condition is limited to 8000 characters (got %d)", n)}
 	}
 	var set struct {
 		Condition string `json:"condition"`
@@ -756,7 +772,9 @@ func (c compactionContent) text() string {
 	// newline the daemon's text has after it is the one every text block
 	// gets in a request when another block follows it.
 	if c.Kept {
-		t += "\n\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
+		// One blank line before it (Claude Code 2.1.358, live:
+		// auto-compact-kept; history.SummaryText).
+		t += "\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
 	}
 	return t
 }
@@ -1011,7 +1029,17 @@ func contextUsage(c usageview.Context) map[string]any {
 	var cats []any
 	var total int64
 	for _, x := range usageview.Categories(c) {
-		cats = append(cats, map[string]any{"name": x.Name, "tokens": x.Tokens, "kind": x.Kind})
+		cat := map[string]any{"name": x.Name, "tokens": x.Tokens, "kind": x.Kind}
+		// Claude Code 2.1.358 names each category by an id as well
+		// (live, parity run slash/context-json: system_prompt,
+		// system_tools, system_tools_deferred, skills, messages,
+		// autocompact_buffer, free_space; 2.1.354 had none). They are
+		// the ids of get_context_usage (ccCategory), which also has the
+		// categories that run did not show.
+		if id := ccCategory[x.Name][0]; id != "" {
+			cat["id"] = id
+		}
+		cats = append(cats, cat)
 		if x.Kind == "used" {
 			total += x.Tokens
 		}

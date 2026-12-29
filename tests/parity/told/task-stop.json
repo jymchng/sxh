@@ -1,6 +1,6 @@
 {
  "name": "task-stop",
- "description": "TaskStop: what it answers for each kind of task",
+ "description": "TaskStop: what it answers for each kind of task. Nothing that is stopped can end by itself within the scenario's limit (a child's answer and the stopped commands take ten minutes), and what must have ended says so with a file the parent waits for",
  "prompt": "zts go",
  "modes": [
   "text"
@@ -14,6 +14,25 @@
   "rules": [
    {
     "name": "kidq",
+    "match": {
+     "prompt": "ztskid quick",
+     "step": 0
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "touch kid-done",
+        "description": "mark"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "kidq2",
     "match": {
      "prompt": "ztskid quick"
     },
@@ -32,7 +51,7 @@
      "prompt": "ztskid"
     },
     "reply": {
-     "delay_ms": 40000,
+     "delay_ms": 600000,
      "content": [
       {
        "type": "text",
@@ -73,7 +92,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "sleep 50; echo hi",
+        "command": "sleep 600; echo hi",
         "description": "Sleep long",
         "run_in_background": true
        }
@@ -132,7 +151,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "sleep 51",
+        "command": "sleep 601",
         "description": "B",
         "run_in_background": true
        }
@@ -172,7 +191,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "echo quick",
+        "command": "echo quick; touch quick-done",
         "description": "quick",
         "run_in_background": true
        }
@@ -193,7 +212,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "sleep 2",
+        "command": "while [ ! -e quick-done ]; do sleep 0.2; done; sleep 1",
         "description": "w"
        }
       }
@@ -484,7 +503,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "sleep 3",
+        "command": "while [ ! -e kid-done ]; do sleep 0.2; done; sleep 3",
         "description": "w"
        }
       }

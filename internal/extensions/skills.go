@@ -27,7 +27,11 @@ type Skill struct {
 	Name        string
 	DisplayName string
 	Description string
-	WhenToUse   string
+	// NoDescription: the frontmatter gives none (Description is then the
+	// body's first line). Claude Code leaves such a skill out of the
+	// `skills` of a print run's init.
+	NoDescription bool
+	WhenToUse     string
 	// Compatibility is the frontmatter's "compatibility": what the skill
 	// needs from its environment, in the author's words (at most
 	// MaxCompatibilityChars). Claude Code 2.1.346 reads the key but, in a
@@ -358,6 +362,7 @@ func DiscoverSkills(roots []Root) ([]Skill, []Problem) {
 				problems = append(problems, Problem{Path: p, Message: fmt.Sprintf("context: %q is not supported (only \"fork\"); the skill runs inline", ctx)})
 			}
 			if s.Description == "" {
+				s.NoDescription = true
 				s.Description = firstLine(body)
 				problems = append(problems, Problem{Path: p, Message: "skill has no description; the model cannot tell when to use it"})
 			}

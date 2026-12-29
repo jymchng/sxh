@@ -142,7 +142,7 @@ func commandSkills(snap *snapshot) []extensions.Skill {
 			continue
 		}
 		out = append(out, extensions.Skill{
-			Name: c.Name, Description: c.Description, ArgumentHint: c.ArgumentHint,
+			Name: c.Name, Description: c.Description, WhenToUse: c.WhenToUse, ArgumentHint: c.ArgumentHint,
 			AllowedTools: c.AllowedTools, Withheld: c.Withheld, WithheldReason: c.WithheldReason, Arguments: c.Arguments, Model: c.Model, Scope: c.Scope, Source: c.Source,
 			Path: c.Path, Dir: filepath.Dir(c.Path), Body: c.Body, UserInvocable: true, Untrusted: c.Untrusted,
 		})
@@ -535,6 +535,12 @@ const skillInItsFork = "<tool_use_error>Skill %s is already executing in this fo
 // skill with disable-model-invocation (live, xskill/debug).
 const userOnlySkill = "<tool_use_error>Skill %s cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /%s themselves — it cannot be invoked via the Skill tool. Do not replicate this skill's workflow by other means — it is reserved for explicit user invocation.</tool_use_error>"
 
+// overrideOffSkill is Claude Code 2.1.358's answer to a Skill call on a
+// skill that skillOverrides hides from the model ("off" and
+// "user-invocable-only"), with the name as called (live, capture
+// cc-2.1.358/extensions-runtime, case sk4).
+const overrideOffSkill = "<tool_use_error>Skill %s is disabled for model invocation in skillOverrides settings</tool_use_error>"
+
 // userOnly reports a skill or command only the user may run.
 func userOnly(snap *snapshot, name string) bool {
 	if sk, ok := snap.skill(name); ok {
@@ -583,6 +589,9 @@ func (l *skillLoader) Load(ctx context.Context, name, arguments string) (builtin
 	}
 	sk, isCommand, ok := l.find(ctx, name)
 	if !ok {
+		if off, found := l.snap.skill(name); found && (off.Override == extensions.OverrideOff || off.Override == extensions.OverrideUserInvocableOnly) {
+			return builtin.LoadedSkill{Name: name, Error: fmt.Sprintf(overrideOffSkill, name)}, true
+		}
 		if userOnly(l.snap, name) {
 			return builtin.LoadedSkill{Name: name, Error: fmt.Sprintf(userOnlySkill, name, name)}, true
 		}

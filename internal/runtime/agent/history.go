@@ -377,9 +377,12 @@ func (m *historyMapper) addItem(it conversation.Item) {
 			(content.Source == ContextSourceInterrupt || content.Source == ContextSourceFollowup || content.Source == ContextSourceOutputLimit || content.Source == ContextSourceRefusal || content.Source == ContextSourceApprovalNote || content.Source == ContextSourceResume) && m.out[last].Role == providers.RoleTool) {
 			if content.Source == ContextSourceCommand || content.Source == ContextSourcePromptHook {
 				// Claude Code joins the command message and its prompt
-				// message with a newline after the tags.
-				if n := len(m.out[last].Blocks) - 1; n >= 0 {
-					if tb, ok := m.out[last].Blocks[n].(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
+				// message with a newline after the tags, and so each
+				// text of the messages joined before them (2.1.358,
+				// live, auto-tui-goal: a "/goal clear" record and its
+				// output before "/loop", each ending in a newline).
+				for n, b := range m.out[last].Blocks {
+					if tb, ok := b.(providers.TextBlock); ok && !strings.HasSuffix(tb.Text, "\n") {
 						tb.Text += "\n"
 						m.out[last].Blocks[n] = tb
 					}

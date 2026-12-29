@@ -58,6 +58,11 @@ func (m *Model) syncHeader() {
 	m.o.Header.Effort = m.headerEffort()
 	m.o.Header.AutoModeNotice = autoNoticeState(m).show
 	m.o.Header.ModelWarning = feature[modelPickState](m, "modelpick").warning
+	if w := m.o.Header.ModelWarning; w != "" {
+		// Told under the header now: not in the start-up warning row
+		// as well (it went there while there was no header yet).
+		m.o.Warnings = slices.DeleteFunc(m.o.Warnings, func(x string) bool { return x == w })
+	}
 	m.o.Header.MemoryOver = memoryLimit(feature[memoryOverUI](m, "memory_over").start)
 }
 

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -454,7 +455,9 @@ func (t *workflowTool) Execute(ctx context.Context, raw json.RawMessage) (tools.
 	transcriptDir := filepath.Join(sessDir, sxhhome.SubagentsDir, "workflows", runID)
 	journal := workflow.NewJournal(transcriptDir)
 	if in.ResumeFromRunID != "" && !journal.Exists() {
-		return toolErr(fmt.Sprintf("The journal for workflow run %s is not on disk, and this session cannot fetch a remote copy, so there is nothing to resume. Fallback: Read the agent-<id>.jsonl files in %s and hand-author a continuation script.", runID, transcriptDir))
+		// In <tool_use_error> tags, as Claude Code 2.1.358 sends it (live,
+		// auto-workflow-resume).
+		return toolErr(toolUseError(fmt.Sprintf("The journal for workflow run %s is not on disk, and this session cannot fetch a remote copy, so there is nothing to resume. Fallback: Read the agent-<id>.jsonl files in %s and hand-author a continuation script.", runID, transcriptDir)))
 	}
 	scriptPath := resolvedPath
 	if scriptPath == "" {
@@ -630,9 +633,39 @@ func (m *workflowsModule) execute(run *wfRun, body string, journal *workflow.Jou
 		Resolve: func(ctx context.Context, name, path string) (workflow.Child, error) {
 			return m.resolveChild(ctx, run, name, path)
 		},
+		Spent: func() float64 { return m.spentThisTurn(ctx, run) },
 	}
 	res := workflow.Run(ctx, body, opts)
 	m.finish(run, res)
+}
+
+// spentThisTurn is budget.spent(): the output tokens of the turn that
+// started the run, "across the main loop and all workflows" (the
+// Workflow tool's reference; Claude Code 2.1.358 answered 20 after two
+// responses of 10 output tokens). It sums the main loop's responses of
+// that turn and those of the agents of every workflow the turn started.
+func (m *workflowsModule) spentThisTurn(ctx context.Context, run *wfRun) float64 {
+	m.mu.Lock()
+	ids := []any{}
+	for _, r := range m.runs {
+		if r.SessionID == run.SessionID && r.TurnID == run.TurnID {
+			ids = append(ids, r.RunID)
+		}
+	}
+	m.mu.Unlock()
+	if len(ids) == 0 {
+		ids = append(ids, run.RunID)
+	}
+	args := append([]any{event.UsageRecorded, run.SessionID, run.TurnID}, ids...)
+	var n sql.NullFloat64
+	err := m.s.db.SQL().QueryRowContext(context.WithoutCancel(ctx), `SELECT SUM(json_extract(e.payload,'$.output_tokens')) FROM events e
+		WHERE e.type=? AND COALESCE(json_extract(e.payload,'$.purpose'),'')=''
+		AND ((e.session_id=? AND json_extract(e.payload,'$.turn_id')=?)
+		OR e.session_id IN (SELECT id FROM sessions WHERE json_extract(metadata,'$.`+MetaWorkflowRunID+`') IN (?`+strings.Repeat(",?", len(ids)-1)+`)))`, args...).Scan(&n)
+	if err != nil {
+		return 0
+	}
+	return n.Float64
 }
 
 func (m *workflowsModule) resolveChild(ctx context.Context, run *wfRun, name, path string) (workflow.Child, error) {

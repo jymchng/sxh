@@ -73,6 +73,7 @@ type harness struct {
 	evalErr  error
 	evalSeen []string // user prompts given to the evaluator
 	inputs   []string
+	notes    []string // texts added without a turn (Deps.Note)
 	kinds    []string
 	queued   map[string]bool
 	enqErr   error
@@ -100,6 +101,12 @@ func newHarness(t *testing.T, cfg Config) *harness {
 		},
 		HookInput: func(_ context.Context, end TurnEnd) string {
 			return `{"hook_event_name":"Stop","last_assistant_message":"` + end.FinalText + `"}`
+		},
+		Note: func(_ context.Context, _, _, text string) error {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			h.notes = append(h.notes, text)
+			return nil
 		},
 		Enqueue: func(_ context.Context, sessionID, input, source string, meta map[string]string) (string, error) {
 			h.mu.Lock()
@@ -549,6 +556,14 @@ func TestGoalChecksCapped(t *testing.T) {
 		}
 		if p["cause"] != PausedCapped || p["notice"] != "Goal paused \u00b7 goal checks kept finding it unmet this turn \u00b7 send a message to continue" {
 			t.Fatalf("goal.paused: %v", p)
+		}
+		// The ninth check counts, and its feedback is kept for the
+		// model (Claude Code 2.1.358, live, probe auto-tui-goal).
+		if p["iterations"] != 9 || h.store.last(EventEvaluated)["iteration"] != 9 {
+			t.Fatalf("goal.paused counts %v checks, goal.evaluated %v", p["iterations"], h.store.last(EventEvaluated)["iteration"])
+		}
+		if len(h.notes) != 1 || !strings.Contains(h.notes[0], "Stop hook feedback:\n[say hi]: no") || !strings.HasPrefix(h.notes[0], "<system-reminder>") {
+			t.Fatalf("kept feedback: %q", h.notes)
 		}
 	}
 	h := newHarness(t, Config{})

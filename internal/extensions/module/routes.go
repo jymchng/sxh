@@ -116,6 +116,13 @@ var Features = []string{
 	// commands.list carries model_only: the skills only the model may
 	// invoke (the client answers their /name with Claude Code's text).
 	"model_only_skills",
+	"disabled_skills",
+	// mcp.list carries order per server and commands.list undescribed
+	// per skill: what a print run's init needs for Claude Code's lists.
+	"init_order",
+	// mcp.list carries issue and skills.list display_name: what /mcp
+	// and /plugin show as Claude Code 2.1.358 does.
+	"screens_358",
 	// plugin.list carries each plugin's usage_count, last_used_at and
 	// last_used_num_startups (Claude Code's pluginUsage) and the client's
 	// num_startups, for /plugin's "Not used recently" group.

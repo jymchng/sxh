@@ -820,6 +820,22 @@ func TestEffortLevelInAnyCase(t *testing.T) {
 	}
 }
 
+// TestMCPConfigKeepsTheWrittenOrder: the --mcp-config servers reach the
+// daemon in the order they are written, a later value's after an earlier
+// one's (Claude Code 2.1.358 lists them so in init; live, case in1).
+func TestMCPConfigKeepsTheWrittenOrder(t *testing.T) {
+	cfg, _, err := mergeMCPConfigs([]string{
+		`{"mcpServers":{"zd":{"command":"true"},"ad":{"command":"true"},"empty":{}}}`,
+		`{"mcpServers":{"md":{"command":"true"},"zd":{"command":"false"}}}`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"mcpServers":{"zd":{"command":"false"},"ad":{"command":"true"},"md":{"command":"true"}}}`; cfg != want {
+		t.Fatalf("merged = %s", cfg)
+	}
+}
+
 // OWN-122: the thinking display follows the output: "updates" where the
 // output prints the messages (stream-json, and json with --verbose:
 // Claude Code 2.1.358, live, parity run oddcli/verbose-json).

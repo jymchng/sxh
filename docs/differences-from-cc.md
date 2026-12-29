@@ -686,6 +686,17 @@ commit stamp counts as a development build and never updates itself
   stream-json output as well. The hints about unknown tool names and
   the `--allowedTools` line stay for text output (cmd/sxh/profile.go
   `warnCLIRules`).
+- **A deny or ask rule that was skipped is told with json output too**
+  (2026-12-28, OWN-122). A malformed permission rule in a settings file
+  (`Bash(`, `read`) is skipped by both programs. Claude Code 2.1.358
+  prints `These settings entries were skipped; the rest of each source
+  is in effect: …` under `-p` with text output and nothing with json or
+  stream-json output. sxh prints the same block with text output, and
+  with json and stream-json output it still prints it for the skipped
+  `permissions.deny` and `permissions.ask` rules, from every settings
+  source (user, project, local, managed, `--settings`): each is a guard
+  the user asked for and does not have (cmd/sxh/profile.go
+  `warnSkippedRules`). The last line names sxh, not Claude Code.
 - **A user settings file that is not JSON stops the start** (2026-12-28,
   OWN-122). Claude Code 2.1.358 skips a user `settings.json` that is cut
   off or whose top level is a list and runs with the other files. sxh
@@ -1563,11 +1574,14 @@ are:
 - the list of commands after an unknown one names each command once, and
   names a skill whose frontmatter name has a space; Claude Code lists a
   shadowed name twice and leaves that skill out;
-- a tool an MCP server adds under a call can be called from the next
-  turn on, not within the same turn: a turn's tools are fixed when it
-  starts;
-- `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` and `ENABLE_TOOL_SEARCH` are read by
-  the daemon when it starts, not from each `sxh -p`;
+- a print run gives the MCP servers of the configuration files up to
+  `MCP_CONNECT_TIMEOUT_MS` (5 s) to connect before its first request,
+  then goes on without those still `pending`. Claude Code has no such
+  wait: a server is there when it connected while the program started
+  (about 1 s, measured). sxh's daemon is already running and has no
+  start-up time to give, so the wait stands in for it; a server that
+  needs between 1 and 5 s is there for sxh's first request and not for
+  Claude Code's (2026-12-29; knowledge/08);
 - `default.md` in an output-styles folder does not replace the default
   style (the name is reserved and the file is reported), and a style
   file without text is refused; Claude Code sends the first one's text

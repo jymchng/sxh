@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"os"
@@ -269,5 +270,45 @@ func TestToolUseAsCalled(t *testing.T) {
 	b = toolUseAsCalled("t1", "TaskStop", json.RawMessage(`{"task_id":"x"}`), "", nil)
 	if b["name"] != "TaskStop" || string(b["input"].(json.RawMessage)) != `{"task_id":"x"}` {
 		t.Errorf("by its name: %v", b)
+	}
+}
+
+// OWN-122: the settings entries sxh-daemon skipped are told as Claude
+// Code 2.1.358 tells them under -p with text output (live: user,
+// project and local files, --settings). With json and stream-json
+// output, where Claude Code is silent, sxh still names the skipped deny
+// and ask rules: guards the user asked for and does not have.
+func TestSkippedSettingsEntries(t *testing.T) {
+	entries := []skippedEntry{
+		{File: "/h/.sxh/settings.json", Path: "permissions.allow", Message: `Invalid permission rule "glob" was skipped: Tool names must start with uppercase. Use "Glob"`, Severity: "warning"},
+		{File: "/h/.sxh/settings.json", Path: "permissions.deny", Message: `Invalid permission rule "Bash(" was skipped: Malformed Tool(content) rule.`, Severity: "warning"},
+		{File: "/w/.sxh/settings.json", Path: "cleanupPeriodDays", Message: "Expected number, but received string", Severity: "fatal"},
+		{File: flagSettingsFile, Path: "permissions.ask", Message: `Invalid permission rule "read" was skipped: Tool names must start with uppercase. Use "Read"`, Severity: "warning"},
+		{File: flagSettingsFile, Path: "permissions.deny", Message: `Invalid permission rule "x" was skipped: Tool names must start with uppercase.`, Severity: "warning"},
+	}
+	var w bytes.Buffer
+	writeSkippedEntries(&w, entries, false, `{"permissions":{"ask":["read"]}}`)
+	want := "These settings entries were skipped; the rest of each source is in effect:\n" +
+		"  /h/.sxh/settings.json (permissions.allow): Invalid permission rule \"glob\" was skipped: Tool names must start with uppercase. Use \"Glob\"\n" +
+		"  /h/.sxh/settings.json (permissions.deny): Invalid permission rule \"Bash(\" was skipped: Malformed Tool(content) rule.\n" +
+		"  --settings (inline JSON) (permissions.deny): Invalid permission rule \"x\" was skipped: Tool names must start with uppercase.\n" +
+		"  --settings (inline JSON) (permissions.ask): Invalid permission rule \"read\" was skipped: Tool names must start with uppercase. Use \"Read\"\n" +
+		"Fix each problem listed, then start sxh again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.\n"
+	if w.String() != want {
+		t.Errorf("text output:\n%s\nwant:\n%s", w.String(), want)
+	}
+	// json and stream-json output: the deny and ask rules alone.
+	w.Reset()
+	writeSkippedEntries(&w, entries, true, "/tmp/s.json")
+	got := w.String()
+	if strings.Contains(got, "glob") || !strings.Contains(got, `"Bash("`) || !strings.Contains(got, "  /tmp/s.json (permissions.ask): ") || strings.Count(got, "\n") != 5 {
+		t.Errorf("json output:\n%s", got)
+	}
+	// Nothing skipped, or only an allow rule with json output: no line.
+	w.Reset()
+	writeSkippedEntries(&w, entries[:1], true, "")
+	writeSkippedEntries(&w, entries[2:3], false, "")
+	if w.Len() != 0 {
+		t.Errorf("no block expected: %q", w.String())
 	}
 }

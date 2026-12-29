@@ -197,6 +197,10 @@ func (m *AgentsModule) childResult(ctx context.Context, childID string, tr *turn
 		data["truncated"] = cut
 		return text
 	}
+	if cut := outputLimitFailure(tr); cut != "" {
+		data["status"], data["truncated"] = agents.StatusFailed, false
+		return tools.Result{Output: cut + agentContinueHint(childID), IsError: true, Data: data}
+	}
 	if status != agents.StatusCompleted {
 		data["truncated"] = false
 		apiErr, partial := agentAPIError(tr)

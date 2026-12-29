@@ -109,17 +109,11 @@ func (m *Module) connectAll(ctx context.Context, snap *snapshot) {
 }
 
 // connectForTurn starts the servers and waits for them as long as the
-// connection switches say: every one when connections block or the
-// session is a print-mode one, else up to MCP_CONNECT_TIMEOUT_MS.
+// connection switches say: every one when connections block, else up to
+// MCP_CONNECT_TIMEOUT_MS; a print-mode session also waits for each of
+// its --mcp-config servers.
 func (m *Module) connectForTurn(ctx context.Context, snap *snapshot, printMode bool) {
 	if m.cfg != nil && m.cfg.MCP.Blocking {
-		m.connectAll(ctx, snap)
-		return
-	}
-	if printMode {
-		// Print mode holds the turn until each server has connected or
-		// failed, each within MCP_TIMEOUT (Claude Code 2.1.346, probed;
-		// docs: v2.1.221+).
 		m.connectAll(ctx, snap)
 		return
 	}
@@ -129,6 +123,28 @@ func (m *Module) connectForTurn(ctx context.Context, snap *snapshot, printMode b
 	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
+	if printMode {
+		// Print mode holds the turn until each --mcp-config server has
+		// connected or failed, each within MCP_TIMEOUT (Claude Code
+		// 2.1.346, probed; docs: v2.1.221+). The servers of the
+		// configuration files are not waited for like that: one that
+		// has not answered is "pending" in `init` and the turn runs
+		// without it (2.1.358, live, capture
+		// cc-2.1.358/extensions-runtime, cases in1, in3, in4). They all
+		// start now; the others get the bounded wait below.
+		rest, dynamic := *snap, *snap
+		rest.servers, dynamic.servers = nil, nil
+		for _, e := range snap.servers {
+			if e.cfg.Scope == mcp.ScopeDynamic {
+				dynamic.servers = append(dynamic.servers, e)
+			} else {
+				rest.servers = append(rest.servers, e)
+			}
+		}
+		m.startServers(&rest)
+		m.connectAll(ctx, &dynamic)
+		snap = &rest
+	}
 	for _, ch := range m.startServers(snap) {
 		select {
 		case <-ch:

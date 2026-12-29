@@ -1290,11 +1290,12 @@ func (r headlessRun) interrupted(s *state.Session, turnID string, finish func(st
 	finish("error_interrupted", nil, "")
 }
 
-// printReply prints the turn's final answer (replyText).
+// printReply prints the turn's final answer (replyText) and a line
+// end: an empty answer prints the line end alone (Claude Code 2.1.358,
+// live: auto-empty-main after-tool, a turn whose last replies were
+// empty prints "\n").
 func (r headlessRun) printReply(s *state.Session, turnID string) {
-	if t := replyText(s, turnID); t != "" {
-		fmt.Fprintln(r.out, term.Sanitize(t, term.Prose))
-	}
+	fmt.Fprintln(r.out, term.Sanitize(replyText(s, turnID), term.Prose))
 }
 
 // runStream runs --input-format stream-json: every line of in is a

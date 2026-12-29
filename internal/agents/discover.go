@@ -284,7 +284,22 @@ func loadDir(dir, source, root string) ([]Definition, []Diagnostic) {
 				continue
 			}
 			if prev, dup := inDir[def.Name]; dup {
-				diags = append(diags, Diagnostic{Path: path, Reason: fmt.Sprintf("duplicate name %q (already defined by %s)", def.Name, prev)})
+				if filepath.Dir(prev) != d {
+					diags = append(diags, Diagnostic{Path: path, Reason: fmt.Sprintf("duplicate name %q (already defined by %s)", def.Name, prev)})
+					continue
+				}
+				// Two files of one folder with one name: the file that
+				// sorts last is the agent (Claude Code 2.1.358, live:
+				// adup.md, ztools.md and zzdup.md all `name: ztools`
+				// give zzdup.md, whatever order the folder lists them
+				// in; auto-agent-dups).
+				diags = append(diags, Diagnostic{Path: prev, Reason: fmt.Sprintf("duplicate name %q (already defined by %s)", def.Name, path)})
+				for i := range defs {
+					if defs[i].Name == def.Name {
+						defs[i] = def
+					}
+				}
+				inDir[def.Name] = path
 				continue
 			}
 			inDir[def.Name] = path

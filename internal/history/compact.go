@@ -338,6 +338,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	// and those an earlier summary named (Claude Code 2.1.358, live:
 	// "Bash, Read" with Bash called in the kept round, and again after a
 	// second /compact that summarized no call).
+	var keptReads map[string]bool
 	if visible, err := m.hist.VisibleTx(ctx, m.svc.DB().SQL(), sessionID); err == nil {
 		var after []conversation.Item
 		for _, it := range visible {
@@ -346,6 +347,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 			}
 		}
 		c.ToolsUsed = mergeTools(c.ToolsUsed, toolsUsed(after))
+		keptReads = filesRead(after)
 	}
 	for _, it := range items {
 		if it.Type == ItemCompaction {
@@ -355,7 +357,10 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		}
 	}
 	c.MemoriesChanged = memoriesChanged(items)
-	c.NoteFiles = m.noteFiles(sessionID, builtin.RecentFileUses(sessionID))
+	// A file the kept messages read has no note: its contents are there
+	// (Claude Code 2.1.358, live: auto-compact-auto two, a Read in the
+	// kept round).
+	c.NoteFiles = slices.DeleteFunc(m.noteFiles(sessionID, builtin.RecentFileUses(sessionID)), func(path string) bool { return keptReads[path] })
 	if hs, ok := m.svc.Module("homestore").(interface {
 		TranscriptPath(context.Context, string) string
 	}); ok {
@@ -461,7 +466,7 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 		if c.Scope == ScopeFrom {
 			sreq.FromText = firstUserText(items)
 		}
-		if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages) {
+		if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages, p.UserContext) {
 			fork := sreq
 			fork.Messages = p.Messages[:len(sreq.Messages)]
 			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
@@ -750,29 +755,59 @@ func num(v any) int64 {
 }
 
 // startsWith reports whether msgs opens with prefix (a non-empty one).
-// The first user message of msgs may carry the user context the agent
-// loop puts before the history's own blocks (text blocks).
-func startsWith(msgs, prefix []providers.Message) bool {
+// msgs is the conversation as a request sends it: its user messages also
+// hold the user context the agent loop adds (context, text blocks), and
+// after a compaction the file notes stand where the request puts them,
+// not always beside the summary (agent: afterCompaction). Neither counts.
+func startsWith(msgs, prefix []providers.Message, context []string) bool {
 	if len(prefix) == 0 || len(prefix) > len(msgs) {
 		return false
 	}
-	head := append([]providers.Message(nil), msgs[:len(prefix)]...)
-	for i, m := range head {
+	return reflect.DeepEqual(withoutContext(msgs[:len(prefix)], context), withoutContext(prefix, nil))
+}
+
+// fileNoteHead opens a file note of a compaction (MapCompaction).
+const fileNoteHead = "<system-reminder>\nNote: the file \""
+
+// withoutContext is msgs without the text blocks of context and without
+// the file notes of a compaction, in its user messages.
+func withoutContext(msgs []providers.Message, context []string) []providers.Message {
+	out := make([]providers.Message, len(msgs))
+	for i, m := range msgs {
+		out[i] = m
 		if m.Role != providers.RoleUser {
 			continue
 		}
-		if extra := len(m.Blocks) - len(prefix[i].Blocks); extra > 0 {
-			for _, b := range m.Blocks[:extra] {
-				if _, ok := b.(providers.TextBlock); !ok {
-					return false
-				}
+		kept := make([]providers.ContentBlock, 0, len(m.Blocks))
+		for _, b := range m.Blocks {
+			if tb, ok := b.(providers.TextBlock); ok && (slices.Contains(context, tb.Text) || strings.HasPrefix(tb.Text, fileNoteHead)) {
+				continue
 			}
-			m.Blocks = m.Blocks[extra:]
-			head[i] = m
+			kept = append(kept, b)
 		}
-		break
+		out[i].Blocks = kept
 	}
-	return reflect.DeepEqual(head, prefix)
+	return out
+}
+
+// filesRead are the files the Read calls among items name.
+func filesRead(items []conversation.Item) map[string]bool {
+	out := map[string]bool{}
+	for _, it := range items {
+		if it.Type != conversation.ToolCall {
+			continue
+		}
+		var c struct {
+			Name      string `json:"name"`
+			Arguments struct {
+				FilePath string `json:"file_path"`
+			} `json:"arguments"`
+		}
+		if json.Unmarshal(it.Content, &c) == nil && toolnames.Current(c.Name) == "Read" && c.Arguments.FilePath != "" {
+			out[c.Arguments.FilePath] = true
+		}
+	}
+	return out
 }
 
 // toolsUsed names the tools the items called, sorted and once each.

@@ -715,7 +715,7 @@ func continuation(m providers.Message) bool {
 	}
 	for i := len(m.Blocks) - 1; i >= 0; i-- {
 		if t, ok := m.Blocks[i].(providers.TextBlock); ok {
-			if !strings.HasPrefix(t.Text, "Output token limit hit") {
+			if !strings.HasPrefix(strings.TrimPrefix(t.Text, "<system-reminder>\n"), "Output token limit hit") {
 				return false
 			}
 			// A prompt joined with the continuation (the response cut

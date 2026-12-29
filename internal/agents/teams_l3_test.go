@@ -252,3 +252,80 @@ func findFile(t *testing.T, root, rel string) string {
 	}
 	return found
 }
+
+// A print run with agent teams turned on (Claude Code 2.1.358,
+// auto-teams): no teammate can exist, and still the Agent tool takes
+// name, team_name and mode, after run_in_background, and SendMessage
+// carries the protocol objects and the section on protocol responses.
+func TestAgentTeamsToolsInAPrintRun(t *testing.T) {
+	h := start(t, teamsOn)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "lead", Match: "^hello$", Steps: []fake.ScriptStep{text("hi")}},
+	}})
+	sid := h.headlessSession("lead", "controller")
+	h.waitTurn(sid, h.submit(sid, "hello"), "COMPLETED")
+	var agentSchema, sendSchema, sendText string
+	for _, tl := range h.req("lead", 0).Tools {
+		switch tl.Name {
+		case "Agent":
+			agentSchema = string(tl.InputSchema)
+		case "SendMessage":
+			sendSchema, sendText = string(tl.InputSchema), tl.Description
+		}
+	}
+	at := func(k string) int { return strings.Index(agentSchema, k) }
+	if !(at(`"effort":`) < at(`"run_in_background":`) && at(`"run_in_background":`) < at(`"name":`) &&
+		at(`"name":`) < at(`"team_name":`) && at(`"team_name":`) < at(`"mode":`) && at(`"mode":`) < at(`"isolation":`)) || at(`"effort":`) < 0 {
+		t.Fatalf("Agent parameters are not in Claude Code's order: %s", agentSchema)
+	}
+	if !strings.Contains(sendSchema, `"shutdown_request"`) || !strings.Contains(sendSchema, `"plan_approval_response"`) {
+		t.Fatalf("SendMessage takes no protocol objects: %s", sendSchema)
+	}
+	if !strings.Contains(sendText, `busy or idle right now). Exception: when the result says "Message sent to <name>'s inbox", a busy teammate or team lead sees that message only after its current turn ends. A successful send`) {
+		t.Fatalf("SendMessage's text has no inbox exception:\n%s", sendText)
+	}
+	if !strings.Contains(sendText, "\n\n## Protocol responses (legacy)\n\n") {
+		t.Fatalf("SendMessage's text has no protocol section:\n%s", sendText)
+	}
+}
+
+// Structured team messages in a print run with agent teams turned on
+// (Claude Code 2.1.358, auto-teams): a shutdown request is taken for any
+// name but "main" and written to the inbox of team "default"; the
+// answers are refused.
+func TestAgentTeamsProtocolInAPrintRun(t *testing.T) {
+	h := start(t, teamsOn)
+	yes, no := true, false
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "lead", Match: "^go$", Steps: []fake.ScriptStep{
+			calls(messageCall("m1", "nobody", "", map[string]any{"type": "shutdown_request", "reason": "done"})),
+			calls(messageCall("m2", "main", "", map[string]any{"type": "shutdown_request"})),
+			calls(messageCall("m3", "mate", "", map[string]any{"type": "shutdown_response", "request_id": "r1", "approve": yes})),
+			calls(messageCall("m4", "team-lead", "", map[string]any{"type": "shutdown_response", "request_id": "r1", "approve": no})),
+			calls(messageCall("m5", "mate", "", map[string]any{"type": "plan_approval_response", "request_id": "r1", "approve": yes})),
+			calls(messageCall("m6", "mate", "", map[string]any{"type": "plan_approval_response", "request_id": "r1", "approve": no, "feedback": "no"})),
+			calls(messageCall("m7", "mate", "", `{"type":"idle_notification"}`)),
+			text("done"),
+		}},
+	}})
+	sid := h.headlessSession("lead", "controller")
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	res := allToolResults(h.d.Fake())
+	for _, want := range []string{
+		`{"success":true,"message":"Shutdown request sent to nobody. Request ID: shutdown-`,
+		`@nobody","target":"nobody"}`,
+		`{"success":false,"message":"No agent named 'main' is reachable.\nA teammate is addressed by its name: check the spelling against your team roster."}`,
+		`<tool_use_error>shutdown_response must be sent to "team-lead"</tool_use_error>`,
+		`<tool_use_error>reason is required when rejecting a shutdown request</tool_use_error>`,
+		`Only the team lead can approve plans. Teammates cannot approve their own or other plans.`,
+		`Only the team lead can reject plans. Teammates cannot reject their own or other plans.`,
+		`<tool_use_error>message text must not be a teammate lifecycle/task frame (idle/terminated/task/shutdown JSON) — send plain text instead</tool_use_error>`,
+	} {
+		if !strings.Contains(res, want) {
+			t.Fatalf("missing %q in:\n%s", want, res)
+		}
+	}
+	if strings.Contains(res, "expected as `string` but provided as `object`") {
+		t.Fatalf("a protocol object was refused as no string:\n%s", res)
+	}
+}

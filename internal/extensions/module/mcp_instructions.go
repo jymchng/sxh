@@ -4,8 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"slices"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/mcp"
@@ -194,18 +198,127 @@ func (m *Module) failedMCPServersNotice(ctx context.Context, info agent.TurnInfo
 	if err != nil || snap == nil {
 		return "", announced, nil
 	}
-	var lines []string
+	var failed []mcp.State
 	for _, e := range snap.servers {
 		if e.gate != "" || !e.enabled {
 			continue
 		}
-		if st, ok := m.pool.State(snap.key, e.cfg.Name); ok && st.Status == mcp.StatusFailed {
-			lines = append(lines, failedMCPServerLine(e.cfg.Name, st.Error))
+		if st, ok := m.pool.State(snap.key, e.cfg.Name); ok && (st.Status == mcp.StatusFailed || st.Status == mcp.StatusConnecting) {
+			st.Name = e.cfg.Name
+			failed = append(failed, st)
+		}
+	}
+	m.mu.Lock()
+	told := maps.Clone(m.mcpToldConnecting[info.SessionID])
+	m.mu.Unlock()
+	text, next := failedServersStep(failed, announced, told, m.pool.StartupTimeout())
+	return text, next, nil
+}
+
+// failedServersStep is one request's step of the failed-servers notice:
+// its text ("" for none) and the state to keep (the lines announced).
+// failed are the servers that are failed or connecting. A server whose
+// connection attempt ran into the start limit is "still connecting" in
+// the request that first sees it so (connectingMCPServersNotice) and
+// failed in the requests after it, also while the pool tries it again,
+// as Claude Code 2.1.358 tells it (live, parity run mcphang/search).
+// toldConnecting are the servers an earlier request told as connecting.
+func failedServersStep(failed []mcp.State, announced string, toldConnecting map[string]bool, limit time.Duration) (text, next string) {
+	var lines []string
+	for _, st := range failed {
+		switch {
+		case st.Status == mcp.StatusConnecting:
+			if st.Restarts > 0 && toldConnecting[st.Name] {
+				lines = append(lines, startTimedOutLine(st.Name, limit))
+			}
+		case !startTimedOut(st):
+			lines = append(lines, failedMCPServerLine(st.Name, st.Error))
+		case toldConnecting[st.Name]:
+			lines = append(lines, startTimedOutLine(st.Name, limit))
 		}
 	}
 	state := strings.Join(lines, "\n")
 	if len(lines) == 0 || state == announced {
+		return "", announced
+	}
+	return failedMCPServersText(lines), state
+}
+
+// startTimedOutLine is Claude Code 2.1.358's line for a server whose
+// connection ran into the start limit (live, MCP_TIMEOUT=5000: `hang
+// (CONNECT_TIMEOUT): "MCP server hang connection timed out after
+// 5000ms"`).
+func startTimedOutLine(name string, limit time.Duration) string {
+	return name + " (CONNECT_TIMEOUT): " + jsString(fmt.Sprintf("MCP server %s connection timed out after %dms", name, limit.Milliseconds()))
+}
+
+// noticeConnectingMCPServers is the kind of the notice of the MCP
+// servers that are still connecting.
+const noticeConnectingMCPServers = "mcp_connecting_servers"
+
+// connectingMCPServersText is Claude Code 2.1.358's notice of the
+// servers that have not connected yet (live, parity runs mcphang, with
+// the default start limit and with MCP_TIMEOUT 5000 and 60000: a stdio
+// server that never answers initialize is told so in the first request,
+// not as failed; after the deferred tools, before the agent types).
+func connectingMCPServersText(names []string) string {
+	return "The following MCP servers are still connecting — their tools (typically named mcp__<server>__*) are not yet available but will appear shortly:\n" +
+		strings.Join(names, "\n") +
+		"\n\nIf the user's request might be served by one of these servers (even if they didn't name it explicitly), call ToolSearch with a relevant keyword — ToolSearch will wait for connecting servers and search their tools once available. Do not report a capability as unavailable without first searching."
+}
+
+// startTimedOut reports a server whose connection attempt ran into the
+// start limit and that the pool tries again by itself: for the model it
+// is still connecting, as it is for Claude Code's.
+func startTimedOut(st mcp.State) bool {
+	return st.Status == mcp.StatusFailed && !st.NextRetry.IsZero() &&
+		(strings.Contains(st.Error, "context deadline exceeded") || strings.Contains(st.Error, "timed out"))
+}
+
+// connectingMCPServersNotice names the session's MCP servers that are
+// still connecting, when that list changes and is not empty. The state
+// is the names announced.
+func (m *Module) connectingMCPServersNotice(ctx context.Context, info agent.TurnInfo, announced string) (string, string, error) {
+	if info.SessionID == "" || m.app == nil || m.pool == nil {
 		return "", announced, nil
 	}
-	return failedMCPServersText(lines), state, nil
+	snap, err := m.view(ctx, info.SessionID, false)
+	if err != nil || snap == nil {
+		return "", announced, nil
+	}
+	// What earlier requests told is remembered for the failed notice.
+	told := map[string]bool{}
+	for _, n := range strings.Split(announced, "\n") {
+		if n != "" {
+			told[n] = true
+		}
+	}
+	if len(told) > 0 {
+		m.mu.Lock()
+		if m.mcpToldConnecting == nil {
+			m.mcpToldConnecting = map[string]map[string]bool{}
+		}
+		m.mcpToldConnecting[info.SessionID] = told
+		m.mu.Unlock()
+	}
+	seen := map[string]bool{}
+	var names []string
+	for _, n := range m.pendingServers(snap) {
+		seen[n] = true
+		names = append(names, n)
+	}
+	for _, e := range snap.servers {
+		if e.gate != "" || !e.enabled || seen[e.cfg.Name] {
+			continue
+		}
+		if st, ok := m.pool.State(snap.key, e.cfg.Name); ok && startTimedOut(st) {
+			names = append(names, e.cfg.Name)
+		}
+	}
+	sort.Strings(names)
+	state := strings.Join(names, "\n")
+	if len(names) == 0 || state == announced {
+		return "", announced, nil
+	}
+	return connectingMCPServersText(names), state, nil
 }

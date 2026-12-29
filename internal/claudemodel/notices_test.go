@@ -65,3 +65,20 @@ func TestRetirementNoticeAndRemap(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122, live 2.1.358 (terminal start with --model): no effort mark
+// for Haiku 3.5, "● high" for Opus 4.5, "◐ medium" for Opus 4.1, which
+// runs as the latest Opus.
+func TestEffortOfOldAndReplacedModels(t *testing.T) {
+	for id, want := range map[string]bool{"claude-3-5-haiku-20241022": false, "claude-3-opus-20240229": false, "claude-3-7-sonnet-20250219": true, "claude-opus-4-5": true, "claude-opus-5-6": true} {
+		if SupportsEffort(id) != want {
+			t.Errorf("SupportsEffort(%s) = %v", id, !want)
+		}
+	}
+	if got := RunsAsDefaultEffort("claude-opus-4-1"); got != DefaultEffort(FamilyModel("opus")) || got != "medium" {
+		t.Errorf("claude-opus-4-1 runs with %q", got)
+	}
+	if got := RunsAsDefaultEffort("claude-opus-4-5"); got != "" {
+		t.Errorf("claude-opus-4-5 is not replaced: %q", got)
+	}
+}

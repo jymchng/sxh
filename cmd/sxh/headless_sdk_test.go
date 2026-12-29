@@ -541,6 +541,22 @@ func TestBashWritePath(t *testing.T) {
 	}
 }
 
+// OWN-122: the categories of /context's context_usage carry Claude
+// Code 2.1.358's ids (live, parity run slash/context-json).
+func TestContextUsageCategoryIDs(t *testing.T) {
+	res := usageview.Context{ContextWindow: 400000, AutoCompact: true, Threshold: 367000, Model: "m",
+		Breakdown: map[string]int64{"system": 12001, "tools": 8685, "system_tools_deferred": 13427, "skills": 2147, "messages": 2361}}
+	var ids []string
+	for _, c := range contextUsage(res)["categories"].([]any) {
+		m := c.(map[string]any)
+		id, _ := m["id"].(string)
+		ids = append(ids, id+":"+m["kind"].(string))
+	}
+	if want := "system_prompt:used system_tools:used system_tools_deferred:deferred skills:used messages:used autocompact_buffer:buffer free_space:free"; strings.Join(ids, " ") != want {
+		t.Fatalf("categories: %s", strings.Join(ids, " "))
+	}
+}
+
 // get_context_usage as Claude Code 2.1.351 answers it (capture
 // sdkctl/probe1.txt): categories with ids and colors, the deferred row
 // outside the total, and the 10×10 grid with the partly full squares.
