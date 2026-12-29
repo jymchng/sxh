@@ -132,6 +132,13 @@ func (m *Model) noteInterrupt(t *state.Turn) {
 		// (composer-keys.md §8).
 		return
 	}
+	if len(m.queuedRefs()) > 0 {
+		// Prompts are waiting: the interrupted prompt stays in the
+		// conversation and the queue runs after it (Claude Code 2.1.358,
+		// live: "Interrupted · What should Claude do instead?", then the
+		// queued prompts; nothing comes back into the composer).
+		return
+	}
 	// Thinking alone is not output (Claude Code: an assistant message
 	// without text or tool call does not keep the prompt).
 	if sm := m.s.Stream(t.ID); sm != nil && sm.Text != "" {

@@ -221,9 +221,6 @@ func TestStreamWholeRows(t *testing.T) {
 			t.Fatalf("caret drawn: %q", l)
 		}
 	}
-	if StreamShowsText("Partial", 80) || !StreamShowsText("Line.\nPartial", 80) || !StreamShowsText(strings.Repeat("word ", 30), 80) {
-		t.Fatal("StreamShowsText")
-	}
 }
 
 // unitDocs cross the boundaries of the open region's units (PERF-TUI-16):

@@ -431,7 +431,11 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 		// the child (PERM-18). The sandbox's question about a host only
 		// refuses the connection: the command and the turn go on (Claude
 		// Code resolves the host's requests and interrupts nothing).
-		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID, Note: "cancelled by user",
+		// Esc refuses without words, as "No" does: a note would reach
+		// the model as "the user said: …" (Claude Code 2.1.358, live:
+		// the refusal's text, then "[Request interrupted by user for
+		// tool use]").
+		return true, p.emit(ap, DecideIntent{ApprovalID: ap.ID, TurnID: ap.TurnID,
 			CancelTurn: !p.Foreign() && ap.Tool != sandboxNetworkTool}, "", nil)
 	case SelectChosen:
 		return true, p.choose(ap)

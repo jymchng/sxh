@@ -318,6 +318,21 @@ func TestInterruptBeforeOutputRestoresPrompt(t *testing.T) {
 		}
 	}
 
+	// With prompts queued the interrupted prompt stays where it is and
+	// the queue runs after it (Claude Code 2.1.358, live): the cancel
+	// does not ask for the prompt and the composer stays empty.
+	f = newFixture(t, daemonlink.RoleApprover)
+	start(f)
+	f.turnQueued("q1", "queued one")
+	f.key("esc")
+	if c := f.link.CallsTo("turn.cancel"); len(c) != 1 || len(c[0].Args) != 2 {
+		t.Fatalf("Esc's turn.cancel with a queued prompt = %+v", c)
+	}
+	f.emit(f.ev("turn.cancelled", map[string]any{"turn_id": "turn-1"}))
+	if !f.m.comp.Empty() {
+		t.Fatalf("the interrupted prompt came back with a prompt queued: %q", f.m.comp.Value())
+	}
+
 	// The daemon decides: when it took the turn out although an item
 	// arrived after Esc, session.rewound brings the prompt into the
 	// composer.

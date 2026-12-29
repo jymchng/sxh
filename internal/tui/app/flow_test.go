@@ -45,9 +45,10 @@ func TestFlowSubmitStreamToolApprove(t *testing.T) {
 			t.Fatalf("missing %q:\n%s", want, scr)
 		}
 	}
-	// Claude Code 2.1.339 drops the spinner row while answer text streams.
-	if strings.Contains(scr, "Tailing…") {
-		t.Fatalf("spinner shown while text streams:\n%s", scr)
+	// The spinner row stays under the text while it streams (Claude Code
+	// 2.1.358, live: docs/cc-parity/captures/cc-2.1.358/terminal-5).
+	if !strings.Contains(scr, "Tailing…") {
+		t.Fatalf("no spinner row while text streams:\n%s", scr)
 	}
 	// The interrupt hint is a footer segment (design §4.4), and the idle
 	// "? for shortcuts" hint is gone while the turn runs.

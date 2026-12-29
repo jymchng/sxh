@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
-	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
 )
 
@@ -132,21 +131,6 @@ func trimBlankTail(ls []sline) []sline {
 		ls = ls[:len(ls)-1]
 	}
 	return ls
-}
-
-// StreamShowsText reports whether the streaming text has a row to show
-// at width w (renderStream holds the unfinished last row back): a
-// finished line, or an unfinished one longer than a row. Claude Code
-// 2.1.339 hides the spinner row while such text streams.
-func StreamShowsText(text string, w int) bool {
-	if strings.TrimSpace(text) == "" {
-		return false
-	}
-	nl := strings.LastIndexByte(text, '\n')
-	if nl >= 0 && strings.TrimSpace(text[:nl]) != "" {
-		return true
-	}
-	return term.Width(strings.TrimSpace(text[nl+1:])) > w-2
 }
 
 // scan reads the whole lines of raw not scanned yet and moves split to
