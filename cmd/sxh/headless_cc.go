@@ -1845,6 +1845,12 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		block := map[string]any{"type": "tool_result", "tool_use_id": id, "content": out}
 		call := c.calls[id]
+		if call.name == "Bash" && !isErr && strings.TrimSpace(out) == "" {
+			// What the model is sent for a command that wrote nothing
+			// (Claude Code 2.1.358, live, parity runs oddbg, oddbg5,
+			// oddbg7: `python3 -c 1 &`; tool_use_result keeps stdout "").
+			block["content"] = "(Bash completed with no output)"
+		}
 		if isErr && noSuchTool(out) {
 			call.missing = true
 			c.calls[id] = call
@@ -1927,6 +1933,11 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			result = ccToolUseResult(call.name, call.input, out)
 			if res, ok := result.(map[string]any); ok && call.name == "Edit" {
 				ccEditPatch(res, it.Content)
+			}
+			if call.name == "Grep" || call.name == "Glob" {
+				if res := ccSearchResult(call.name, call.input, out, it.Content); res != nil {
+					result = res
+				}
 			}
 			if res, ok := result.(map[string]any); ok && call.name == "Write" && !strings.HasPrefix(out, "File created successfully") {
 				// A Write over a file (Claude Code 2.1.358, live, parity
@@ -3584,4 +3595,90 @@ func ccSearchParts(tool, out string) []any {
 var (
 	searchFoundRE = regexp.MustCompile(`^Found \d+ files?\n`)
 	searchCountRE = regexp.MustCompile(`(?s)^(.*)\n\nFound (\d+) total (occurrences?) across (\d+) (files?)\.$`)
+)
+
+// ccSearchResult is the tool_use_result of a Grep or Glob call that
+// ran, as Claude Code 2.1.358 writes it (live, parity run oddsearch):
+//
+//	Grep, files: {mode, filenames, numFiles, totalFiles}
+//	Grep, content: {mode, numFiles: 0, filenames: [], content, numLines, totalLines}
+//	Grep, count: {mode, numFiles, filenames: [], content, numMatches}
+//	  with appliedLimit and appliedOffset when the result was paged
+//	Glob: {filenames, durationMs, numFiles, truncated, totalMatches, countIsComplete}
+//
+// The numbers are the tool's own (content); nil without them.
+func ccSearchResult(tool string, input json.RawMessage, out string, content json.RawMessage) map[string]any {
+	var d struct {
+		Mode       string `json:"mode"`
+		NumLines   int    `json:"num_lines"`
+		TotalLines int    `json:"total_lines"`
+		NumMatches int    `json:"num_matches"`
+		NumFiles   int    `json:"num_files"`
+		TotalFiles int    `json:"total_files"`
+		Count      *int   `json:"count"`
+		Total      int    `json:"total"`
+		Truncated  bool   `json:"truncated"`
+		DurationMS int64  `json:"duration_ms"`
+	}
+	if json.Unmarshal(content, &d) != nil || d.Count == nil {
+		return nil
+	}
+	var in struct {
+		Offset    json.Number `json:"offset"`
+		HeadLimit json.Number `json:"head_limit"`
+	}
+	_ = json.Unmarshal(input, &in)
+	lines := func(s string) []string {
+		if s == "" {
+			return []string{}
+		}
+		return strings.Split(s, "\n")
+	}
+	body := out
+	paged := map[string]any{}
+	if i := strings.LastIndex(body, "[Showing results with pagination ="); i >= 0 && strings.HasSuffix(body, "]") {
+		note := body[i:]
+		body = strings.TrimSuffix(strings.TrimSuffix(body[:i], "\n\n"), ". ")
+		if m := searchLimitRE.FindStringSubmatch(note); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			paged["appliedLimit"] = n
+		}
+		if m := searchOffsetRE.FindStringSubmatch(note); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			paged["appliedOffset"] = n
+		}
+	}
+	empty := body == "No matches found" || body == "No files found" || body == "No entries at this offset"
+	if empty {
+		body = ""
+	}
+	var res map[string]any
+	switch {
+	case tool == "Glob":
+		res = map[string]any{"filenames": lines(body), "durationMs": d.DurationMS, "numFiles": *d.Count, "truncated": d.Truncated,
+			"totalMatches": d.Total, "countIsComplete": true}
+	case d.Mode == "content":
+		res = map[string]any{"mode": d.Mode, "numFiles": 0, "filenames": []string{}, "content": body, "numLines": d.NumLines, "totalLines": d.TotalLines}
+	case d.Mode == "count":
+		if m := searchCountRE.FindStringSubmatch(body); m != nil {
+			body = m[1]
+		}
+		res = map[string]any{"mode": d.Mode, "numFiles": d.NumFiles, "filenames": []string{}, "content": body, "numMatches": d.NumMatches}
+	case d.Mode == "files_with_matches":
+		if searchFoundRE.MatchString(body) {
+			_, body, _ = strings.Cut(body, "\n")
+		}
+		res = map[string]any{"mode": d.Mode, "filenames": lines(body), "numFiles": d.NumFiles, "totalFiles": d.TotalFiles}
+	default:
+		return nil
+	}
+	for k, v := range paged {
+		res[k] = v
+	}
+	return res
+}
+
+var (
+	searchLimitRE  = regexp.MustCompile(` limit: (\d+)`)
+	searchOffsetRE = regexp.MustCompile(` offset: (\d+)`)
 )

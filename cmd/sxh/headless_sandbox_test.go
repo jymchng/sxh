@@ -162,3 +162,34 @@ func TestSearchResultParts(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: the tool_use_result of a Grep or Glob call, as Claude Code
+// 2.1.358 writes it (live, parity run oddsearch).
+func TestSearchToolUseResult(t *testing.T) {
+	for _, c := range []struct{ tool, in, out, data, want string }{
+		{"Grep", `{"pattern":"alpha"}`, "Found 2 files\nb.md\na.go", `{"mode":"files_with_matches","num_files":2,"total_files":2,"count":2}`,
+			`{"filenames":["b.md","a.go"],"mode":"files_with_matches","numFiles":2,"totalFiles":2}`},
+		{"Grep", `{"pattern":"alpha","offset":100}`, "No entries at this offset. [Showing results with pagination = offset: 100]", `{"mode":"files_with_matches","num_files":0,"total_files":8,"count":0}`,
+			`{"appliedOffset":100,"filenames":[],"mode":"files_with_matches","numFiles":0,"totalFiles":8}`},
+		{"Grep", `{"pattern":"x"}`, "No files found", `{"mode":"files_with_matches","num_files":0,"total_files":0,"count":0}`,
+			`{"filenames":[],"mode":"files_with_matches","numFiles":0,"totalFiles":0}`},
+		{"Grep", `{"pattern":"alpha","output_mode":"content","head_limit":2,"offset":2}`, "b.md:2:alpha beta\nignored.txt:1:alpha ignored\n\n[Showing results with pagination = limit: 2, offset: 2]",
+			`{"mode":"content","num_lines":2,"total_lines":8,"count":2}`,
+			`{"appliedLimit":2,"appliedOffset":2,"content":"b.md:2:alpha beta\nignored.txt:1:alpha ignored","filenames":[],"mode":"content","numFiles":0,"numLines":2,"totalLines":8}`},
+		{"Grep", `{"pattern":"x","output_mode":"content"}`, "No matches found", `{"mode":"content","num_lines":0,"total_lines":0,"count":0}`,
+			`{"content":"","filenames":[],"mode":"content","numFiles":0,"numLines":0,"totalLines":0}`},
+		{"Grep", `{"pattern":"alpha","output_mode":"count"}`, "a.go:1\nb.md:1\n\nFound 2 total occurrences across 2 files.", `{"mode":"count","num_matches":2,"num_files":2,"count":2}`,
+			`{"content":"a.go:1\nb.md:1","filenames":[],"mode":"count","numFiles":2,"numMatches":2}`},
+		{"Glob", `{"pattern":"*.txt"}`, "a.txt\nb.txt", `{"count":2,"total":2,"truncated":false,"duration_ms":7}`,
+			`{"countIsComplete":true,"durationMs":7,"filenames":["a.txt","b.txt"],"numFiles":2,"totalMatches":2,"truncated":false}`},
+		{"Glob", `{"pattern":"*.x"}`, "No files found", `{"count":0,"total":0,"truncated":false,"duration_ms":1}`,
+			`{"countIsComplete":true,"durationMs":1,"filenames":[],"numFiles":0,"totalMatches":0,"truncated":false}`},
+		{"Grep", `{"pattern":"("}`, "Search failed", `{}`, `null`},
+	} {
+		got, _ := json.Marshal(ccSearchResult(c.tool, json.RawMessage(c.in), c.out, json.RawMessage(c.data)))
+		want := strings.ReplaceAll(c.want, "\n", `\n`)
+		if string(got) != want {
+			t.Errorf("%s %s:\n got %s\nwant %s", c.tool, c.in, got, want)
+		}
+	}
+}

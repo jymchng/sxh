@@ -197,3 +197,51 @@ func TestBegunMessageIDsWithPartialMessages(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: in stream-json a Bash call that wrote nothing has the
+// sentence the model is sent as its content, a Grep call its structured
+// result with the parts of the text (Claude Code 2.1.358, live, parity
+// runs oddbg7 and oddsearch).
+func TestStreamBashNoOutputAndSearchResult(t *testing.T) {
+	turnOf := func(f *daemonlink.FakeLink, id, typ, status string) state.Event {
+		e := f.Event(typ, map[string]any{"turn_id": id, "status": status})
+		e.Turn = &state.Turn{ID: id, SessionID: "ses-1", Status: status}
+		return e
+	}
+	item := func(f *daemonlink.FakeLink, turn, id, typ, content string) state.Event {
+		e := f.Event("message.created", map[string]any{"item_id": id, "turn_id": turn, "type": typ})
+		e.Item = &state.Item{ID: id, SessionID: "ses-1", TurnID: turn, Type: typ, Content: []byte(content), Seq: e.Sequence}
+		return e
+	}
+	f := daemonlink.NewFake()
+	f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}}
+	var out, errw bytes.Buffer
+	r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: formatStreamJSON, cc: newCCOut("ses-1")}
+	done := make(chan int, 1)
+	go func() { done <- r.run(context.Background(), "go", make(chan os.Signal)) }()
+	for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
+		time.Sleep(time.Millisecond)
+	}
+	f.Emit(turnOf(f, "turn-1", "turn.started", state.TurnRunning),
+		item(f, "turn-1", "it-1", state.ItemToolCall, `{"call_id":"b1","name":"Bash","arguments":{"command":"python3 -c 1 &"}}`),
+		item(f, "turn-1", "it-2", state.ItemToolResult, `{"call_id":"b1","output":""}`),
+		item(f, "turn-1", "it-3", state.ItemToolCall, `{"call_id":"g1","name":"Grep","arguments":{"pattern":"alpha"}}`),
+		item(f, "turn-1", "it-4", state.ItemToolResult, `{"call_id":"g1","output":"Found 1 file\na.go","mode":"files_with_matches","num_files":1,"total_files":1,"count":1}`),
+		item(f, "turn-1", "it-5", state.ItemAssistant, `{"text":"Done."}`),
+		turnOf(f, "turn-1", "turn.completed", state.TurnCompleted))
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the run did not end")
+	}
+	for _, want := range []string{
+		`"content":"(Bash completed with no output)"`,
+		`"tool_use_result":{"interrupted":false,"isImage":false,"noOutputExpected":false,"stderr":"","stdout":""}`,
+		`"tool_use_result":{"filenames":["a.go"],"mode":"files_with_matches","numFiles":1,"totalFiles":1}`,
+		`"parts":[{"kind":"wording","length":12},{"kind":"wording","length":1},{"kind":"files","length":4}]`,
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %s in:\n%s", want, out.String())
+		}
+	}
+}
