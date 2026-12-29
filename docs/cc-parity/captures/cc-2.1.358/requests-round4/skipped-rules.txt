@@ -1,0 +1,56 @@
+Claude Code 2.1.358, settings entries that are skipped (malformed permission rules).
+<t> stands for the run's private directory.
+
+## -p hi (text output); user settings {"permissions":{"deny":["read","edit(x)","webFetch","mcp__x","x","bash(ls)","grep(a b)","1Tool","_T"],"ask":["write"],"allow":["glob"]}}
+Permission deny rule "1Tool" matches no known tool — check for typos.
+These settings entries were skipped; the rest of each source is in effect:
+  <t>/home/.claude/settings.json (permissions.allow): Invalid permission rule "glob" was skipped: Tool names must start with uppercase. Use "Glob"
+  <t>/home/.claude/settings.json (permissions.deny): Invalid permission rule "read" was skipped: Tool names must start with uppercase. Use "Read"
+  <t>/home/.claude/settings.json (permissions.deny): Invalid permission rule "edit(x)" was skipped: Tool names must start with uppercase. Use a rule like Bash(ls *) or Edit(src/**)
+  <t>/home/.claude/settings.json (permissions.deny): Invalid permission rule "webFetch" was skipped: Tool names must start with uppercase. Use "WebFetch"
+  <t>/home/.claude/settings.json (permissions.deny): Invalid permission rule "x" was skipped: Tool names must start with uppercase. Use a rule like Bash(ls *) or Edit(src/**)
+  <t>/home/.claude/settings.json (permissions.deny): Invalid permission rule "bash(ls)" was skipped: Tool names must start with uppercase. Use a rule like Bash(ls *) or Edit(src/**)
+  <t>/home/.claude/settings.json (permissions.deny): Invalid permission rule "grep(a b)" was skipped: Tool names must start with uppercase. Use a rule like Bash(ls *) or Edit(src/**)
+  <t>/home/.claude/settings.json (permissions.ask): Invalid permission rule "write" was skipped: Tool names must start with uppercase. Use "Write"
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+
+## -p hi; user settings {"permissions":{"deny":["Bash("]}}; --settings '{"permissions":{"deny":["read"],"ask":["Edit("]}}'
+These settings entries were skipped; the rest of each source is in effect:
+  <t>/home/.claude/settings.json (permissions.deny): Invalid permission rule "Bash(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+  --settings (inline JSON) (permissions.deny): Invalid permission rule "read" was skipped: Tool names must start with uppercase. Use "Read"
+  --settings (inline JSON) (permissions.ask): Invalid permission rule "Edit(" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+
+## -p hi; project .claude/settings.json {"permissions":{"deny":["Bash(a"]}}, .claude/settings.local.json {"permissions":{"ask":["grep"]}} (folder trusted)
+These settings entries were skipped; the rest of each source is in effect:
+  <t>/ws/.claude/settings.json (permissions.deny): Invalid permission rule "Bash(a" was skipped: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal
+  <t>/ws/.claude/settings.local.json (permissions.ask): Invalid permission rule "grep" was skipped: Tool names must start with uppercase. Use "Grep"
+Fix each problem listed, then start Claude Code again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.
+
+## the same with --output-format json: stderr empty.
+
+## terminal, user settings {"permissions":{"deny":["Bash(","read"],"allow":["glob"]}}, project settings {"permissions":{"ask":["Edit(x"]}}; at start (110 columns)
+  Settings Warning
+  <t>/home/.claude/settings.json
+  ├ permissions.allow: Invalid permission rule "glob" was skipped: Tool names must start with uppercase. Use
+    "Glob"
+  ├ permissions.deny: Invalid permission rule "Bash(" was skipped: Malformed Tool(content) rule. Rules take
+    the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are
+    literal
+  └ permissions.deny: Invalid permission rule "read" was skipped: Tool names must start with uppercase. Use
+    "Read"
+  <t>/ws/.claude/settings.json
+  └ permissions.ask: Invalid permission rule "Edit(x" was skipped: Malformed Tool(content) rule. Rules take
+    the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are
+    literal
+  The values listed above were skipped; the rest of the file is in effect.
+  ❯ 1. Continue
+    2. Fix with Claude
+    3. Exit and fix manually
+  enter to confirm · esc to cancel
+
+## /status, System diagnostics (among the others)
+  ⚠ Found invalid entries in: <t>/home/.claude/settings.json,
+    <t>/ws/.claude/settings.json.
+
+## /doctor: not seen (without a login it answers "/status checks your setup if Claude can't be reached").

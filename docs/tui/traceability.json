@@ -8052,5 +8052,23 @@
     "notes": "A print run outlasts an MCP server that never answers: the liveness probe is not held behind turn.submit on a session's socket. The client reads a Bash call's kind from the daemon (only_reads, feature tool_call_only_reads; ARCH-01). A --disallowedTools rule that is not applied is told in every output format. URL secrets are redacted in MCP server errors; OWN-122",
     "status": "done",
     "tests": "internal/server: TestHealthNotBehindTheSessionsSlowWrite; cmd/sxh: TestLostConnectionAtSubmitNeverExitsZero, TestResultToolCalls351, TestLaunchWarnings358; internal/runtime/agent: TestToolCallItemSaysWhetherBashOnlyReads; internal/mcp: TestRedactURLs; pkg/client: TestClientsDoNotLinkDaemonInternals"
+  },
+  "HEAD-36": {
+    "impl": "internal/settings/keys.go (lowerCaseToolProblem); cmd/sxh/profile.go (warnSkippedRules, writeSkippedEntries); internal/tui/app/cmd_status.go (Found invalid entries in)",
+    "notes": "Settings entries that are skipped are told as Claude Code tells them: the block on stderr under -p (deny and ask rules in json and stream-json too), the /status line, lower-case tool names skipped; OWN-122",
+    "status": "done",
+    "tests": "internal/settings: TestValidationAsClaudeCode; cmd/sxh: TestSkippedSettingsEntries; internal/tui/app: TestStatusNamesFilesWithSkippedEntries"
+  },
+  "HEAD-37": {
+    "impl": "internal/application/automode.go (autoStartNotForModel, AutoNotForModel); internal/application/configure.go; internal/tui/app/modes.go; internal/tui/app/effort.go (claudeEffort); internal/tui/app/cmd_model.go (retiredModelNote); internal/claudemodel/claudemodel.go (SupportsEffort, RunsAsDefaultEffort)",
+    "notes": "Auto mode is unavailable for Claude models older than Opus 4.6 (manual start, refused with Claude Code's note); the effort mark, the second notice of a retired model and the model warning row at start are Claude Code's; OWN-122",
+    "status": "done",
+    "tests": "internal/permissions: TestL3OldClaudeModelHasNoAutoMode; internal/tui/app: TestModeCycleAuto, TestClaudeEffortOfOldAndReplacedModels, TestModelNoticeRow, TestUnknownModelWarning; internal/claudemodel: TestEffortOfOldAndReplacedModels"
+  },
+  "HEAD-38": {
+    "impl": "internal/extensions/module/mcp_instructions.go (connectingMCPServersNotice, failedServersStep, startTimedOutLine); internal/tui/transcript/tool.go (Invalid tool parameters)",
+    "notes": "An MCP server still connecting, or that ran into the start limit, is told to the model as still connecting, then as failed with Claude Code's CONNECT_TIMEOUT line; a hidden tool's call with refused input draws Claude Code's row; OWN-122",
+    "status": "done",
+    "tests": "internal/extensions/module: TestStartTimedOutIsStillConnecting, TestFailedServersStep; internal/tui/transcript: TestHiddenToolInvalidParametersRow"
   }
 }

@@ -955,6 +955,35 @@
       ]
     },
     {
+      "name": "deny-malformed-json",
+      "args": [],
+      "settings": {
+        "permissions": {
+          "deny": [
+            "bash(ls)",
+            "Bash(",
+            "NoSuch"
+          ],
+          "allow": [
+            "read"
+          ]
+        }
+      },
+      "modes": [
+        "json"
+      ]
+    },
+    {
+      "name": "deny-malformed-flag",
+      "args": [
+        "--settings",
+        "{\"permissions\": {\"deny\": [\"read\"], \"ask\": [\"Edit(\"]}}"
+      ],
+      "modes": [
+        "text"
+      ]
+    },
+    {
       "name": "model-retired-tui",
       "args": [
         "--model",

@@ -47,11 +47,14 @@ type statusExtra struct {
 	// sourcesRead: settings.get answered, so an empty sources is "none".
 	sourcesRead bool
 	profile     string // an active profile whose file is missing (settings.get; CFG-15)
-	mcp         *mcpCount
-	instr       []usageview.InstructionFile
-	mem         []usageview.MemoryEntry
-	hasIns      bool
-	hasMem      bool
+	// invalidEntries: the settings files with an entry that was skipped
+	// (settings.get validation_errors of severity warning).
+	invalidEntries []string
+	mcp            *mcpCount
+	instr          []usageview.InstructionFile
+	mem            []usageview.MemoryEntry
+	hasIns         bool
+	hasMem         bool
 	// memOver is the load limit the auto memory's index is over (memory.list
 	// index_over; memoryOver).
 	memOver string
@@ -240,6 +243,7 @@ func (m *Model) openSettings(command, tab string) tea.Cmd {
 			if err == nil {
 				x.sources, x.sourcesRead = settingSources(r.Scopes), true
 				x.profile = r.missingProfile()
+				x.invalidEntries = r.skippedEntryFiles()
 			}
 			return afterSettings(m)
 		})
@@ -371,6 +375,12 @@ func statusDiagnostics(x *statusExtra, home string) []string {
 		if f.Loaded && f.Bytes > limit {
 			out = append(out, fmt.Sprintf("Large %s will impact performance (%s chars > %s)", term.HomeRel(f.Path, home), commas(f.Bytes), commas(limit)))
 		}
+	}
+	if len(x.invalidEntries) > 0 {
+		// Claude Code 2.1.358 (live, /status with a malformed rule in
+		// the user and the project file): "⚠ Found invalid entries in:
+		// <file>, <file>." with the files' full paths.
+		out = append(out, "Found invalid entries in: "+strings.Join(x.invalidEntries, ", ")+".")
 	}
 	if x.profile != "" {
 		out = append(out, "Profile "+x.profile)

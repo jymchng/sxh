@@ -1,6 +1,6 @@
 {
  "name": "messages",
- "description": "Messages between agents. The child turtle is held by a file, not by a delay: it waits in its Bash call until the parent, having sent both messages, makes hold-go; only then may it end, and the late message finds it ended",
+ "description": "Messages between agents. The child turtle is held by a file, not by a delay: it waits in its Bash call until the parent, having sent both messages, makes hold-go; the parent then waits until the child says with turtle-done that only its last answer is left, and the late message finds it ended",
  "prompt": "parity send",
  "modes": [
   "text"
@@ -24,6 +24,25 @@
        "name": "Bash",
        "input": {
         "command": "while [ ! -e hold-go ]; do sleep 0.2; done; echo slow",
+        "description": "Run"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "slow1",
+    "match": {
+     "prompt": "child slow",
+     "step": 1
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "touch turtle-done",
         "description": "Run"
        }
       }
@@ -255,7 +274,7 @@
        "type": "tool_use",
        "name": "Bash",
        "input": {
-        "command": "touch hold-go; sleep 14; true",
+        "command": "touch hold-go; while [ ! -e turtle-done ]; do sleep 0.2; done; sleep 14; true",
         "description": "Run"
        }
       }

@@ -65,3 +65,32 @@ func DefaultEffort(model string) string {
 	}
 	return "high"
 }
+
+// SupportsEffort reports whether Claude Code sends an effort for a
+// Claude model: not for the models before the 3.7 generation (2.1.358,
+// live: the terminal shows no effort mark for claude-3-5-haiku-20241022,
+// and "● high" for claude-opus-4-5).
+func SupportsEffort(model string) bool {
+	m := Canonical(model)
+	for _, old := range []string{"claude-2", "claude-instant", "claude-3-opus", "claude-3-sonnet", "claude-3-haiku", "claude-3-5"} {
+		if strings.HasPrefix(m, old) {
+			return false
+		}
+	}
+	return true
+}
+
+// RunsAsDefaultEffort is the default effort of the model that runs in
+// place of a replaced one (LegacyRemap): the latest Opus's (2.1.358,
+// live: "◐ medium" for --model claude-opus-4-1). "" for a model that is
+// not replaced.
+func RunsAsDefaultEffort(model string) string {
+	to, ok := LegacyRemap(model)
+	if !ok {
+		return ""
+	}
+	if id := FamilyModel(to); id != "" {
+		return DefaultEffort(id)
+	}
+	return ""
+}
