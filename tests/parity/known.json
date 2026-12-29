@@ -1019,10 +1019,10 @@
  {
   "id": "c-sdk-timing-lines",
   "class": "c",
-  "run": "^sdk/(foldint|requeue|mcp)\\.",
+  "run": "^sdk/(foldint|requeue|mcp|listchanged)\\.",
   "field": "^(stdout\\.sequence)$",
-  "title": "sdk/foldint, requeue, mcp: lines whose place is the machine's timing",
-  "note": "foldint and requeue run `sleep 3`: a foreground command gets task_started and task_notification lines when it has run for three seconds, so a command of just that length has them in some runs and not in others, in Claude Code (present in requeue and absent in foldint, then the reverse, harness runs of 2026-12-29) and in sxh alike. mcp: the SDK server's tools/list request comes before or after the mcp_status response and the message's queued line in Claude Code's own runs. What is fixed and matches: the server's initialize, the initialize response, notifications/initialized, and tools/list before the message's started line (TestSDKHookAndMCP); the stream events of a tool call (TestStreamJSONPartialToolCalls); the status line of a queued turn (TestRequestingOfAnAdoptedTurn); the task lines of a rewind (TestRewindWritesTheLinesOfTheCommandsItStops). Replaces a-sdk-stream-sequence-sdk.",
+  "title": "sdk/foldint, requeue, mcp, listchanged: lines whose place is the machine's timing",
+  "note": "foldint and requeue run `sleep 3`: a foreground command gets task_started and task_notification lines when it has run for three seconds, so a command of just that length has them in some runs and not in others, in Claude Code (present in requeue and absent in foldint, then the reverse, harness runs of 2026-12-29) and in sxh alike. mcp and listchanged: the SDK server's tools/list request comes before or after the mcp_status response and the message's queued line in Claude Code's own runs. What is fixed and matches: the server's initialize, the initialize response, notifications/initialized, and tools/list before the message's started line (TestSDKHookAndMCP); the stream events of a tool call (TestStreamJSONPartialToolCalls); the status line of a queued turn (TestRequestingOfAnAdoptedTurn); the task lines of a rewind (TestRewindWritesTheLinesOfTheCommandsItStops). Replaces a-sdk-stream-sequence-sdk.",
   "location": "cmd/sxh/headless_fgtask.go, cmd/sxh/headless_sdk_init.go"
  }
 ]

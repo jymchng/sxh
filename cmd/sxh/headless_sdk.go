@@ -347,12 +347,15 @@ func (c *sdkCtl) read(ctx context.Context, in io.Reader, newScanner func(io.Read
 			u.text, u.images = promptOf(msg["message"])
 			u.uuid, _ = msg["uuid"].(string)
 			u.local = !plainPrompt(u.text, c.noSlash)
+			// Its queued line first: once the message is in the queue the
+			// turn loop can take it and write its started line (seen the
+			// other way round in parity run sdk/rewind).
+			c.lifecycle(u.uuid, "queued")
 			c.mu.Lock()
 			c.nextN++
 			u.n = c.nextN
 			c.queue = append(c.queue, u)
 			c.mu.Unlock()
-			c.lifecycle(u.uuid, "queued")
 			// Behind a running turn it waits in the daemon's queue,
 			// where the turn can take it in (headless_sdk_fold.go).
 			c.presubmit(ctx)

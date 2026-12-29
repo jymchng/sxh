@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -723,5 +724,51 @@ func TestSDKScheduledTurnEndedBeforeItIsFollowed(t *testing.T) {
 	_ = pw.Close()
 	if code := <-done; code != exitOK {
 		t.Errorf("exit %d", code)
+	}
+}
+
+// queuedWatch looks at the run's queue when a message's queued line is
+// written.
+type queuedWatch struct {
+	w     io.Writer
+	ctl   func() *sdkCtl
+	inQ   atomic.Int32 // messages in the queue at that moment
+	lines atomic.Int32
+}
+
+func (q *queuedWatch) Write(p []byte) (int, error) {
+	if c := q.ctl(); c != nil && bytes.Contains(p, []byte(`"state":"queued"`)) {
+		c.mu.Lock()
+		q.inQ.Add(int32(len(c.queue)))
+		c.mu.Unlock()
+		q.lines.Add(1)
+	}
+	return q.w.Write(p)
+}
+
+// OWN-122 (sdk/rewind): a message's queued line is written before the
+// turn loop can take the message, so its started line never comes
+// first.
+func TestSDKQueuedLineBeforeTheMessageCanBeTaken(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	pr, pw := io.Pipe()
+	h := &sdkHost{t: t, in: pw}
+	var ctl atomic.Pointer[sdkCtl]
+	watch := &queuedWatch{w: h, ctl: ctl.Load}
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &lockedWriter{w: watch}, errw: io.Discard, format: formatStreamJSON,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid), verbose: true}
+	r.sdk = newSDKCtl(r, false, false, nil)
+	ctl.Store(r.sdk)
+	done := make(chan int, 1)
+	go func() { done <- r.runStream(context.Background(), pr, "", false, make(chan os.Signal)) }()
+	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"answer"}})
+	h.send(foldUser("start", foldU1, nil))
+	h.wait(isType("result", ""))
+	_ = pw.Close()
+	if code := <-done; code != exitOK {
+		t.Errorf("exit %d", code)
+	}
+	if watch.lines.Load() != 1 || watch.inQ.Load() != 0 {
+		t.Errorf("queued lines %d, messages already in the queue when it was written %d (want 1 and 0)", watch.lines.Load(), watch.inQ.Load())
 	}
 }
