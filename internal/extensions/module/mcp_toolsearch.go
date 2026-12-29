@@ -828,7 +828,14 @@ func (t *toolSearchTool) Execute(ctx context.Context, input json.RawMessage) (to
 	}
 	if strings.TrimSpace(a.Query) == "" {
 		// Claude Code 2.1.358 (live): an empty query matches nothing.
-		return tools.Result{Output: "No matching deferred tools found"}, nil
+		n := 0
+		if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" {
+			n = len(t.m.search.deferredDefs(cc.SessionID))
+		}
+		if n == 0 {
+			n = len(t.tools)
+		}
+		return tools.Result{Output: "No matching deferred tools found", Data: map[string]any{tools.DataToolUseResult: searchResult(nil, a.Query, n)}}, nil
 	}
 	limit := toolSearchDefaultResults
 	if a.MaxResults != nil && *a.MaxResults >= 1 {
@@ -867,6 +874,7 @@ func (t *toolSearchTool) Execute(ctx context.Context, input json.RawMessage) (to
 	data := map[string]any{"query": a.Query}
 	if len(matched) == 0 {
 		data["loaded"] = []string{}
+		data[tools.DataToolUseResult] = searchResult(nil, a.Query, len(defs))
 		// Claude Code's reminders after the result: the remote servers
 		// that are failed, then what became of this search's tries.
 		var after []string
@@ -890,7 +898,18 @@ func (t *toolSearchTool) Execute(ctx context.Context, input json.RawMessage) (to
 		t.m.search.markLoaded(cc.SessionID, names)
 	}
 	data["loaded"] = names
+	data[tools.DataToolUseResult] = searchResult(names, a.Query, len(defs))
 	return tools.Result{Output: b.String(), Data: data}, nil
+}
+
+// searchResult is a search's outcome as Claude Code's tool_use_result
+// has it (2.1.358, live, parity runs oddtools and mcphang/search): the
+// names found, the query as written, and how many tools were deferred.
+func searchResult(names []string, query string, deferred int) map[string]any {
+	if names == nil {
+		names = []string{}
+	}
+	return map[string]any{"matches": names, "query": query, "total_deferred_tools": deferred}
 }
 
 // functionJSON encodes a definition as Claude Code's function line:

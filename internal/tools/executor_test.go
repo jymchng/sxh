@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -210,5 +211,71 @@ func TestExecutorPreviewEventAndDeniedData(t *testing.T) {
 	res, err = exec.ExecuteCall(context.Background(), Call{SessionID: "ses", TurnID: "trn", CallID: "c2", Name: "stub", Input: json.RawMessage(`{}`)})
 	if err != nil || res.IsError || len(events) != 2 || res.Data["edit"] != nil {
 		t.Fatalf("approved call: %v %+v (%d events)", err, res, len(events))
+	}
+}
+
+// OUT-64: what a result says of its call for print mode's
+// tool_result_meta: a command whose parts each have a rule
+// (allowed_by rule_parts: Claude Code's subcommandResults), a call a
+// PreToolUse hook allowed, where a rule allows it too (hook), an input
+// a hook changed (input_changed), and the validator's issue list of an
+// input the schema refuses (input_issues).
+func TestExecutorResultDecisionData(t *testing.T) {
+	reg := NewRegistry()
+	_ = reg.Register(&stubTool{})
+	ctx := context.Background()
+	exec := NewExecutor(reg, &stubGate{approve: true, reason: "matched cli settings rule Bash(echo *)" + RulesOfPartsSuffix}, time.Second, observability.NewNopLogger(), nil)
+	res, _ := exec.Execute(ctx, "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
+	if res.Data[DataAllowedBy] != "rule_parts" {
+		t.Fatalf("parts: %+v", res.Data)
+	}
+	hook := WithHookDecision(ctx, &HookDecision{Decision: "allow", Hook: "PreToolUse:stub"})
+	for _, reason := range []string{"matched cli settings rule stub", "allowed by PreToolUse hook"} {
+		exec.SetGate(&stubGate{approve: true, reason: reason})
+		res, _ = exec.Execute(hook, "ses", "trn", "agent", "stub", json.RawMessage(`{}`))
+		if res.Data[DataAllowedBy] != "hook" {
+			t.Fatalf("hook allow, %s: %+v", reason, res.Data)
+		}
+	}
+	// A person's answer, and a hook that only asked, are no hook allow.
+	exec.SetGate(&stubGate{approve: true, reason: "decided by user: ok"})
+	if res, _ = exec.Execute(hook, "ses", "trn", "agent", "stub", json.RawMessage(`{}`)); res.Data[DataAllowedBy] == "hook" {
+		t.Fatalf("answered by a person: %+v", res.Data)
+	}
+	ask := WithHookDecision(ctx, &HookDecision{Decision: "ask", Hook: "PreToolUse:stub"})
+	if res, _ = exec.Execute(ask, "ses", "trn", "agent", "stub", json.RawMessage(`{}`)); res.Data[DataAllowedBy] == "hook" {
+		t.Fatalf("hook ask: %+v", res.Data)
+	}
+	if _, ok := res.Data[DataInputChanged]; ok {
+		t.Fatalf("input not changed: %+v", res.Data)
+	}
+	if res, _ = exec.Execute(WithHookChanged(ctx), "ses", "trn", "agent", "stub", json.RawMessage(`{}`)); res.Data[DataInputChanged] != true {
+		t.Fatalf("input changed: %+v", res.Data)
+	}
+}
+
+type strictTool struct{ stubTool }
+
+func (s *strictTool) Definition() Definition {
+	return Definition{Name: "strict", InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}`)}
+}
+
+func TestExecutorInputIssues(t *testing.T) {
+	reg := NewRegistry()
+	_ = reg.Register(&strictTool{})
+	exec := NewExecutor(reg, &stubGate{approve: true}, time.Second, observability.NewNopLogger(), nil)
+	res, _ := exec.Execute(context.Background(), "ses", "trn", "agent", "strict", json.RawMessage(`{"bogus":1}`))
+	issues, _ := res.Data[DataInputIssues].(string)
+	if !res.IsError || !strings.Contains(res.Output, "The required parameter `path` is missing") {
+		t.Fatalf("output: %+v", res)
+	}
+	for _, want := range []string{"InputValidationError: [", `"expected": "string"`, `"code": "unrecognized_keys"`, `Unrecognized key: \"bogus\"`} {
+		if !strings.Contains(issues, want) {
+			t.Fatalf("issues lack %q:\n%s", want, issues)
+		}
+	}
+	res, _ = exec.Execute(context.Background(), "ses", "trn", "agent", "strict", json.RawMessage(`{"path":"a"}`))
+	if _, ok := res.Data[DataInputIssues]; ok || res.IsError {
+		t.Fatalf("fitting input: %+v", res)
 	}
 }

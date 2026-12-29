@@ -20,6 +20,9 @@ import (
 
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/version"
@@ -145,6 +148,12 @@ type ccOut struct {
 	// subInfo: the subagent of an Agent call (by call id), for the
 	// agent_id, subagent_type and task_description of its messages.
 	subInfo map[string]ccSub
+	// toolSet: the names of the session's tools when it started (nil:
+	// not known), for tool_use_meta.
+	toolSet map[string]bool
+	// toolReferences: the provider speaks the Anthropic API, which is
+	// sent a ToolSearch result as tool_reference blocks.
+	toolReferences bool
 	// mode is the session's permission mode (tool_result_meta).
 	mode string
 	// stream is the message being streamed (--include-partial-messages).
@@ -649,6 +658,9 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 		msg["apiKeySource"] = apiKeySource(ml)
 		r.cc.perTurnEffort = ml.Session.PerTurnEffort
 		msg["served_by_anthropic"] = servedByAnthropic(ml)
+		if r.cc != nil && ml.Session != nil {
+			r.cc.toolReferences = anthropicKind(ml)
+		}
 	}
 	var tools struct {
 		Tools []struct {
@@ -661,6 +673,15 @@ func (r headlessRun) initMessage(ctx context.Context, s *state.Session) map[stri
 			names = append(names, t.Name)
 		}
 		msg["tools"] = ccToolNames(names)
+		if r.cc != nil {
+			r.cc.toolSet = map[string]bool{}
+			for _, n := range names {
+				r.cc.toolSet[n] = true
+			}
+			for _, n := range ccToolNames(names) {
+				r.cc.toolSet[n] = true
+			}
+		}
 	}
 	var mcp struct {
 		Servers []ccListedServer `json:"servers"`
@@ -1878,11 +1899,22 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		if name == "Edit" && editInputComplete(args) {
 			args = withDefault(args, "replace_all", false) // Claude Code's normalized Edit input
 		}
+		if name == "SendMessage" {
+			args = ccSendInput(args)
+		}
 		if _, seen := c.calls[id]; !seen && parent == nil {
 			c.mainCalls = append(c.mainCalls, id)
 		}
 		c.calls[id] = ccCall{name: name, input: args, onlyReads: resp.OnlyReads}
-		r.emit(assistant(resp.ResponseID, toolUseAsCalled(id, name, args, resp.CalledAs, resp.CalledArgs)))
+		line := assistant(resp.ResponseID, toolUseAsCalled(id, name, args, resp.CalledAs, resp.CalledArgs))
+		called := name
+		if resp.CalledAs != "" {
+			called = resp.CalledAs
+		}
+		if m := ccToolUseMeta(id, called, c.toolSet); m != nil {
+			line["tool_use_meta"] = []any{m}
+		}
+		r.emit(line)
 		if parent == nil {
 			r.ccStreamFlush(false)
 		}
@@ -2000,6 +2032,23 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			}
 			result = ccToolUseResult(call.name, call.input, out)
 			result = ccResultData(call.name, call.input, result, out, it.Content)
+			if blocks := ccResultBlocks(call.name, call.input, result, out, c.toolReferences); blocks != nil {
+				block["content"] = blocks
+			}
+			if call.name == "SendMessage" {
+				result = ccSendResult(call.input, result, out)
+			}
+			if strings.HasPrefix(call.name, "mcp__") {
+				// An MCP tool's result is its blocks, in the message
+				// and as tool_use_result (live 2.1.358, sdk/mcp).
+				blocks := []any{map[string]any{"type": "text", "text": out}}
+				block["content"], result = blocks, blocks
+			}
+			if call.name == "CronCreate" {
+				if res := ccCronResult(it.Content); res != nil {
+					result = res
+				}
+			}
 			if res, ok := result.(map[string]any); ok && call.name == "Edit" {
 				ccEditPatch(res, it.Content)
 			}
@@ -2037,6 +2086,17 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				// and SendMessage: live 2.1.358, parity run oddtools;
 				// MarkChapter: oddcli2/chapters-on).
 				delete(decision, "reason_type")
+			}
+			if call.name == "CronCreate" {
+				delete(decision, "reason_type") // live 2.1.358, sdk/cron
+			}
+			if call.name == "AskUserQuestion" {
+				// The user's answer is the decision (live 2.1.358,
+				// sdk/question and sdk/unanswered).
+				decision = map[string]any{"decision": "accept", "source": "user_temporary"}
+				if parts := ccQuestionParts(out, result); parts != nil {
+					meta["parts"] = parts
+				}
 			}
 			if c.promptTool[id] == "allow" {
 				// Allowed by the --permission-prompt-tool: Claude Code
@@ -2832,6 +2892,175 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 			res["agentId"] = agentID
 		}
 		return res
+	}
+	return out
+}
+
+// ccToolUseMeta is the tool_use_meta entry of a call, nil for none
+// (Claude Code 2.1.358, live, parity runs sdk/mcp, mcphang/search and
+// oddtools): an MCP tool's call names the tool as shown (its name with
+// a capital), its server and its own name; a call by a name no tool has
+// carries the name as shown alone, when that is another spelling
+// ("read": "Read", "mcp__hang__anything": "Anything"). known nil: the
+// session's tools are not known, nothing is written.
+func ccToolUseMeta(id, name string, known map[string]bool) map[string]any {
+	if known == nil {
+		return nil
+	}
+	capital := func(s string) string {
+		r, n := utf8.DecodeRuneInString(s)
+		if n == 0 {
+			return s
+		}
+		return string(unicode.ToUpper(r)) + s[n:]
+	}
+	if rest, ok := strings.CutPrefix(name, "mcp__"); ok {
+		server, tool, found := strings.Cut(rest, "__")
+		if !found || tool == "" {
+			return nil
+		}
+		m := map[string]any{"id": id, "display_name": capital(tool)}
+		if known[name] {
+			m["server_display_name"], m["tool_name"] = server, tool
+		}
+		return m
+	}
+	if shown := capital(name); !known[name] && shown != name {
+		return map[string]any{"id": id, "display_name": shown}
+	}
+	return nil
+}
+
+// ccResultBlocks is the content of a result Claude Code 2.1.358 writes
+// as a list of blocks (live, parity runs oddtools and mcphang/search):
+// a notebook's cells and SendMessage's outcome as one text block, and
+// the tools a ToolSearch found as tool_reference blocks where the model
+// is sent them so (an Anthropic API provider: references). nil: the
+// text as it is.
+func ccResultBlocks(name string, input json.RawMessage, result any, out string, references bool) []any {
+	res, _ := result.(map[string]any)
+	switch {
+	case name == "Read" && res != nil && res["type"] == "notebook", name == "SendMessage":
+		return []any{map[string]any{"type": "text", "text": out}}
+	case name == "ToolSearch" && res != nil && references:
+		matches, _ := res["matches"].([]any)
+		if len(matches) == 0 {
+			return nil
+		}
+		blocks := make([]any, 0, len(matches))
+		for _, m := range matches {
+			blocks = append(blocks, map[string]any{"type": "tool_reference", "tool_name": m})
+		}
+		return blocks
+	}
+	return nil
+}
+
+// ccCronResult is CronCreate's tool_use_result (Claude Code 2.1.358,
+// live, parity run sdk/cron): the task's id, its schedule in words,
+// when it fires next in milliseconds, and whether it repeats and is
+// kept. nil: the result has no such data.
+func ccCronResult(content json.RawMessage) map[string]any {
+	var c struct {
+		Data *struct {
+			ID        string `json:"id"`
+			Human     string `json:"human_schedule"`
+			Recurring bool   `json:"recurring"`
+			Durable   bool   `json:"durable"`
+			Next      string `json:"next_run_at"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(content, &c) != nil || c.Data == nil || c.Data.ID == "" {
+		return nil
+	}
+	res := map[string]any{"id": c.Data.ID, "humanSchedule": c.Data.Human, "recurring": c.Data.Recurring, "durable": c.Data.Durable}
+	if t, err := time.Parse(time.RFC3339, c.Data.Next); err == nil {
+		res["nextFireAt"] = t.UnixMilli()
+	}
+	return res
+}
+
+// ccQuestionParts is tool_result_meta's "parts" of an AskUserQuestion
+// result (Claude Code 2.1.358, live, parity runs sdk/question and
+// sdk/unanswered): the kinds of text it is made of with their lengths
+// in characters. For the plain answer sentence: wording 35, then per
+// answer wording 1, question, wording 3, answer, wording 1 (", "
+// between two: wording 2, not seen live), then wording 50; "empty" for
+// the sentence that nobody answered. nil for any other text.
+func ccQuestionParts(out string, result any) []any {
+	part := func(kind string, s string) map[string]any {
+		return map[string]any{"kind": kind, "length": len(utf16.Encode([]rune(s)))}
+	}
+	const lead, tail, none = "Your questions have been answered: ", ". You can now continue with these answers in mind.", "The user did not answer the questions."
+	if out == none {
+		return []any{part("empty", out)}
+	}
+	res, _ := result.(map[string]any)
+	answers, _ := res["answers"].(map[string]any)
+	questions, _ := res["questions"].([]any)
+	if !strings.HasPrefix(out, lead) || !strings.HasSuffix(out, tail) || len(answers) == 0 {
+		return nil
+	}
+	parts := []any{part("wording", lead)}
+	rebuilt, n := lead, 0
+	for _, q := range questions {
+		qm, _ := q.(map[string]any)
+		text, _ := qm["question"].(string)
+		answer, ok := answers[text].(string)
+		if !ok || answer == "" {
+			continue
+		}
+		if n++; n > 1 {
+			parts = append(parts, part("wording", ", "))
+			rebuilt += ", "
+		}
+		parts = append(parts, part("wording", `"`), part("question", text), part("wording", `"="`), part("answer", answer), part("wording", `"`))
+		rebuilt += `"` + text + `"="` + answer + `"`
+	}
+	if rebuilt+tail != out {
+		return nil // notes or previews: not taken apart here
+	}
+	return append(parts, part("wording", tail))
+}
+
+// ccSendResult is SendMessage's tool_use_result: the outcome the model
+// reads as JSON, as an object, with the line Claude Code shows for it
+// (display; 2.1.358, live, parity run oddtools: a name nobody has).
+func ccSendResult(input json.RawMessage, result any, out string) any {
+	var o map[string]any
+	if json.Unmarshal([]byte(out), &o) != nil || o == nil {
+		return result
+	}
+	var in struct {
+		To string `json:"to"`
+	}
+	_ = json.Unmarshal(input, &in)
+	if ok, _ := o["success"].(bool); !ok {
+		if msg, _ := o["message"].(string); strings.HasPrefix(msg, "No agent named '") {
+			o["display"] = "Not sent \u2014 no agent named '" + strings.TrimPrefix(strings.TrimSpace(in.To), "@") + "' is reachable."
+		}
+	}
+	return o
+}
+
+// ccSendInput is a SendMessage call's input as Claude Code 2.1.358
+// echoes it (live, parity run oddtools): a text for a name also has
+// type "message", recipient, recipient_kind "name" and content. Other
+// inputs are echoed as they are.
+func ccSendInput(args json.RawMessage) json.RawMessage {
+	var in map[string]json.RawMessage
+	var to, message string
+	if json.Unmarshal(args, &in) != nil || json.Unmarshal(in["to"], &to) != nil || json.Unmarshal(in["message"], &message) != nil {
+		return args
+	}
+	if to == "" || to == "*" || in["type"] != nil || in["recipient"] != nil || in["content"] != nil {
+		return args
+	}
+	in["type"], in["recipient_kind"] = json.RawMessage(`"message"`), json.RawMessage(`"name"`)
+	in["recipient"], in["content"] = in["to"], in["message"]
+	out, err := json.Marshal(in)
+	if err != nil {
+		return args
 	}
 	return out
 }
