@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -78,6 +79,25 @@ func TestSandboxPrintShapes(t *testing.T) {
 			t.Errorf("%q: decision_reason_type %q, want %q", msg, got, want)
 		}
 	}
+	// OWN-122, 2.1.358 (full parity run of 2026-12-29): the type and the
+	// reason of the other refusals.
+	for _, c := range []struct{ msg, typ, why string }{
+		{"This command requires approval", "other", "This command requires approval"},
+		{"Quoted text in this command can't be checked before it runs", "other", "Quoted text in this command can't be checked before it runs"},
+		{"A group of commands in parentheses or braces can't be checked before it runs", "other", "A group of commands in parentheses or braces can't be checked before it runs"},
+		{"A variable in this command can't be checked before it runs", "other", "A variable in this command can't be checked before it runs"},
+		{"Refusing to write /w/l: it is a symbolic link. Write to the link's target path instead: /w/t", "other", "Write target is a symbolic link"},
+		{"This Bash command contains multiple operations. The following part requires approval: exit 3", "subcommandResults", ""},
+		{"This command uses `&` to keep running in the background, where it can't be checked. Approve only if you trust it.", "safetyCheck", "This command uses `&` to keep running in the background, where it can't be checked. Approve only if you trust it."},
+		{"sxh requested permissions to edit /w/.git/config which is a sensitive file.", "safetyCheck", "sxh requested permissions to edit /w/.git/config which is a sensitive file."},
+		{"sxh requested permissions to write to /w/new.txt, but you haven't granted it yet.", "", ""},
+		{"Run outside of the sandbox", "sandboxOverride", ""},
+	} {
+		typ := ccDeniedReasonType(c.msg)
+		if why := ccDeniedReason(c.msg, typ); typ != c.typ || why != c.why {
+			t.Errorf("%q: type %q reason %q, want %q %q", c.msg, typ, why, c.typ, c.why)
+		}
+	}
 	// The proxy's refusals are the command's stderr.
 	block := "<sandbox_violations>\ndeny network-outbound example.org:80 (user denied)\n</sandbox_violations>"
 	res := ccToolUseResult("Bash", json.RawMessage(`{"command":"curl http://example.org/"}`), "Connection blocked by network allowlist\n"+block).(map[string]any)
@@ -108,6 +128,68 @@ func TestReadDecisionReason(t *testing.T) {
 	} {
 		if got := ccReadReason(tc.mode, json.RawMessage(tc.data)); got != tc.want {
 			t.Errorf("%s %s: %s, want %s", tc.mode, tc.data, got, tc.want)
+		}
+	}
+}
+
+// OWN-122: the "parts" of a Grep or Glob result in tool_result_meta, as
+// Claude Code 2.1.358 writes them (live, parity run oddsearch: all 71
+// search results of that run were compared).
+func TestSearchResultParts(t *testing.T) {
+	kinds := func(parts []any) string {
+		var b strings.Builder
+		for _, p := range parts {
+			m := p.(map[string]any)
+			fmt.Fprintf(&b, "%s:%v ", m["kind"], m["length"])
+		}
+		return strings.TrimSpace(b.String())
+	}
+	for _, c := range []struct{ tool, out, want string }{
+		{"Grep", "Found 8 files\nsub/deep/z.txt\na.go", "wording:13 wording:1 files:19"},
+		{"Grep", "a.go:3:func Alpha() {}", "hits:22"},
+		{"Grep", "a.go:1\nb.md:1\n\nFound 2 total occurrences across 2 files.", "counts:13 wording:2 wording:6 total_matches:1 wording:7 wording:11 wording:8 total_files:1 wording:1 wording:5 wording:1"},
+		{"Grep", "No matches found", "empty:16"},
+		{"Grep", "No files found", "empty:14"},
+		{"Grep", "b.md:2:alpha beta\n\n[Showing results with pagination = limit: 2, offset: 2]", "hits:17 wording:36 wording:8 limit:1 wording:11 wording:1"},
+		{"Grep", "a.go:4:// alpha\n\n[Showing results with pagination = limit: 2]", "hits:15 wording:36 wording:8 limit:1 wording:1"},
+		{"Grep", "No entries at this offset. [Showing results with pagination = offset: 100]", "past_end:25 wording:36 wording:12 wording:1"},
+		{"Glob", "crlf.txt\nsp ace.txt", "files:19"},
+		{"Glob", "No files found", "empty:14"},
+		{"Grep", "Search failed — ripgrep rejected the pattern", ""},
+	} {
+		if got := kinds(ccSearchParts(c.tool, c.out)); got != c.want {
+			t.Errorf("%s %q:\n got %s\nwant %s", c.tool, c.out, got, c.want)
+		}
+	}
+}
+
+// OWN-122: the tool_use_result of a Grep or Glob call, as Claude Code
+// 2.1.358 writes it (live, parity run oddsearch).
+func TestSearchToolUseResult(t *testing.T) {
+	for _, c := range []struct{ tool, in, out, data, want string }{
+		{"Grep", `{"pattern":"alpha"}`, "Found 2 files\nb.md\na.go", `{"mode":"files_with_matches","num_files":2,"total_files":2,"count":2}`,
+			`{"filenames":["b.md","a.go"],"mode":"files_with_matches","numFiles":2,"totalFiles":2}`},
+		{"Grep", `{"pattern":"alpha","offset":100}`, "No entries at this offset. [Showing results with pagination = offset: 100]", `{"mode":"files_with_matches","num_files":0,"total_files":8,"count":0}`,
+			`{"appliedOffset":100,"filenames":[],"mode":"files_with_matches","numFiles":0,"totalFiles":8}`},
+		{"Grep", `{"pattern":"x"}`, "No files found", `{"mode":"files_with_matches","num_files":0,"total_files":0,"count":0}`,
+			`{"filenames":[],"mode":"files_with_matches","numFiles":0,"totalFiles":0}`},
+		{"Grep", `{"pattern":"alpha","output_mode":"content","head_limit":2,"offset":2}`, "b.md:2:alpha beta\nignored.txt:1:alpha ignored\n\n[Showing results with pagination = limit: 2, offset: 2]",
+			`{"mode":"content","num_lines":2,"total_lines":8,"count":2}`,
+			`{"appliedLimit":2,"appliedOffset":2,"content":"b.md:2:alpha beta\nignored.txt:1:alpha ignored","filenames":[],"mode":"content","numFiles":0,"numLines":2,"totalLines":8}`},
+		{"Grep", `{"pattern":"x","output_mode":"content"}`, "No matches found", `{"mode":"content","num_lines":0,"total_lines":0,"count":0}`,
+			`{"content":"","filenames":[],"mode":"content","numFiles":0,"numLines":0,"totalLines":0}`},
+		{"Grep", `{"pattern":"alpha","output_mode":"count"}`, "a.go:1\nb.md:1\n\nFound 2 total occurrences across 2 files.", `{"mode":"count","num_matches":2,"num_files":2,"count":2}`,
+			`{"content":"a.go:1\nb.md:1","filenames":[],"mode":"count","numFiles":2,"numMatches":2}`},
+		{"Glob", `{"pattern":"*.txt"}`, "a.txt\nb.txt", `{"count":2,"total":2,"truncated":false,"duration_ms":7}`,
+			`{"countIsComplete":true,"durationMs":7,"filenames":["a.txt","b.txt"],"numFiles":2,"totalMatches":2,"truncated":false}`},
+		{"Glob", `{"pattern":"*.x"}`, "No files found", `{"count":0,"total":0,"truncated":false,"duration_ms":1}`,
+			`{"countIsComplete":true,"durationMs":1,"filenames":[],"numFiles":0,"totalMatches":0,"truncated":false}`},
+		{"Grep", `{"pattern":"("}`, "Search failed", `{}`, `null`},
+	} {
+		got, _ := json.Marshal(ccSearchResult(c.tool, json.RawMessage(c.in), c.out, json.RawMessage(`{"search":`+c.data+`}`)))
+		want := strings.ReplaceAll(c.want, "\n", `\n`)
+		if string(got) != want {
+			t.Errorf("%s %s:\n got %s\nwant %s", c.tool, c.in, got, want)
 		}
 	}
 }

@@ -84,3 +84,24 @@ func TestToolResultItemCarriesCronRows(t *testing.T) {
 		t.Errorf("other data copied: %v", c)
 	}
 }
+
+// OWN-122: what Grep and Glob counted and what an Edit or Write found
+// are on the tool_result item (features tool_result_search and
+// tool_result_file_change), for clients that print Claude Code's
+// tool_use_result; other keys of the tool's data stay out.
+func TestToolResultItemCarriesSearchAndFileChange(t *testing.T) {
+	res := tools.Result{Output: "x", Data: map[string]any{
+		"search": map[string]any{"mode": "content", "count": 2}, "file_change": map[string]any{"unseen": true}, "count": 2,
+	}}
+	it, err := toolResultItem(TurnRequest{SessionID: "ses_1", TurnID: "turn_1"}, "c1", "x", res, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c map[string]any
+	if err := json.Unmarshal(it.Content, &c); err != nil {
+		t.Fatal(err)
+	}
+	if c["search"] == nil || c["file_change"] == nil || c["count"] != nil {
+		t.Errorf("content: %s", it.Content)
+	}
+}

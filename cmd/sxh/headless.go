@@ -790,6 +790,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		r.cc.lastFailed = false
 		r.cc.userUUID = r.sdk.userUUID()
 		r.cc.userUUIDs = nil
+		r.cc.uuidOnAssistant, r.cc.uuidOnStart = false, false // a new turn
 		r.warnCwdGone(s)
 		r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
 	}

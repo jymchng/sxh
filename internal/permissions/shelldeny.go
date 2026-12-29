@@ -269,6 +269,20 @@ func editUnderReadDeny(q Query, rs RuleSet) (*PolicyRule, string) {
 	}
 	r := fileDeny(q, rs, "Read", pathSpellings(q)...)
 	if r == nil {
+		// A deny rule on Read as a whole covers every file (Claude Code
+		// 2.1.358, live, parity run oddsettings/deny-read: deny
+		// ["Read"], a Write and an Edit in the working directory).
+		rq := Query{Tool: "Read", Resource: q.Path.Abs, Effects: []string{EffectClassRead}, WorkspaceRoot: q.WorkspaceRoot, Home: q.Home,
+			Path: &tools.PathInfo{Given: q.Path.Abs, Abs: q.Path.Abs, Real: q.Path.Abs}}
+		for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace, rs.Settings, rs.Config} {
+			if r = bestMatch(layer, rq, func(r PolicyRule) bool {
+				return r.Effect == Deny && (r.ResourcePattern == "" || r.ResourcePattern == "*")
+			}); r != nil {
+				break
+			}
+		}
+	}
+	if r == nil {
 		return nil, ""
 	}
 	done := "edited"

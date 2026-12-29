@@ -617,6 +617,16 @@ func (p *Pool) Ensure(ctx context.Context, workspace, name string) (State, error
 	return st, err
 }
 
+// TryAgain connects a server that is not connected now, whatever its
+// backoff says, and returns its state. Unlike Restart it leaves a
+// connected server alone and does not start a new series of automatic
+// retries: it is one more try, asked for (a model's call of a failed
+// server's tool).
+func (p *Pool) TryAgain(ctx context.Context, workspace, name string) (State, error) {
+	_, st, err := p.connect(ctx, workspace, name, dialForce)
+	return st, err
+}
+
 // Client returns the connected client of a server, connecting it when
 // needed.
 func (p *Pool) Client(ctx context.Context, workspace, name string) (*Client, error) {

@@ -8173,6 +8173,36 @@
     "status": "done",
     "tests": "internal/history: TestSummaryTextKeptAfterACompactCommand, TestStartsWithIgnoresNotesAndUserContext, TestFilesReadInKeptMessages, TestForkSummaryPromptBeforeTrailingSystemMessages"
   },
+  "HEAD-39": {
+    "impl": "internal/extensions/module/mcp_reconnect.go (reconnectRuns, reconnectText, reconnectForSearch, failedRemoteNote); mcp_toolsearch.go (Execute); mcp_instructions.go (failedServersText, failedMCPServerLine); internal/mcp/pool.go (TryAgain)",
+    "notes": "A remote MCP server that failed is connected again by a call of one of its tools or a ToolSearch naming it, with Claude Code's waits (10, 20, 40 s) and words; the failed-servers notice has Claude Code's heading for such servers; a disabled, denied or unapproved server is never tried; OWN-122",
+    "status": "done",
+    "tests": "internal/extensions/module: TestFailedRemoteServerConnectsOnACall, TestFailedRemoteServerConnectsOnASearch, TestFailedServersStep, TestFailedMCPServersNotice"
+  },
+  "HEAD-40": {
+    "impl": "internal/permissions/noprompt.go (askMessage, operationsReason, uncheckedTextReason); modes.go (planDenial); shelldeny.go (editUnderReadDeny); internal/application/automode.go (bashNamesSearchTools); agents_unavailable.go; internal/settings/managed_tolerant.go; cmd/sxh/profile.go (writeSkippedEntries)",
+    "notes": "Print mode refusals with Claude Code 2.1.358's sentences (the file of a Write, the operations of a shell command, plan mode's Write sentence, a bare Read deny rule covering edits); the Bash text names find and grep when Glob and Grep are offered; MarkChapter's sentence; a managed rule list with no valid rule and the managed entries of the skipped-entries notice.",
+    "status": "done",
+    "tests": "internal/permissions: TestPrintModeRefusalWords358, TestAskMessageNamesOutsideWrite, TestPrintModePlanRefusals, TestBareReadDenyCoversEdits; internal/application: TestBashTextNamesSearchTools; internal/agents: TestMarkChapterOffByDefault; internal/settings: TestManagedRuleListWithNoValidRuleWithholdsAllow; cmd/sxh: TestSkippedManagedSettingsEntries"
+  },
+  "HEAD-41": {
+    "impl": "cmd/sxh/headless_cc.go (ccDeniedReasonType, ccDeniedReason, ccSearchParts, ccEditPatch); internal/tools/builtin/fs.go, edit_unseen.go (unseenEditAtEnd), read.go (linesWithin); internal/providers/anthropic/anthropic.go",
+    "notes": "stream-json as Claude Code 2.1.358: decision_reason_type and decision_reason of permission_denied lines, the parts of Grep and Glob results, a Write over a file as an update with its patch, contentNotInModelContext and nearbyLines of an Edit of an unseen file; a Read of a range over the token limit names the limit that fits; a request with no tools has an empty tools list.",
+    "status": "done",
+    "tests": "cmd/sxh: TestSandboxPrintShapes, TestSearchResultParts, TestWriteUpdateAndUnseenEditResult; internal/tools/builtin: TestUnseenEditDataAndEndOfFile, TestOverLargeRangeNamesALimit; internal/providers/anthropic: TestRequestWithNoToolsHasAnEmptyList"
+  },
+  "HEAD-42": {
+    "impl": "cmd/sxh/headless_cc.go (emit, ccPatchFromOriginal, ccRenderPatch, ccErrorResult, ccSearchResult, warnUnknownModel); internal/tools/builtin/edit_unseen.go (setFileChange), read.go (linesWithin), glob.go; internal/runtime/agent/loop.go (toolResultItem: search, file_change); internal/server/routes_turns.go (tool_result_search, tool_result_file_change); docs/protocol/turns.md",
+    "notes": "stream-json as Claude Code 2.1.358, second part of round 5: user_message_uuid on a turn's first message_start event, first assistant line and result; originalFile and structuredPatch from the text the tools send (CRLF, byte-order mark, a file an Edit makes, a later change); Grep's and Glob's structured tool_use_result; no tool_result_meta entry with the id alone; no `Error: ` before a call failure or a refused input; a pinned default model nobody named has the signal line alone; a Read range over the token limit names a limit that fits.",
+    "status": "done",
+    "tests": "cmd/sxh: TestUserMessageUUIDOnFirstLinesOfATurn, TestSDKFoldPutBack, TestPatchFromTheOriginalText, TestErrorResultPrefix, TestStreamBashNoOutputAndSearchResult, TestSearchToolUseResult, TestUnknownPinnedModelHasTheSignalAlone; internal/tools/builtin: TestFileChangeCarriesTheOriginalText, TestOverLargeRangeNamesALimit; internal/runtime/agent: TestToolResultItemCarriesSearchAndFileChange"
+  },
+  "HEAD-43": {
+    "impl": "internal/application/tasklist.go (runsAsLatestOpus), unknown_command.go (modelOnlyCounts); internal/providers/outputlimit.go (otherVersion), anthropic/anthropic.go (tools: [] with no tools); internal/permissions/noprompt.go (hasPipe, operationsReason); tests/parity/known.json",
+    "notes": "Requests as Claude Code 2.1.358, second part of round 5: no task tools for a model that runs as the latest Opus; the assumed output limit for a Claude version no table has; `tools: []` in a request with no tools; the unknown-command note does not count the bundled model-only skill; a here-document and a piped background command refused in Claude Code's words. The generic class (a) entries of the parity harness are replaced by entries that name one difference each.",
+    "status": "done",
+    "tests": "internal/application: TestTaskToolsNotForARemappedModel, TestBundledModelOnlySkillIsNotCounted; internal/providers: TestUnknownClaudeVersionHasTheAssumedLimit; internal/providers/anthropic: TestRequestWithNoToolsHasAnEmptyList; internal/permissions: TestPrintModeRefusalWords358; tests/parity: TestRequestShapes"
+  },
   "PERM-48": {
     "impl": "internal/permissions/automode.go (autoReviewed), rules.go, check.go (SkillForks); internal/tools/about.go; internal/extensions/module/mcp_skill_version.go",
     "notes": "Auto mode reviews CronCreate, ScheduleWakeup and a skill that runs in a subagent, beside the calls it reviewed before; the table of Claude Code 2.1.358, tool by tool, is in docs/cc-parity/knowledge/04-permissions-and-modes.md, \"Which calls auto mode reviews\"; OWN-122",

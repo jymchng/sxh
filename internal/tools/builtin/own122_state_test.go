@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -107,5 +108,104 @@ func TestLossyUTF8(t *testing.T) {
 		if got := lossyUTF8(in); got != want {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
+	}
+}
+
+// OWN-122, Claude Code 2.1.358 (live, parity runs oddedit, oddedit2):
+// an Edit of a file the session has not seen that only takes whole
+// lines off the file's end lists no lines; the result's data says the
+// file was unseen and which lines were listed, and a Write over a file
+// says whether the file ended in a newline.
+func TestUnseenEditDataAndEndOfFile(t *testing.T) {
+	ws, reg := testWorkspace(t)
+	root := ws.Root()
+	ctx := tools.WithCall(context.Background(), tools.CallContext{SessionID: "ses_own122_unseen"})
+	call := func(name string, in map[string]any) tools.Result {
+		t.Helper()
+		b, _ := json.Marshal(in)
+		res, err := regGet(reg, name).Execute(ctx, b)
+		if err != nil || res.IsError {
+			t.Fatalf("%s: %v %q", name, err, res.Output)
+		}
+		return res
+	}
+	data := func(res tools.Result) map[string]any {
+		return res.Data
+	}
+	putFile(t, root, "notes.txt", []byte("al\npha line\nsecond line\nthird line\n"))
+	res := call("Edit", map[string]any{"file_path": "notes.txt", "old_string": "third line\n", "new_string": ""})
+	change := func(res tools.Result) map[string]any {
+		m, _ := res.Data["file_change"].(map[string]any)
+		return m
+	}
+	if _, listed := change(res)["nearby"]; strings.Contains(res.Output, unseenEditHead) || change(res)["unseen"] != true || listed {
+		t.Errorf("lines taken off the end: %q %v", res.Output, data(res))
+	}
+	res = call("Edit", map[string]any{"file_path": "notes.txt", "old_string": "second line", "new_string": ""})
+	if near, _ := change(res)["nearby"].(string); !strings.HasSuffix(res.Output, near) || !strings.HasPrefix(near, unseenEditHead) || change(res)["unseen"] != true {
+		t.Errorf("a part of a line taken out: %q %v", res.Output, data(res))
+	}
+	for _, c := range []struct {
+		content, old, repl string
+		want               bool
+	}{
+		{"a\nb\nc\n", "c\n", "", true},
+		{"a\nb\nc\n", "b\nc\n", "", true},
+		{"a\nb\nc\n", "a\nb\nc\n", "", false}, // nothing is left
+		{"a\nb\nc\n", "b\n", "", false},       // not the end
+		{"a\nbc\n", "c\n", "", false},         // not a whole line
+		{"a\nb\nc\n", "c\n", "C\n", false},
+	} {
+		if got := unseenEditAtEnd(c.content, c.old, c.repl); got != c.want {
+			t.Errorf("unseenEditAtEnd(%q, %q, %q) = %v", c.content, c.old, c.repl, got)
+		}
+	}
+	// A Write over a file.
+	putFile(t, root, "w.txt", []byte("secret\n"))
+	call("Read", map[string]any{"file_path": "w.txt"})
+	if d := data(call("Write", map[string]any{"file_path": "w.txt", "content": "x"})); change(tools.Result{Data: d})["old_newline"] != true || d["edit"] == nil {
+		t.Errorf("Write over a file: %v", d)
+	}
+}
+
+// OWN-122: the limit an over-large Read of a range is told to use, with
+// the numbers Claude Code 2.1.358 gave (live, probe rb of round 5), and
+// the sentence around it.
+func TestOverLargeRangeNamesALimit(t *testing.T) {
+	seq := func(from, to int, tail string) []string {
+		var out []string
+		for i := from; i <= to; i++ {
+			out = append(out, strconv.Itoa(i)+tail)
+		}
+		return out
+	}
+	wide := make([]string, 300)
+	for i := range wide {
+		wide[i] = strings.Repeat("word ", 100)
+	}
+	for _, c := range []struct {
+		name   string
+		lines  []string
+		tokens int
+		want   int
+	}{
+		{"30000 numbers", seq(1, 30000, ""), 50743, 13639},
+		{"from 10000, 20000 lines", seq(10000, 29999, ""), 36019, 11799},
+		{"from 5000, 20000 lines", seq(5000, 24999, ""), 34769, 12547},
+		{"from 1, 20000 lines", seq(1, 20000, ""), 33243, 13452},
+		{"300 wide lines", wide, 38669, 164},
+		{"200 wide lines", wide[:200], 26119, 162},
+		{"9000 lines", seq(1, 9000, " abcdefghij klmnopqrst uvwxyz"), 79492, 2429},
+		{"from 3000, 6000 lines", seq(3000, 8999, " abcdefghij klmnopqrst uvwxyz"), 53519, 2382},
+	} {
+		if got := linesWithin(c.lines, c.tokens, 25000); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+	ws, reg := testWorkspace(t)
+	putFile(t, ws.Root(), "mid.txt", []byte(strings.Repeat("line of some text\n", 7000)))
+	res := run(t, reg, "Read", `{"path":"mid.txt","offset":2,"limit":7000}`)
+	if !res.IsError || !strings.HasPrefix(res.Output, "File content (31496 tokens) exceeds maximum allowed tokens (25000). That count is for the range asked for. With this offset, set limit to 4722 or less, or search for specific content.") {
+		t.Errorf("range over the cap: %.220q", res.Output)
 	}
 }

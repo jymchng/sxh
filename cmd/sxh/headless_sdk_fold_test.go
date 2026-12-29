@@ -278,6 +278,11 @@ func TestSDKFoldPutBack(t *testing.T) {
 	if init := h.wait(isType("system", "init")); uuidsOf(init) != "7777" {
 		t.Errorf("init of the message's own turn: %v", init["user_message_uuids"])
 	}
+	// The first assistant line of every turn names its user message,
+	// the second turn's too (Claude Code 2.1.358, parity runs sdk353/*).
+	if a := h.wait(isType("assistant", "")); a["user_message_uuid"] != foldU2 {
+		t.Errorf("the second turn's first assistant line: %v", a["user_message_uuid"])
+	}
 	res = h.wait(isType("result", ""))
 	if res["subtype"] != "success" || res["result"] != "second answer" || res["user_message_uuid"] != foldU2 || uuidsOf(res) != "7777" {
 		t.Errorf("the result of the message put back: %v", res)

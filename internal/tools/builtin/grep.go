@@ -290,6 +290,12 @@ func (t *searchText) Execute(ctx context.Context, input json.RawMessage) (tools.
 		offset = a.Offset.v
 	}
 	out, data := g.render(headLimit, unlimited, offset)
+	// What was counted, for clients (the print stream's tool_use_result).
+	search := map[string]any{}
+	for k, v := range data {
+		search[k] = v
+	}
+	data["search"] = search
 	if g.timedOut {
 		return cutShort(parent, limit, true, out, data), nil
 	}

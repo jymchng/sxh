@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -320,5 +321,50 @@ func TestManagedInvalidValuesAreReadOneByOne(t *testing.T) {
 	snap = u.store.SnapshotFor(Request{Workspace: u.ws, Trusted: true})
 	if v, _ := snap.String("language"); v == "fr" {
 		t.Fatal("a user file with a schema error is in effect")
+	}
+}
+
+// OWN-122: a managed deny or ask list none of whose rules can be read
+// is unreadable as a whole: Claude Code 2.1.358 (live with
+// --managed-settings) says so after the skipped rules and withholds
+// "allow"; a list that keeps one valid rule only loses the bad ones.
+func TestManagedRuleListWithNoValidRuleWithholdsAllow(t *testing.T) {
+	messages := func(text string) (out []string, allow any) {
+		f := newFixture(t)
+		write(t, f.managed, text)
+		snap := f.store.SnapshotFor(Request{Workspace: f.ws, Trusted: true})
+		for _, d := range snap.Diagnostics {
+			if d.Severity == SeverityWarning && d.Kind == KindValidation {
+				out = append(out, d.Key+": "+d.Message)
+			}
+		}
+		perms, _ := snap.Tree["permissions"].(map[string]any)
+		return out, perms["allow"]
+	}
+	got, allow := messages(`{"permissions": {"allow": ["Write"], "deny": ["Bash(", "bash"], "ask": ["edit"]}}`)
+	for _, want := range []string{
+		`permissions.deny: "deny" was present but invalid (0: Malformed Tool(content) rule. Rules take the form Tool or Tool(content) and must end at the closing ")"; parentheses inside the content are literal) and was ignored; it cannot take effect until it is fixed.`,
+		`permissions.ask: "ask" was present but invalid (0: Tool names must start with uppercase. Use "Edit") and was ignored; it cannot take effect until it is fixed.`,
+		`permissions.allow: "allow" was withheld because "deny" and "ask" in the same block could not be read; it takes effect again once that is fixed.`,
+		`permissions.deny: Invalid permission rule "bash" was skipped: Tool names must start with uppercase. Use "Bash"`,
+	} {
+		if !slices.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, strings.Join(got, "\n"))
+		}
+	}
+	if allow != nil {
+		t.Errorf("allow is in effect: %v", allow)
+	}
+	// One valid rule beside the bad one: nothing is withheld.
+	got, allow = messages(`{"permissions": {"allow": ["Write"], "deny": ["Bash(", "Read(x)"]}}`)
+	if len(got) != 1 || !strings.Contains(got[0], `Invalid permission rule "Bash(" was skipped`) {
+		t.Errorf("a list with a valid rule: %q", got)
+	}
+	if l, _ := allow.([]any); len(l) != 1 {
+		t.Errorf("allow = %v, want [Write]", allow)
+	}
+	// An allow list of bad rules alone draws only its skipped rule.
+	if got, _ = messages(`{"permissions": {"allow": ["read"]}}`); len(got) != 1 {
+		t.Errorf("a bad allow list: %q", got)
 	}
 }

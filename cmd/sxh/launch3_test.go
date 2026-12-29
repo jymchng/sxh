@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/pkg/client"
+
+	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 )
 
 // LAUNCH-19: a first word one letter away from a subcommand is refused
@@ -310,5 +313,60 @@ func TestSkippedSettingsEntries(t *testing.T) {
 	writeSkippedEntries(&w, entries[2:3], false, "")
 	if w.Len() != 0 {
 		t.Errorf("no block expected: %q", w.String())
+	}
+}
+
+// OWN-122: the skipped entries of a managed source come first, under
+// Claude Code's heading for them and with no closing line, in every
+// output format: the skipped rules, then a list that could not be read,
+// then what was withheld for it (2.1.358, live with --managed-settings).
+func TestSkippedManagedSettingsEntries(t *testing.T) {
+	entries := []skippedEntry{
+		{File: "/h/.sxh/settings.json", Path: "permissions.allow", Message: `Invalid permission rule "glob" was skipped: x`, Severity: "warning", Scope: "user"},
+		{File: parentSettingsFile, Path: "permissions.ask", Message: `"ask" was present but invalid (0: x) and was ignored; it cannot take effect until it is fixed.`, Severity: "warning", Scope: "managed"},
+		{File: parentSettingsFile, Path: "permissions.allow", Message: `"allow" was withheld because "ask" in the same block could not be read; it takes effect again once that is fixed.`, Severity: "warning", Scope: "managed"},
+		{File: parentSettingsFile, Path: "permissions.ask", Message: `Invalid permission rule "Edit(" was skipped: x`, Severity: "warning", Scope: "managed"},
+		{File: parentSettingsFile, Path: "permissions.allow", Message: `Invalid permission rule "read" was skipped: x`, Severity: "warning", Scope: "managed"},
+	}
+	managed := "Managed settings contain invalid entries (remaining valid policies are still enforced):\n" +
+		"  parent managed settings (permissions.allow): Invalid permission rule \"read\" was skipped: x\n" +
+		"  parent managed settings (permissions.ask): Invalid permission rule \"Edit(\" was skipped: x\n" +
+		"  parent managed settings (permissions.ask): \"ask\" was present but invalid (0: x) and was ignored; it cannot take effect until it is fixed.\n" +
+		"  parent managed settings (permissions.allow): \"allow\" was withheld because \"ask\" in the same block could not be read; it takes effect again once that is fixed.\n"
+	var w bytes.Buffer
+	writeSkippedEntries(&w, entries, false, "")
+	if want := managed + "These settings entries were skipped; the rest of each source is in effect:\n" +
+		"  /h/.sxh/settings.json (permissions.allow): Invalid permission rule \"glob\" was skipped: x\n" +
+		"Fix each problem listed, then start sxh again. For settings sent with applyFlagSettings, shown as SDK inline settings, send them again instead.\n"; w.String() != want {
+		t.Errorf("text output:\n%s\nwant:\n%s", w.String(), want)
+	}
+	w.Reset()
+	writeSkippedEntries(&w, entries, true, "")
+	if w.String() != managed {
+		t.Errorf("json output:\n%s\nwant:\n%s", w.String(), managed)
+	}
+}
+
+// OWN-122: a model nobody named (the default, pinned to an id the
+// provider does not know) has the signal line alone in text output; a
+// model the user named has the sentence before it (Claude Code 2.1.358,
+// live, probe mp of round 5: ANTHROPIC_DEFAULT_OPUS_MODEL=x-opus).
+func TestUnknownPinnedModelHasTheSignalAlone(t *testing.T) {
+	for _, c := range []struct {
+		configured string
+		sentence   bool
+	}{{"", false}, {"gpt-9-nova", true}} {
+		f := daemonlink.NewFake()
+		f.Respond("model.list", map[string]any{
+			"session":   map[string]any{"provider": "anthropic", "model": "gpt-9-nova", "configured": c.configured},
+			"providers": []map[string]any{{"name": "anthropic", "type": "anthropic"}},
+		})
+		var errw bytes.Buffer
+		r := headlessRun{link: f, sid: "ses-1", errw: &errw, format: formatText}
+		r.warnUnknownModel(context.Background())
+		got := errw.String()
+		if !strings.Contains(got, `[sxh:unrecognized_model] {"model":"gpt-9-nova","query_source":"sdk"}`) || strings.Contains(got, "doesn't recognize the model") != c.sentence {
+			t.Errorf("configured %q: %q", c.configured, got)
+		}
 	}
 }

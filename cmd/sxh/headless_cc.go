@@ -58,6 +58,9 @@ type ccOut struct {
 	// the one that started it, those that joined it at its start and
 	// those it took in mid-turn (Claude Code's user_message_uuids).
 	userUUIDs []string
+	// uuidOnAssistant and uuidOnStart: the turn's first assistant line
+	// and first message_start event have named the user message.
+	uuidOnAssistant, uuidOnStart bool
 	// requestings counts the status "requesting" lines written.
 	requestings int
 	// sess is the session mirror of the last event (the Agent results
@@ -560,9 +563,30 @@ func (r headlessRun) emit(v any) {
 		c.init = nil
 		r.emit(init)
 	}
-	if m, ok := v.(map[string]any); ok && c.userUUID != "" && (m["type"] == "assistant" || m["type"] == "result") {
-		m["user_message_uuid"] = c.userUUID
-		m["user_message_uuids"] = c.uuids()
+	// Claude Code 2.1.358 (live, parity runs sdk/* and sdk353/*, and
+	// probe uu of round 5: one turn of three responses with partial
+	// messages): the user message is named by the result, by the turn's
+	// first assistant line and by its first message_start stream event,
+	// which also has an empty owed_rows. No other line names it.
+	if m, ok := v.(map[string]any); ok && c.userUUID != "" {
+		named := false
+		switch m["type"] {
+		case "result":
+			named = true
+			c.uuidOnAssistant, c.uuidOnStart = false, false
+		case "assistant":
+			named = !c.uuidOnAssistant
+			c.uuidOnAssistant = true
+		case "stream_event":
+			if ev, _ := m["event"].(map[string]any); ev != nil && ev["type"] == "message_start" && !c.uuidOnStart {
+				named, c.uuidOnStart = true, true
+				m["owed_rows"] = []any{}
+			}
+		}
+		if named {
+			m["user_message_uuid"] = c.userUUID
+			m["user_message_uuids"] = c.uuids()
+		}
 	}
 	if m, ok := v.(map[string]any); ok && m["parent_tool_use_id"] == nil {
 		if t, _ := m["type"].(string); t == "assistant" || t == "user" {
@@ -1538,6 +1562,9 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())}
 	if t := ccDeniedReasonType(message); t != "" {
 		line["decision_reason_type"] = t
+		if why := ccDeniedReason(message, t); why != "" {
+			line["decision_reason"] = why
+		}
 	}
 	if p.hookAsk != "" {
 		// A PreToolUse hook's "ask" nobody could answer (live 2.1.358,
@@ -1568,10 +1595,33 @@ func ccDeniedReasonType(message string) string {
 		return "sandboxOverride"
 	case dontAskRefusal(message):
 		return "mode" // refused by dontAsk mode (live, sandbox/dis-dontask)
-	case strings.HasPrefix(message, "A variable ") && strings.HasSuffix(message, "in this command can't be checked before it runs"):
+	case strings.HasSuffix(message, " can't be checked before it runs"), message == "This command requires approval",
+		strings.HasPrefix(message, "Refusing to write ") && strings.Contains(message, " it is a symbolic link."):
+		// 2.1.358 (live, full parity run of 2026-12-29: oddkinds,
+		// oddbash, oddedit): a variable, a brace pattern, a group, quoted
+		// text; the one-operation sentence; a write through a link.
 		return "other"
+	case strings.HasPrefix(message, "This Bash command contains multiple operations. "):
+		return "subcommandResults"
+	case strings.HasPrefix(message, "This command uses `&` to keep running in the background, "),
+		strings.Contains(message, " requested permissions to edit ") && strings.HasSuffix(message, " which is a sensitive file."):
+		return "safetyCheck"
 	}
 	return ""
+}
+
+// ccDeniedReason is the decision_reason beside decision_reason_type t:
+// the message itself for "other" and "safetyCheck" (a write through a
+// link has its own words), none for the other types (Claude Code
+// 2.1.358, same runs).
+func ccDeniedReason(message, t string) string {
+	switch {
+	case t != "other" && t != "safetyCheck":
+		return ""
+	case strings.HasPrefix(message, "Refusing to write "):
+		return "Write target is a symbolic link"
+	}
+	return message
 }
 
 // ccReadReason is the permission_decision reason_type of a read-only
@@ -1799,7 +1849,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		_ = json.Unmarshal(it.Content, &resp)
 		c.written[it.ID] = true
-		if name == "Edit" {
+		if name == "Edit" && editInputComplete(args) {
 			args = withDefault(args, "replace_all", false) // Claude Code's normalized Edit input
 		}
 		if _, seen := c.calls[id]; !seen && parent == nil {
@@ -1819,6 +1869,12 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		block := map[string]any{"type": "tool_result", "tool_use_id": id, "content": out}
 		call := c.calls[id]
+		if call.name == "Bash" && !isErr && strings.TrimSpace(out) == "" {
+			// What the model is sent for a command that wrote nothing
+			// (Claude Code 2.1.358, live, parity runs oddbg, oddbg5,
+			// oddbg7: `python3 -c 1 &`; tool_use_result keeps stdout "").
+			block["content"] = "(Bash completed with no output)"
+		}
 		if isErr && noSuchTool(out) {
 			call.missing = true
 			c.calls[id] = call
@@ -1882,7 +1938,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			block["is_error"] = true
 			// Claude Code 2.1.351: the text without its <tool_use_error>
 			// wrapper (parity harness todo.stream-json).
-			result = "Error: " + toolUseErrorText(out)
+			result = ccErrorResult(toolUseErrorText(out))
 			if strings.Contains(out, "not available") || strings.Contains(out, "No such tool") {
 				meta["call_ended"] = "target_unavailable"
 			}
@@ -1902,6 +1958,18 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if res, ok := result.(map[string]any); ok && call.name == "Edit" {
 				ccEditPatch(res, it.Content)
 			}
+			if call.name == "Grep" || call.name == "Glob" {
+				if res := ccSearchResult(call.name, call.input, out, it.Content); res != nil {
+					result = res
+				}
+			}
+			if res, ok := result.(map[string]any); ok && call.name == "Write" && !strings.HasPrefix(out, "File created successfully") {
+				// A Write over a file (Claude Code 2.1.358, live, parity
+				// run oddedit): type "update", the file before and the
+				// patch.
+				res["type"] = "update"
+				ccEditPatch(res, it.Content)
+			}
 			if res, ok := result.(map[string]any); ok && (call.name == "Agent" || call.name == "Task") {
 				var a *state.Subagent
 				if c.sess != nil {
@@ -1919,9 +1987,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if readOnlyTool(call.name) {
 				decision["reason_type"] = ccReadReason(c.mode, it.Content)
 			}
-			if call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" {
+			if call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" || call.name == "MarkChapter" {
 				// Allowed by the tool itself, no rule or mode (ToolSearch
-				// and SendMessage: live 2.1.358, parity run oddtools).
+				// and SendMessage: live 2.1.358, parity run oddtools;
+				// MarkChapter: oddcli2/chapters-on).
 				delete(decision, "reason_type")
 			}
 			if c.promptTool[id] == "allow" {
@@ -1930,6 +1999,11 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				decision = map[string]any{"decision": "accept", "source": "user_temporary"}
 			}
 			meta["permission_decision"] = decision
+			if call.name == "Grep" || call.name == "Glob" {
+				if parts := ccSearchParts(call.name, out); parts != nil {
+					meta["parts"] = parts
+				}
+			}
 			if call.name == "Write" {
 				// Claude Code 2.1.358 (live, parity run oddedit): whether
 				// the Write made the file or replaced it.
@@ -1953,7 +2027,13 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
 		msg["tool_use_result"] = result
-		msg["tool_result_meta"] = []any{meta}
+		if len(meta) > 1 {
+			// An entry that would hold the call's id alone is not
+			// written (Claude Code 2.1.358, full parity run of
+			// 2026-12-29: none in 964 results, 21 results without the
+			// field, each a plain error).
+			msg["tool_result_meta"] = []any{meta}
+		}
 		if refused {
 			msg["refusal_retry"] = true
 		}
@@ -2316,7 +2396,11 @@ func (r headlessRun) warnUnknownModel(ctx context.Context) {
 		// The sentence is for a reader: json and stream-json output
 		// get the signal line alone (Claude Code 2.1.358, live:
 		// --model gpt-4 in the three formats).
-		if r.format == formatText {
+		// A model nobody named (the default, pinned to an id of the
+		// user's gateway with ANTHROPIC_DEFAULT_OPUS_MODEL) has the
+		// signal line alone in text output too (2.1.358, live, probe mp
+		// of round 5).
+		if r.format == formatText && ml.Session.Configured != "" {
 			fmt.Fprintln(r.errw, msg)
 		}
 		fmt.Fprintln(r.errw, unrecognizedModelSignal(ml.Session.Model))
@@ -2545,6 +2629,19 @@ func (r headlessRun) promptSuggestion(ctx context.Context) {
 	}
 }
 
+// editInputComplete reports an Edit input with its three required
+// strings. One the schema refuses is echoed as the model wrote it,
+// without the default of replace_all (Claude Code 2.1.358, live, parity
+// run oddedit: {file_path, old_string} with no new_string).
+func editInputComplete(args json.RawMessage) bool {
+	var in struct {
+		Path *string `json:"file_path"`
+		Old  *string `json:"old_string"`
+		New  *string `json:"new_string"`
+	}
+	return json.Unmarshal(args, &in) == nil && in.Path != nil && in.Old != nil && in.New != nil
+}
+
 // withDefault adds key = v to a JSON object that lacks it.
 func withDefault(args json.RawMessage, key string, v any) json.RawMessage {
 	var m map[string]any
@@ -2597,6 +2694,23 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		if id, file, ok := backgroundStart(out); ok {
 			res["stdout"], res["backgroundTaskId"], res["backgroundOutputPath"] = "", id, file
 		}
+		// Claude Code 2.1.358 (live, parity run oddbash): a command that
+		// wrote nothing has an empty stdout (the model reads the
+		// sentence); the note of a cd out of the workspace is stderr;
+		// a command its timeout moved to the background has no stdout
+		// and names the task, its output file and the timeout.
+		if out == bashNoOutput {
+			res["stdout"] = ""
+		}
+		if i := strings.LastIndex(out, cwdResetLead); i >= 0 && !strings.Contains(out[i+1:], "\n") {
+			res["stdout"], res["stderr"] = out[:i], out[i:]
+		}
+		if id, file, ok := timedOutStart(out); ok {
+			res["stdout"], res["backgroundTaskId"], res["backgroundOutputPath"] = "", id, file
+			if ms, ok := in["timeout"].(float64); ok {
+				res["timedOutAfterMs"] = int64(ms)
+			}
+		}
 		// An output saved to a file (the model got a <persisted-output>
 		// block): Claude Code 2.1.351 writes the start of the output as
 		// stdout (its 30000-character Bash limit), the file and its size
@@ -2618,6 +2732,9 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 	case "Write":
 		return map[string]any{"type": "create", "filePath": path, "content": str("content"), "structuredPatch": []any{},
 			"originalFile": nil, "userModified": false}
+	case "MarkChapter":
+		// Claude Code 2.1.358 (live, parity run oddcli2/chapters-on).
+		return map[string]any{}
 	case "Agent", "Task":
 		agentID := lineValue(out, "agentId: ")
 		if i := strings.IndexByte(agentID, ' '); i > 0 {
@@ -2667,6 +2784,38 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		return res
 	}
 	return out
+}
+
+// Texts of a Bash result the stream's tool_use_result takes apart.
+const (
+	bashNoOutput = "(Bash completed with no output)"
+	cwdResetLead = "\nShell cwd was reset to "
+)
+
+// timedOutStart reads the result of a command its timeout moved to the
+// background, when nothing had been read from it: the task's id and
+// its output file.
+func timedOutStart(out string) (id, file string, ok bool) {
+	const lead, mid, where = "Command did not complete within its ", " timeout and was moved to the background (ID: ", "). Output is being written to: "
+	rest, found := strings.CutPrefix(out, lead)
+	if !found {
+		return "", "", false
+	}
+	i := strings.Index(rest, mid)
+	if i <= 0 {
+		return "", "", false
+	}
+	rest = rest[i+len(mid):]
+	j := strings.Index(rest, where)
+	if j <= 0 {
+		return "", "", false
+	}
+	id, rest = rest[:j], rest[j+len(where):]
+	e := strings.Index(rest, ". You will be notified")
+	if e <= 0 {
+		return "", "", false
+	}
+	return id, rest[:e], true
 }
 
 // backgroundStart reads the task id and output file of a Bash
@@ -2740,6 +2889,18 @@ func persistedStart(file string, n int) (string, int64, error) {
 		units += w
 	}
 	return s, st.Size(), nil
+}
+
+// ccErrorResult is the tool_use_result of a failed call: its text
+// behind "Error: ", as an error is printed. A failure of the call
+// itself ("Error calling tool (Edit): EISDIR: …") and an input the
+// schema refused ("InputValidationError: …") have no "Error: " (Claude
+// Code 2.1.358, live, parity runs oddedit, oddedit2, oddsearch).
+func ccErrorResult(text string) string {
+	if strings.HasPrefix(text, "Error calling tool (") || strings.HasPrefix(text, "InputValidationError: ") {
+		return text
+	}
+	return "Error: " + text
 }
 
 // toolUseErrorText is a failed call's text without the
@@ -3130,16 +3291,44 @@ func (r headlessRun) flushDeferred() {
 func ccEditPatch(res map[string]any, content json.RawMessage) {
 	var c struct {
 		Edit *struct {
-			Path  string `json:"path"`
-			Hunks []struct {
-				OldStart int      `json:"old_start"`
-				NewStart int      `json:"new_start"`
-				OldLines []string `json:"old_lines"`
-				NewLines []string `json:"new_lines"`
-			} `json:"hunks"`
+			Path  string       `json:"path"`
+			Hunks []ccEditHunk `json:"hunks"`
 		} `json:"edit"`
+		// OldNewline: whether the file ended in a newline before (a
+		// Write; an Edit keeps the file's ending).
+		// Unseen, Nearby: an Edit of a file the session had not seen,
+		// and the lines its result lists (absent: none are listed).
+		Change struct {
+			OldNewline *bool   `json:"old_newline"`
+			Unseen     bool    `json:"unseen"`
+			Nearby     *string `json:"nearby"`
+			// Original: the file's text before the change, and whether
+			// the text after it ends with a newline (feature
+			// tool_result_file_change; an older daemon sends neither,
+			// and the file as it is now is patched back).
+			Original   *string `json:"original"`
+			NewNewline bool    `json:"new_newline"`
+		} `json:"file_change"`
 	}
-	if json.Unmarshal(content, &c) != nil || c.Edit == nil || len(c.Edit.Hunks) == 0 {
+	if json.Unmarshal(content, &c) != nil {
+		return
+	}
+	if c.Change.Unseen {
+		// Claude Code 2.1.358 (live, parity runs oddedit, oddedit2).
+		res["contentNotInModelContext"] = true
+		if c.Change.Nearby != nil {
+			res["nearbyLines"] = *c.Change.Nearby
+		}
+	}
+	if c.Change.Original != nil {
+		var hunks []ccEditHunk
+		if c.Edit != nil {
+			hunks = c.Edit.Hunks
+		}
+		ccPatchFromOriginal(res, *c.Change.Original, c.Change.NewNewline, hunks)
+		return
+	}
+	if c.Edit == nil || len(c.Edit.Hunks) == 0 {
 		return
 	}
 	path, _ := res["filePath"].(string)
@@ -3173,10 +3362,109 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 		oldLines = append(oldLines[:at], append(append([]string(nil), h.OldLines...), oldLines[at+len(h.NewLines):]...)...)
 	}
 	original := strings.Join(oldLines, "\n")
+	trailingNow := trailing
+	if c.Change.OldNewline != nil {
+		trailing = *c.Change.OldNewline
+	}
+	// A last line with no newline is marked as diff does (Claude Code
+	// 2.1.358, live, parity run oddedit: a Write over "no newline").
+	const noNewlineMark = "\\ No newline at end of file"
+	oldEnded := trailing
 	if trailing && len(oldLines) > 0 {
 		original += "\n"
 	}
 	res["originalFile"] = original
+	if patch := ccRenderPatch(oldLines, len(newLines), oldEnded, trailingNow, c.Edit.Hunks); patch != nil {
+		res["structuredPatch"] = patch
+	}
+}
+
+// ccEditHunk is a hunk of a tool_result item's edit: 1-based starts,
+// the lines taken out and the lines put in.
+type ccEditHunk struct {
+	OldStart int      `json:"old_start"`
+	NewStart int      `json:"new_start"`
+	OldLines []string `json:"old_lines"`
+	NewLines []string `json:"new_lines"`
+}
+
+// ccPatchFromOriginal sets originalFile and structuredPatch from the
+// file's text before the change, as Claude Code 2.1.358 writes them
+// (live, parity runs oddedit and oddedit2): the text with "\r\n" read
+// as "\n" and U+FEFF first for a file with a byte-order mark, which is
+// then on the first line of both sides of the patch; a Write's patch
+// takes the file's lines out and puts the content's in, and its content
+// has the mark too; an Edit with an empty old_string puts new_string's
+// lines into the empty file.
+func ccPatchFromOriginal(res map[string]any, original string, newEnded bool, hunks []ccEditHunk) {
+	const bom = "\ufeff"
+	lines := func(text string) []string {
+		if text == "" {
+			return nil
+		}
+		return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	}
+	text := strings.TrimPrefix(original, bom)
+	marked := text != original
+	oldLines := lines(text)
+	res["originalFile"] = original
+	if content, ok := res["content"].(string); ok && res["type"] == "update" {
+		hunks = []ccEditHunk{{OldStart: 1, NewStart: 1, OldLines: oldLines, NewLines: lines(content)}}
+		newEnded = strings.HasSuffix(content, "\n")
+		if marked {
+			res["content"] = bom + content
+		}
+	} else if len(hunks) == 0 {
+		put, _ := res["newString"].(string)
+		if text != "" || put == "" {
+			return
+		}
+		hunks = []ccEditHunk{{OldStart: 1, NewStart: 1, NewLines: lines(put)}}
+	}
+	newCount := len(oldLines)
+	for _, h := range hunks {
+		if h.OldStart < 1 || h.OldStart-1+len(h.OldLines) > len(oldLines) {
+			return // not this file's hunks
+		}
+		newCount += len(h.NewLines) - len(h.OldLines)
+	}
+	patch := ccRenderPatch(oldLines, newCount, text == "" || strings.HasSuffix(text, "\n"), newEnded, hunks)
+	if patch == nil {
+		return
+	}
+	if marked {
+		for _, h := range patch {
+			h := h.(map[string]any)
+			if h["oldStart"] != 1 {
+				continue
+			}
+			ls := h["lines"].([]string)
+			if len(ls) == 0 {
+				continue
+			}
+			first := ls[0]
+			ls[0] = first[:1] + bom + first[1:]
+			if first[0] != '-' {
+				continue // the first line stays: one line for both sides
+			}
+			for k, l := range ls {
+				if l[0] == '+' {
+					ls[k] = "+" + bom + l[1:]
+					break
+				}
+			}
+		}
+	}
+	res["structuredPatch"] = patch
+}
+
+// ccRenderPatch is structuredPatch: the hunks with up to 3 lines of
+// context from oldLines, the file's lines before. newCount is the
+// number of lines after; oldEnded and trailingNow say whether the text
+// before and after ends with a newline (a last line without one is
+// marked as diff does).
+func ccRenderPatch(oldLines []string, newCount int, oldEnded, trailingNow bool, hunks []ccEditHunk) []any {
+	const noNewlineMark = "\\ No newline at end of file"
 	const ctxLines = 3
 	// A hunk: 0-based starts and ends (exclusive), context included.
 	type span struct{ oldStart, oldEnd, newStart, newEnd int }
@@ -3197,7 +3485,7 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 			"newStart": cur.newStart + 1, "newLines": cur.newEnd - cur.newStart, "lines": lines})
 		cur, lines = nil, nil
 	}
-	for _, h := range c.Edit.Hunks {
+	for _, h := range hunks {
 		// The lines a hunk leaves as they were are context (Claude
 		// Code's line diff: "-alpha line", "+beta line", " second line").
 		for len(h.OldLines) > 0 && len(h.NewLines) > 0 && h.OldLines[0] == h.NewLines[0] {
@@ -3221,19 +3509,23 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 		}
 		cur.newEnd += o - cur.oldEnd
 		cur.oldEnd = o
-		for _, l := range h.OldLines {
+		for k, l := range h.OldLines {
 			lines = append(lines, "-"+l)
+			if !oldEnded && cur.oldEnd+k == len(oldLines)-1 {
+				lines = append(lines, noNewlineMark)
+			}
 		}
-		for _, l := range h.NewLines {
+		for k, l := range h.NewLines {
 			lines = append(lines, "+"+l)
+			if !trailingNow && cur.newEnd+k == newCount-1 {
+				lines = append(lines, noNewlineMark)
+			}
 		}
 		cur.oldEnd += len(h.OldLines)
 		cur.newEnd += len(h.NewLines)
 	}
 	closeHunk()
-	if patch != nil {
-		res["structuredPatch"] = patch
-	}
+	return patch
 }
 
 // addModelUsage adds two modelUsage maps: the counts and costs add up,
@@ -3443,3 +3735,169 @@ func toolUseAsCalled(id, name string, args json.RawMessage, calledAs string, cal
 	}
 	return map[string]any{"type": "tool_use", "id": id, "name": name, "input": args}
 }
+
+// ccSearchParts is tool_result_meta's "parts" of a Grep or Glob result:
+// the kinds of text the result is made of, in order, with their lengths
+// in characters (Claude Code 2.1.358, live, parity run oddsearch):
+//
+//	Found 8 files\n<paths>      wording 13, wording 1, files n
+//	<lines of matches>          hits n
+//	<path:count lines>\n\nFound 8 total occurrences across 8 files.
+//	                            counts n, wording 2, wording 6,
+//	                            total_matches, wording 7, wording 11,
+//	                            wording 8, total_files, wording 1,
+//	                            wording 5, wording 1
+//	No matches found, No files found      empty n
+//	No entries at this offset. [Showing results with pagination = offset: 100]
+//	                            past_end 25, wording, wording, wording 1
+//	…\n\n[Showing results with pagination = limit: 2, offset: 2]
+//	                            …, wording, wording 8, limit, (wording), wording 1
+//
+// nil for a text that is none of these (an error has no parts).
+func ccSearchParts(tool, out string) []any {
+	n := func(s string) int { return len([]rune(s)) }
+	part := func(kind, text string) any { return map[string]any{"kind": kind, "length": n(text)} }
+	var parts []any
+	body := out
+	// The pagination note at the end.
+	var tail []any
+	if i := strings.LastIndex(body, "[Showing results with pagination ="); i >= 0 && strings.HasSuffix(body, "]") {
+		lead := i
+		for _, sep := range []string{"\n\n", ". "} {
+			if strings.HasSuffix(body[:i], sep) {
+				lead = i - len(sep)
+			}
+		}
+		head, rest := body[lead:i]+"[Showing results with pagination =", strings.TrimSuffix(body[i+len("[Showing results with pagination ="):], "]")
+		tail = append(tail, part("wording", head))
+		if l, after, ok := strings.Cut(strings.TrimPrefix(rest, " limit: "), ","); strings.HasPrefix(rest, " limit: ") {
+			tail = append(tail, part("wording", " limit: "), part("limit", l))
+			if ok {
+				tail = append(tail, part("wording", ","+after))
+			}
+		} else if rest != "" {
+			tail = append(tail, part("wording", rest))
+		}
+		tail = append(tail, part("wording", "]"))
+		body = body[:lead]
+	}
+	switch {
+	case body == "No matches found" || body == "No files found":
+		parts = append(parts, part("empty", body))
+	case body == "No entries at this offset":
+		parts = append(parts, part("past_end", body))
+	case tool == "Glob":
+		parts = append(parts, part("files", body))
+	case searchFoundRE.MatchString(body):
+		head, rest, _ := strings.Cut(body, "\n")
+		parts = append(parts, part("wording", head), part("wording", "\n"), part("files", rest))
+	case searchCountRE.MatchString(body):
+		m := searchCountRE.FindStringSubmatch(body)
+		parts = append(parts, part("counts", m[1]), part("wording", "\n\n"), part("wording", "Found "), part("total_matches", m[2]),
+			part("wording", " total "), part("wording", m[3]), part("wording", " across "), part("total_files", m[4]),
+			part("wording", " "), part("wording", m[5]), part("wording", "."))
+	case body != "" && !strings.HasPrefix(body, "Search failed") && !strings.HasPrefix(body, "<tool_use_error>"):
+		parts = append(parts, part("hits", body))
+	default:
+		return nil
+	}
+	return append(parts, tail...)
+}
+
+var (
+	searchFoundRE = regexp.MustCompile(`^Found \d+ files?\n`)
+	searchCountRE = regexp.MustCompile(`(?s)^(.*)\n\nFound (\d+) total (occurrences?) across (\d+) (files?)\.$`)
+)
+
+// ccSearchResult is the tool_use_result of a Grep or Glob call that
+// ran, as Claude Code 2.1.358 writes it (live, parity run oddsearch):
+//
+//	Grep, files: {mode, filenames, numFiles, totalFiles}
+//	Grep, content: {mode, numFiles: 0, filenames: [], content, numLines, totalLines}
+//	Grep, count: {mode, numFiles, filenames: [], content, numMatches}
+//	  with appliedLimit and appliedOffset when the result was paged
+//	Glob: {filenames, durationMs, numFiles, truncated, totalMatches, countIsComplete}
+//
+// The numbers are the tool's own (content); nil without them.
+func ccSearchResult(tool string, input json.RawMessage, out string, content json.RawMessage) map[string]any {
+	var outer struct {
+		Search json.RawMessage `json:"search"`
+	}
+	if json.Unmarshal(content, &outer) != nil || len(outer.Search) == 0 {
+		return nil
+	}
+	content = outer.Search
+	var d struct {
+		Mode       string `json:"mode"`
+		NumLines   int    `json:"num_lines"`
+		TotalLines int    `json:"total_lines"`
+		NumMatches int    `json:"num_matches"`
+		NumFiles   int    `json:"num_files"`
+		TotalFiles int    `json:"total_files"`
+		Count      *int   `json:"count"`
+		Total      int    `json:"total"`
+		Truncated  bool   `json:"truncated"`
+		DurationMS int64  `json:"duration_ms"`
+	}
+	if json.Unmarshal(content, &d) != nil || d.Count == nil {
+		return nil
+	}
+	var in struct {
+		Offset    json.Number `json:"offset"`
+		HeadLimit json.Number `json:"head_limit"`
+	}
+	_ = json.Unmarshal(input, &in)
+	lines := func(s string) []string {
+		if s == "" {
+			return []string{}
+		}
+		return strings.Split(s, "\n")
+	}
+	body := out
+	paged := map[string]any{}
+	if i := strings.LastIndex(body, "[Showing results with pagination ="); i >= 0 && strings.HasSuffix(body, "]") {
+		note := body[i:]
+		body = strings.TrimSuffix(strings.TrimSuffix(body[:i], "\n\n"), ". ")
+		if m := searchLimitRE.FindStringSubmatch(note); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			paged["appliedLimit"] = n
+		}
+		if m := searchOffsetRE.FindStringSubmatch(note); m != nil {
+			n, _ := strconv.Atoi(m[1])
+			paged["appliedOffset"] = n
+		}
+	}
+	empty := body == "No matches found" || body == "No files found" || body == "No entries at this offset"
+	if empty {
+		body = ""
+	}
+	var res map[string]any
+	switch {
+	case tool == "Glob":
+		res = map[string]any{"filenames": lines(body), "durationMs": d.DurationMS, "numFiles": *d.Count, "truncated": d.Truncated,
+			"totalMatches": d.Total, "countIsComplete": true}
+	case d.Mode == "content":
+		res = map[string]any{"mode": d.Mode, "numFiles": 0, "filenames": []string{}, "content": body, "numLines": d.NumLines, "totalLines": d.TotalLines}
+	case d.Mode == "count":
+		if m := searchCountRE.FindStringSubmatch(body); m != nil {
+			body = m[1]
+		}
+		res = map[string]any{"mode": d.Mode, "numFiles": d.NumFiles, "filenames": []string{}, "content": body, "numMatches": d.NumMatches}
+	case d.Mode == "files_with_matches":
+		if searchFoundRE.MatchString(body) {
+			_, body, _ = strings.Cut(body, "\n")
+		}
+		res = map[string]any{"mode": d.Mode, "filenames": lines(body), "numFiles": d.NumFiles, "totalFiles": d.TotalFiles}
+	default:
+		return nil
+	}
+	for k, v := range paged {
+		res[k] = v
+	}
+	return res
+}
+
+var (
+	searchLimitRE  = regexp.MustCompile(` limit: (\d+)`)
+	searchOffsetRE = regexp.MustCompile(` offset: (\d+)`)
+)

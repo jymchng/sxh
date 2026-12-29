@@ -387,19 +387,88 @@ func TestShellInsideWriteReason(t *testing.T) {
 func TestAskMessageNamesOutsideWrite(t *testing.T) {
 	q := Query{Tool: "Bash", Effects: []string{EffectClassShell}, Mode: ModeDefault, PrintMode: true,
 		WorkspaceRoot: "/work/proj", WorkingDirs: []string{"/work/proj"}, Home: "/home/u", Cwd: "/work/proj"}
-	generic := "sxh requested permissions to use Bash, but you haven't granted it yet."
 	for cmd, want := range map[string]string{
 		"touch /elsewhere/x":             "touch in '/elsewhere/x' needs approval. The path is outside the working directories for this session ('/work/proj'). Allowing runs the command as written.",
 		"echo hi > /elsewhere/x":         "Output redirection to '/elsewhere/x' needs approval. The path is outside the working directories for this session ('/work/proj'). Allowing runs the command as written.",
 		"touch a.txt":                    "touch in '/work/proj/a.txt' needs approval. The path is inside the working directories for this session ('/work/proj'), and sxh asks before a shell command creates, changes or removes files there.",
-		"make deploy":                    generic,
-		"make -C /elsewhere/proj":        generic,
+		"make deploy":                    "This command requires approval", // 2.1.358; the generic sentence before
+		"make -C /elsewhere/proj":        "This command requires approval",
 		"touch /elsewhere/x; echo rc=$?": VariableReason,
 		"echo rc=$?":                     VariableReason,
 	} {
 		q.Resource = cmd
 		if got := askMessage(q, Verdict{Effect: Ask, Reason: "default policy"}); got != want {
 			t.Errorf("%q:\n got %q\nwant %q", cmd, got, want)
+		}
+	}
+}
+
+// OWN-122: what Claude Code 2.1.358's print mode tells the model about
+// a refused shell command and a refused Write or Edit (live, parity
+// runs oddkinds/* and oddsettings/ask-bash, 2026-12-29).
+func TestPrintModeRefusalWords358(t *testing.T) {
+	q := Query{Tool: "Bash", Effects: []string{EffectClassShell}, Mode: ModeDefault, PrintMode: true,
+		WorkspaceRoot: "/work/proj", WorkingDirs: []string{"/work/proj"}, Home: "/home/u", Cwd: "/work/proj"}
+	multi := "This Bash command contains multiple operations. The following part requires approval: "
+	for cmd, want := range map[string]string{
+		"env":                   "This command requires approval",
+		"exit 3":                "This command requires approval",
+		"python3 -c 'print(1)'": "This command requires approval",
+		"FOO=1 echo x":          "This command requires approval",
+		"nosuchcommand-xyz":     "This command requires approval",
+		"make deploy":           "This command requires approval",
+		"echo two; exit 3":      multi + "exit 3",
+		"ll notes.txt | wc -l":  multi + "ll notes.txt",
+		"tty; test -t 0 && echo in-tty; echo end": multi + "tty",
+		"wait; echo waited":                       multi + "wait",
+		"yes | head -c 100 | wc -c":               multi + "yes",
+		"ulimit -n; umask":                        "This Bash command contains multiple operations. The following parts require approval: ulimit -n, umask",
+		// A here-document's lines are not named as operations.
+		"cat <<'EOF'\nheredoc $HOME\nEOF": "This command requires approval",
+		"true; (exit 7)":                  "A group of commands in parentheses or braces can't be checked before it runs",
+		`echo "$(date)"`:                  "Quoted text in this command can't be checked before it runs",
+	} {
+		q.Resource = cmd
+		if got := askMessage(q, Verdict{Effect: Ask, Reason: "default policy"}); got != want {
+			t.Errorf("%q:\n got %q\nwant %q", cmd, got, want)
+		}
+	}
+	// Under an ask rule: every operation is named; one operation gets
+	// the generic sentence, a variable in it or not.
+	rule := Verdict{Effect: Ask, Reason: "Rule Bash from user settings says to ask.\n/permissions to update rules"}
+	for cmd, want := range map[string]string{
+		"ls /tmp >/dev/null && echo listed": "This Bash command contains multiple operations. The following parts require approval: ls /tmp, echo listed",
+		"echo ${FOO:-unset} one":            "sxh requested permissions to use Bash, but you haven't granted it yet.",
+	} {
+		q.Resource = cmd
+		if got := askMessage(q, rule); got != want {
+			t.Errorf("ask rule, %q:\n got %q\nwant %q", cmd, got, want)
+		}
+	}
+	// A background job among several operations.
+	for cmd, want := range map[string]string{
+		"echo a | cat &":             multi + "cat &",
+		"sleep 0.1 & echo a | wc -l": multi + "sleep 0.1 & echo a",
+		// A background job with no pipe keeps its own question (oddbg).
+		"echo a && echo b &":              backgroundText,
+		"sleep 0.1 &\necho next":          backgroundText,
+		"sleep 0.1 & sleep 0.1; echo end": backgroundText,
+	} {
+		q.Resource = cmd
+		if got := askMessage(q, Verdict{Effect: Ask, Reason: backgroundText}); got != want {
+			t.Errorf("background, %q:\n got %q\nwant %q", cmd, got, want)
+		}
+	}
+	// Outside print mode the question stays the generic one.
+	q.PrintMode, q.Resource = false, "make deploy"
+	if got := askMessage(q, Verdict{Effect: Ask, Reason: "default policy"}); got != "sxh requested permissions to use Bash, but you haven't granted it yet." {
+		t.Errorf("not print mode: %q", got)
+	}
+	// Write and Edit name the file, both as a write.
+	for _, tool := range []string{"Write", "Edit"} {
+		w := Query{Tool: tool, Resource: "new.txt", Mode: ModeDefault, PrintMode: true, Path: &tools.PathInfo{Given: "new.txt", Abs: "/work/proj/new.txt", Write: true}}
+		if got := askMessage(w, Verdict{Effect: Ask, Reason: "default policy"}); got != "sxh requested permissions to write to /work/proj/new.txt, but you haven't granted it yet." {
+			t.Errorf("%s: %q", tool, got)
 		}
 	}
 }

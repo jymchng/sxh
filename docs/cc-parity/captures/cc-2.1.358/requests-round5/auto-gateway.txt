@@ -1,0 +1,9 @@
+# Auto mode behind a gateway (the parity stub as ANTHROPIC_BASE_URL), Claude Code 2.1.358.
+# -p "probe go" --permission-mode auto --agents '{"old":{…,"model":"claude-3-5-haiku-20241022"}}'; the stub's script calls Agent(subagent_type old).
+# exit code 1. stderr:
+Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:<port>, which doesn't pass it through. Nobody can be asked to approve actions in this session, so every action that needs the check is refused. To run these actions, switch to another permission mode. To use auto mode, use a Claude model and ask whoever runs 127.0.0.1:<port> to pass Claude Code's server-side safety check through: https://code.claude.com/docs/en/llm-gateway-protocol#feature-pass-through
+Error: Auto mode could not check some actions Claude tried, so they did not run: Task. To run them, use another permission mode. [auto_mode_unchecked]
+
+# the Agent call's result, as the next request carries it:
+Auto mode is unavailable: its safety check does not run for this session, so Agent was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode.
+# The same with "model":"claude-sonnet-5-6" for the agent: the same refusal. No request for a safety check reached the stub.

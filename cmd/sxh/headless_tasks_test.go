@@ -427,3 +427,133 @@ func TestEditToolUseResultPatch(t *testing.T) {
 		t.Fatal("a changed file was patched back")
 	}
 }
+
+// OWN-122, Claude Code 2.1.358 (live, parity runs oddedit, oddedit2):
+// a Write over a file is an "update" with the file before and the
+// patch, a last line without a newline marked as diff marks it; an
+// Edit of a file the session had not seen says so.
+func TestWriteUpdateAndUnseenEditResult(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "w.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := map[string]any{"filePath": file}
+	ccEditPatch(res, json.RawMessage(`{"file_change":{"old_newline":true},"edit":{"hunks":[{"old_start":1,"new_start":1,"old_lines":["secret"],"new_lines":["x"]}]}}`))
+	got, _ := json.Marshal(res["structuredPatch"])
+	if res["originalFile"] != "secret\n" || string(got) != `[{"lines":["-secret","+x","\\ No newline at end of file"],"newLines":1,"newStart":1,"oldLines":1,"oldStart":1}]` {
+		t.Errorf("originalFile %q, structuredPatch %s", res["originalFile"], got)
+	}
+	res = map[string]any{"filePath": file}
+	ccEditPatch(res, json.RawMessage(`{"file_change":{"old_newline":false},"edit":{"hunks":[{"old_start":1,"new_start":1,"old_lines":["no newline"],"new_lines":["x"]}]}}`))
+	got, _ = json.Marshal(res["structuredPatch"])
+	if res["originalFile"] != "no newline" || !strings.Contains(string(got), `["-no newline","\\ No newline at end of file","+x","\\ No newline at end of file"]`) {
+		t.Errorf("originalFile %q, structuredPatch %s", res["originalFile"], got)
+	}
+	res = map[string]any{"filePath": file}
+	ccEditPatch(res, json.RawMessage(`{"file_change":{"unseen":true}}`))
+	if _, near := res["nearbyLines"]; res["contentNotInModelContext"] != true || near {
+		t.Errorf("unseen, no lines listed: %v", res)
+	}
+	res = map[string]any{"filePath": file}
+	ccEditPatch(res, json.RawMessage(`{"file_change":{"unseen":true,"nearby":""}}`))
+	if res["contentNotInModelContext"] != true || res["nearbyLines"] != "" {
+		t.Errorf("unseen, an empty list: %v", res)
+	}
+	res = map[string]any{"filePath": file}
+	ccEditPatch(res, json.RawMessage(`{}`))
+	if len(res) != 1 {
+		t.Errorf("a seen file: %v", res)
+	}
+}
+
+// OWN-122: originalFile and structuredPatch from the text the result
+// carries, as Claude Code 2.1.358 writes them (live, parity runs oddedit
+// steps 11, 29, 41 and oddedit2 steps 60, 69, 72).
+func TestPatchFromTheOriginalText(t *testing.T) {
+	hunk := func(start int, old, nw []string) map[string]any {
+		return map[string]any{"old_start": start, "new_start": start, "old_lines": old, "new_lines": nw}
+	}
+	for _, c := range []struct {
+		name     string
+		res      map[string]any
+		original string
+		newline  bool
+		hunks    []map[string]any
+		patch    string
+		content  string
+	}{
+		{"mark", map[string]any{}, "\ufeffbom line\nnext\n", true, []map[string]any{hunk(1, []string{"bom line"}, []string{"BOM LINE"})},
+			`[{"lines":["-\ufeffbom line","+\ufeffBOM LINE"," next"],"newLines":2,"newStart":1,"oldLines":2,"oldStart":1}]`, ""},
+		{"empty old_string", map[string]any{"newString": "created by edit\n"}, "", true, nil,
+			`[{"lines":["+created by edit"],"newLines":1,"newStart":1,"oldLines":0,"oldStart":1}]`, ""},
+		{"no newline before", map[string]any{}, "replaced without read", true, []map[string]any{hunk(1, []string{"replaced without read"}, []string{"kept", "", ""})},
+			`[{"lines":["-replaced without read","\\ No newline at end of file","+kept","+","+"],"newLines":3,"newStart":1,"oldLines":1,"oldStart":1}]`, ""},
+		{"a Write over a marked file", map[string]any{"type": "update", "content": "replaced\n"}, "\ufeffbom line\nnext\n", false, nil,
+			`[{"lines":["-\ufeffbom line","-next","+\ufeffreplaced"],"newLines":1,"newStart":1,"oldLines":2,"oldStart":1}]`, "\ufeffreplaced\n"},
+		{"the last line taken off", map[string]any{}, "al\npha line\nsecond line\nthird line\n", true, []map[string]any{hunk(4, []string{"third line"}, nil)},
+			`[{"lines":[" al"," pha line"," second line","-third line"],"newLines":3,"newStart":1,"oldLines":4,"oldStart":1}]`, ""},
+		{"every line taken off", map[string]any{}, "inner one\ninner two\n", false, []map[string]any{hunk(1, []string{"inner one", "inner two"}, nil)},
+			`[{"lines":["-inner one","-inner two"],"newLines":0,"newStart":1,"oldLines":2,"oldStart":1}]`, ""},
+	} {
+		content, _ := json.Marshal(map[string]any{
+			"edit":        map[string]any{"path": "/nowhere/x.txt", "hunks": c.hunks},
+			"file_change": map[string]any{"original": c.original, "new_newline": c.newline},
+		})
+		ccEditPatch(c.res, content)
+		patch, _ := json.Marshal(c.res["structuredPatch"])
+		// The mark is written out in the raw strings above.
+		c.patch = strings.ReplaceAll(c.patch, `\ufeff`, "\ufeff")
+		if c.res["originalFile"] != c.original || string(patch) != c.patch {
+			t.Errorf("%s: originalFile %q, patch %s, want %s", c.name, c.res["originalFile"], patch, c.patch)
+		}
+		if c.content != "" && c.res["content"] != c.content {
+			t.Errorf("%s: content %q", c.name, c.res["content"])
+		}
+	}
+}
+
+// OWN-122: the tool_use_result of a failed call (Claude Code 2.1.358).
+func TestErrorResultPrefix(t *testing.T) {
+	for in, want := range map[string]string{
+		"File does not exist.": "Error: File does not exist.",
+		"Error calling tool (Edit): EISDIR: illegal operation on a directory, read": "Error calling tool (Edit): EISDIR: illegal operation on a directory, read",
+		"InputValidationError: [\n  {}\n]":                                          "InputValidationError: [\n  {}\n]",
+	} {
+		if got := ccErrorResult(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+}
+
+// OWN-122: an Edit input the schema refuses is echoed without the
+// default of replace_all (Claude Code 2.1.358).
+func TestEditInputComplete(t *testing.T) {
+	for in, want := range map[string]bool{
+		`{"file_path":"/a","old_string":"a","new_string":"b"}`: true,
+		`{"file_path":"/a","old_string":"a"}`:                  false,
+		`{"file_path":"/a","old_string":1,"new_string":"b"}`:   false,
+	} {
+		if got := editInputComplete(json.RawMessage(in)); got != want {
+			t.Errorf("%s: %v", in, got)
+		}
+	}
+}
+
+// OWN-122: a Bash tool_use_result as Claude Code 2.1.358 writes it for a
+// command that wrote nothing, a cd out of the workspace and a command
+// its timeout moved to the background (live, parity run oddbash).
+func TestBashResultParts(t *testing.T) {
+	get := func(input, out string) map[string]any {
+		return ccToolUseResult("Bash", json.RawMessage(input), out).(map[string]any)
+	}
+	if r := get(`{"command":""}`, "(Bash completed with no output)"); r["stdout"] != "" {
+		t.Errorf("no output: %v", r)
+	}
+	if r := get(`{"command":"cd /tmp && pwd"}`, "/tmp\nShell cwd was reset to /ws"); r["stdout"] != "/tmp" || r["stderr"] != "\nShell cwd was reset to /ws" {
+		t.Errorf("cwd reset: %v", r)
+	}
+	r := get(`{"command":"sleep 3","timeout":500}`, "Command did not complete within its 1s timeout and was moved to the background (ID: prc_1). Output is being written to: /h/procs/prc_1.log. You will be notified when it completes.")
+	if r["stdout"] != "" || r["backgroundTaskId"] != "prc_1" || r["backgroundOutputPath"] != "/h/procs/prc_1.log" || r["timedOutAfterMs"] != int64(500) {
+		t.Errorf("moved to the background: %v", r)
+	}
+}

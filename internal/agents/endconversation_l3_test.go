@@ -122,3 +122,20 @@ func TestEndConversationOffByDefault(t *testing.T) {
 		}
 	})
 }
+
+// OWN-122: without CLAUDE_CODE_ENABLE_CHAPTERS a call of MarkChapter is
+// told that the tool is disabled for the session, as Claude Code
+// 2.1.358 tells it (live, parity run oddcli2/chapters-off).
+func TestMarkChapterOffByDefault(t *testing.T) {
+	const disabled = "<tool_use_error>Error: No such tool available: MarkChapter. MarkChapter is disabled for this session, in subagents as well as here.</tool_use_error>"
+	t.Setenv(application.EnvEnableChapters, "")
+	h := start(t)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "mark", Match: "^mark it$", Steps: []fake.ScriptStep{calls(toolCall("c1", "MarkChapter", map[string]any{"title": "One"})), text("done")}},
+	}})
+	sid := h.session("p", "controller")
+	h.waitTurn(sid, h.submit(sid, "mark it"), "COMPLETED")
+	if got := strings.TrimSuffix(lastToolResult(h.req("mark", 1)), "\n"); got != disabled {
+		t.Errorf("result %q\nwant   %q", got, disabled)
+	}
+}

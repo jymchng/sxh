@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/netx"
 	"github.com/sxh-io/sxh/internal/tools"
@@ -114,6 +115,7 @@ func globDotDotRefusal(pattern string) string {
 }
 
 func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
+	began := time.Now()
 	var a globArgs
 	if err := arg(input, &a); err != nil {
 		return tools.Result{}, err
@@ -169,6 +171,8 @@ func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools
 		names[i] = t.ws.DisplayPath(f)
 	}
 	data := map[string]any{"count": len(names), "total": total, "truncated": truncated}
+	// The print stream's durationMs.
+	data["search"] = map[string]any{"count": len(names), "total": total, "truncated": truncated, "duration_ms": time.Since(began).Milliseconds()}
 	if stopped && len(names) == 0 {
 		return cutShort(parent, limit, false, "", data), nil
 	}

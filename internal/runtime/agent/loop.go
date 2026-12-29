@@ -1289,7 +1289,9 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	// how many tools the skill allows.
 	// Workflow says which size guideline the run started under, and
 	// whether nothing set it ("· medium size (/config)" on its row).
-	for _, k := range []string{"read", "notebook", "skill_tools", "skill_command", "size_guideline", "size_default"} {
+	// search and file_change: what Grep and Glob counted, and what an
+	// Edit or Write found (docs/protocol/turns.md).
+	for _, k := range []string{"read", "notebook", "skill_tools", "skill_command", "size_guideline", "size_default", "search", "file_change"} {
 		if v, ok := res.Data[k]; ok && v != nil {
 			content[k] = v
 		}

@@ -1,6 +1,7 @@
 package builtin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -191,6 +192,7 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	}
 	existed := false
 	var before []byte
+	var beforeEnc textFileEnc // how the file before stored its text
 	if err == nil {
 		_, statErr := os.Stat(loc.Real)
 		existed = statErr == nil
@@ -208,6 +210,7 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 				return tools.Result{Output: notTextRefusal(kind), IsError: true}, nil
 			} else {
 				text, enc := decodeTextFile(raw)
+				beforeEnc = enc
 				data = enc.encode(a.Content)
 				// The text before: for the notes about rules a settings
 				// file gained, and for the diff a client draws of a
@@ -246,7 +249,14 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	if existed && len(before) > 0 && utf8.Valid(before) && string(before) != a.Content {
 		if hunks := editHunks(string(before), string(before), a.Content, false); hunks != nil {
 			data["edit"] = editData(a.Path, hunks, 1)
+			// Whether the file ended in a newline before (the print
+			// stream's originalFile).
+			data["file_change"] = map[string]any{"old_newline": bytes.HasSuffix(before, []byte("\n"))}
 		}
+	}
+	if existed && len(before) > 0 {
+		// before is the decoded text (no byte-order mark).
+		setFileChange(data, beforeEnc, strings.ReplaceAll(string(before), "\r\n", "\n"), a.Content)
 	}
 	return tools.Result{
 		Output: out + permissions.RuleNotes(loc.Real, before, []byte(a.Content)),
@@ -395,6 +405,14 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 		if strings.TrimSpace(p.content) != "" {
 			return p, errEditFileExists
 		}
+		// An empty file the session never read is filled as one not
+		// seen (Claude Code 2.1.358, live, parity run oddedit step 31:
+		// contentNotInModelContext, nearbyLines "").
+		if cc, _ := tools.CallFrom(ctx); cc.SessionID != "" {
+			if _, ok := lastReadVia(cc.SessionID, loc.Real, loc.Abs); !ok {
+				p.unseen = true
+			}
+		}
 		return p, ""
 	}
 	if strings.HasSuffix(loc.Abs, ".ipynb") {
@@ -491,6 +509,7 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		// "updated", with the note.
 		recordRead(cc.SessionID, loc.Real, []byte(updated), 0, 0, false)
 		noteVia(cc.SessionID, loc.Real, loc.Abs)
+		setFileChange(out, textFileEnc{}, "", updated)
 		if cc.UserModified {
 			return tools.Result{Output: strings.TrimSuffix(fmt.Sprintf(fileUpdated, a.Path), ".") + editUserModified + "." + ruleNotes, Data: out, Real: loc.Real}, nil
 		}
@@ -533,8 +552,21 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 	case p.current:
 		msg += noteStateCurrent
 	case p.unseen && a.OldString != "":
-		msg += unseenEditNote(p.content, p.old, p.repl, a.ReplaceAll)
+		// The print stream's contentNotInModelContext and nearbyLines.
+		change := map[string]any{"unseen": true}
+		// The old_string as the model wrote it: one that sxh widened
+		// by the line's end ("second line" with an empty new_string)
+		// has its lines listed (live, same run).
+		if !unseenEditAtEnd(p.content, a.OldString, p.repl) {
+			note := unseenEditNote(p.content, p.old, p.repl, a.ReplaceAll)
+			msg += note
+			change["nearby"] = note
+		}
+		out["file_change"] = change
+	case p.unseen:
+		out["file_change"] = map[string]any{"unseen": true, "nearby": ""}
 	}
+	setFileChange(out, p.enc, p.content, updated)
 	return tools.Result{Output: msg + ruleNotes, Data: out, Real: loc.Real}, nil
 }
 

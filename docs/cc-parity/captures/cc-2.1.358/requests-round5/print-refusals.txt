@@ -1,0 +1,147 @@
+# Refused tool calls in print mode (-p): what each program told the model.
+# From the full parity run of 2026-12-29 (scripts/parity, Claude Code 2.1.358 against sxh at 0f8208d00):
+# every refused Bash, Write, Edit or MarkChapter call whose result differed. <t> is the run's folder.
+
+oddkinds_alias-use.stream-json | Bash ll notes.txt | wc -l
+    Claude Code 2.1.358: This Bash command contains multiple operations. The following part requires approval: ll notes.txt
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_alias-use.stream-json | Write <t>/ws/new.txt
+    Claude Code 2.1.358: Claude requested permissions to write to <t>/ws/new.txt, but you haven't granted it yet.
+    sxh before round 5:  sxh requested permissions to use Write, but you haven't granted it yet.
+
+oddkinds_assign.stream-json | Bash FOO=1 echo x
+    Claude Code 2.1.358: This command requires approval
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_echo-exit.stream-json | Bash echo two; exit 3
+    Claude Code 2.1.358: This Bash command contains multiple operations. The following part requires approval: exit 3
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_env.stream-json | Bash env
+    Claude Code 2.1.358: This command requires approval
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_exit.stream-json | Bash exit 3
+    Claude Code 2.1.358: This command requires approval
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_fn-call.stream-json | Bash f
+    Claude Code 2.1.358: This command requires approval
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_nosuch.stream-json | Bash nosuchcommand-xyz
+    Claude Code 2.1.358: This command requires approval
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_printenv.stream-json | Bash printenv HOME
+    Claude Code 2.1.358: This command requires approval
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_python.stream-json | Bash python3 -c 'print(1)'
+    Claude Code 2.1.358: This command requires approval
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_subshell.stream-json | Bash true; (exit 7)
+    Claude Code 2.1.358: A group of commands in parentheses or braces can't be checked before it runs
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_subst.stream-json | Bash echo "$(date)"
+    Claude Code 2.1.358: Quoted text in this command can't be checked before it runs
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_tty.stream-json | Bash tty; test -t 0 && echo in-tty; echo end
+    Claude Code 2.1.358: This Bash command contains multiple operations. The following part requires approval: tty
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_ulimit.stream-json | Bash ulimit -n; umask
+    Claude Code 2.1.358: This Bash command contains multiple operations. The following parts require approval: ulimit -n, umask
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_unterminated.stream-json | Bash echo 'unterminated
+    Claude Code 2.1.358: Exit code 2\n/bin/bash: eval: line 1: unexpected EOF while looking for matching `''
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_wait.stream-json | Bash wait; echo waited
+    Claude Code 2.1.358: This Bash command contains multiple operations. The following part requires approval: wait
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddkinds_yes-pipe.stream-json | Bash yes | head -c 100 | wc -c
+    Claude Code 2.1.358: This Bash command contains multiple operations. The following part requires approval: yes
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddsettings_add-dirs-string.json | Edit <t>/ws/notes.txt
+    Claude Code 2.1.358: Claude requested permissions to write to <t>/ws/notes.txt, but you haven't granted it yet.
+    sxh before round 5:  sxh requested permissions to use Edit, but you haven't granted it yet.
+
+oddsettings_ask-bash.json | Bash echo ${FOO:-unset} one
+    Claude Code 2.1.358: Claude requested permissions to use Bash, but you haven't granted it yet.
+    sxh before round 5:  A variable in braces in this command can't be checked before it runs
+
+oddsettings_ask-bash.json | Bash ls /tmp >/dev/null && echo listed
+    Claude Code 2.1.358: This Bash command contains multiple operations. The following parts require approval: ls /tmp, echo listed
+    sxh before round 5:  ls in '/tmp' was blocked. For security, sxh may only list files in the allowed working directories for this session: '<t>/ws'.
+
+oddsettings_deny-read.json | Write <t>/ws/new.txt
+    Claude Code 2.1.358: <tool_use_error>File is covered by a Read deny rule in your permission settings and cannot be written.</tool_use_error>
+    sxh before round 5:  sxh requested permissions to use Write, but you haven't granted it yet.
+
+oddsettings_deny-read.json | Edit <t>/ws/notes.txt
+    Claude Code 2.1.358: <tool_use_error>File is covered by a Read deny rule in your permission settings and cannot be edited.</tool_use_error>
+    sxh before round 5:  sxh requested permissions to use Edit, but you haven't granted it yet.
+
+oddsettings_mode-plan.json | Bash echo ${FOO:-unset} one
+    Claude Code 2.1.358: Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode.
+    sxh before round 5:  denied by permission policy: plan mode: Bash is not allowed while planning; present your plan with ExitPlanMode and wait for approval before making changes
+
+oddsettings_mode-plan.json | Write <t>/ws/new.txt
+    Claude Code 2.1.358: Cannot write to <t>/ws/new.txt while in plan mode.
+    sxh before round 5:  denied by permission policy: plan mode: Write is not allowed while planning; present your plan with ExitPlanMode and wait for approval before making changes
+
+oddsettings_mode-plan.json | Bash ls /tmp >/dev/null && echo listed
+    Claude Code 2.1.358: Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. Other actions that need the check will be denied too, and retrying won't help. Finish what you can without them, then tell the user what is blocked and that they can switch to another permission mode.
+    sxh before round 5:  Auto mode could not evaluate this action and is blocking it for safety — see the sxh-daemon log for details. This is not a judgment that the action is unsafe. This may be transient. Wait briefly and try this action again as-is. Don't rewrite it. If it keeps failing, continue with other tasks that don't require this action. If there are none, or it is essential, stop and tell the user that auto m
+
+oddsettings_mode-plan.json | Edit <t>/ws/notes.txt
+    Claude Code 2.1.358: Cannot write to <t>/ws/notes.txt while in plan mode.
+    sxh before round 5:  denied by permission policy: plan mode: Edit is not allowed while planning; present your plan with ExitPlanMode and wait for approval before making changes
+
+oddsettings_sandbox-bad.json | Bash echo ${FOO:-unset} one
+    Claude Code 2.1.358: A variable in braces in this command can't be checked before it runs
+    sxh before round 5:  <none>
+
+oddsettings_sandbox-bad.json | Bash ls /tmp >/dev/null && echo listed
+    Claude Code 2.1.358: ls in '/tmp' was blocked. For security, sxh may only list files in the allowed working directories for this session: '<t>/ws'.
+    sxh before round 5:  <none>
+
+oddcli2_chapters-off.stream-json | MarkChapter {"title": "Setting up", "summary": "First steps of the work"}
+    Claude Code 2.1.358: <tool_use_error>Error: No such tool available: MarkChapter. MarkChapter is disabled for this session, in subagents as well as here.</tool_use_error>
+    sxh before round 5:  <tool_use_error>Error: No such tool available: MarkChapter</tool_use_error>
+
+oddedit2.stream-json | Write <t>/ws/.git/config
+    Claude Code 2.1.358: Claude requested permissions to edit <t>/ws/.git/config which is a sensitive file.
+    sxh before round 5:  sxh requested permissions to edit <t>/ws/.git/config which is a sensitive file.
+
+oddedit2.stream-json | Write <t>/ws/.claude/settings.json
+    Claude Code 2.1.358: Claude requested permissions to write to <t>/ws/.claude/settings.json, but you haven't granted it yet.
+    sxh before round 5:  File created successfully at: <t>/ws/.claude/settings.json (file state is current in your context — no need to Read it back)
+
+oddhooks_two-hooks.stream-json | Bash echo one
+    Claude Code 2.1.358: PreToolUse:Bash hook error: [echo first >&2; exit 2]: first\n
+    sxh before round 5:  PreToolUse:Bash hook error: [echo second >&2; exit 2]: second\n
+
+oddhooks_two-hooks.stream-json | Bash echo two; exit 3
+    Claude Code 2.1.358: PreToolUse:Bash hook error: [echo first >&2; exit 2]: first\n
+    sxh before round 5:  PreToolUse:Bash hook error: [echo second >&2; exit 2]: second\n
+
+sandbox_netno.stream-json | Bash curl -sS -m 10 http://example.org/
+    Claude Code 2.1.358: This command requires approval
+    sxh before round 5:  sxh requested permissions to use Bash, but you haven't granted it yet.
+
+oddbg5.stream-json | Bash echo a | cat &
+    Claude Code 2.1.358: This Bash command contains multiple operations. The following part requires approval: cat &
+    sxh before round 5:  This command uses `&` to keep running in the background, where it can't be checked. Approve only if you trust it.
+
+oddbg7.stream-json | Bash sleep 0.1 & echo a | wc -l
+    Claude Code 2.1.358: This Bash command contains multiple operations. The following part requires approval: sleep 0.1 & echo a
+    sxh before round 5:  This command uses `&` to keep running in the background, where it can't be checked. Approve only if you trust it.

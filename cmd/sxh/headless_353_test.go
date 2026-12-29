@@ -197,3 +197,107 @@ func TestBegunMessageIDsWithPartialMessages(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: in stream-json a Bash call that wrote nothing has the
+// sentence the model is sent as its content, a Grep call its structured
+// result with the parts of the text (Claude Code 2.1.358, live, parity
+// runs oddbg7 and oddsearch).
+func TestStreamBashNoOutputAndSearchResult(t *testing.T) {
+	turnOf := func(f *daemonlink.FakeLink, id, typ, status string) state.Event {
+		e := f.Event(typ, map[string]any{"turn_id": id, "status": status})
+		e.Turn = &state.Turn{ID: id, SessionID: "ses-1", Status: status}
+		return e
+	}
+	item := func(f *daemonlink.FakeLink, turn, id, typ, content string) state.Event {
+		e := f.Event("message.created", map[string]any{"item_id": id, "turn_id": turn, "type": typ})
+		e.Item = &state.Item{ID: id, SessionID: "ses-1", TurnID: turn, Type: typ, Content: []byte(content), Seq: e.Sequence}
+		return e
+	}
+	f := daemonlink.NewFake()
+	f.Snap = state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}}
+	var out, errw bytes.Buffer
+	r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &errw, format: formatStreamJSON, cc: newCCOut("ses-1")}
+	done := make(chan int, 1)
+	go func() { done <- r.run(context.Background(), "go", make(chan os.Signal)) }()
+	for len(f.CallsTo("turn.submit")) == 0 || !f.Streaming() {
+		time.Sleep(time.Millisecond)
+	}
+	f.Emit(turnOf(f, "turn-1", "turn.started", state.TurnRunning),
+		item(f, "turn-1", "it-1", state.ItemToolCall, `{"call_id":"b1","name":"Bash","arguments":{"command":"python3 -c 1 &"}}`),
+		item(f, "turn-1", "it-2", state.ItemToolResult, `{"call_id":"b1","output":""}`),
+		item(f, "turn-1", "it-3", state.ItemToolCall, `{"call_id":"g1","name":"Grep","arguments":{"pattern":"alpha"}}`),
+		item(f, "turn-1", "it-4", state.ItemToolResult, `{"call_id":"g1","output":"Found 1 file\na.go","search":{"mode":"files_with_matches","num_files":1,"total_files":1,"count":1}}`),
+		item(f, "turn-1", "it-4a", state.ItemToolCall, `{"call_id":"e1","name":"Edit","arguments":{"file_path":"/tmp","old_string":"a","new_string":"b"}}`),
+		item(f, "turn-1", "it-4b", state.ItemToolResult, `{"call_id":"e1","output":"<tool_use_error>Error calling tool (Edit): EISDIR: illegal operation on a directory, read</tool_use_error>","is_error":true}`),
+		item(f, "turn-1", "it-4c", state.ItemToolCall, `{"call_id":"m1","name":"MarkChapter","arguments":{"title":"One"}}`),
+		item(f, "turn-1", "it-4d", state.ItemToolResult, `{"call_id":"m1","output":"Chapter marked. Continue your current work."}`),
+		item(f, "turn-1", "it-5", state.ItemAssistant, `{"text":"Done."}`),
+		turnOf(f, "turn-1", "turn.completed", state.TurnCompleted))
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the run did not end")
+	}
+	// MarkChapter: an empty result, allowed by the tool itself.
+	for _, l := range strings.Split(out.String(), "\n") {
+		if strings.Contains(l, `"tool_use_id":"m1"`) && (!strings.Contains(l, `"tool_use_result":{}`) || strings.Contains(l, "reason_type")) {
+			t.Errorf("MarkChapter: %s", l)
+		}
+	}
+	// A plain error: no "Error: " before a failure of the call itself,
+	// and no tool_result_meta that would hold the id alone.
+	for _, l := range strings.Split(out.String(), "\n") {
+		if strings.Contains(l, `"tool_use_id":"e1"`) && (!strings.Contains(l, `"tool_use_result":"Error calling tool (Edit): EISDIR`) || strings.Contains(l, "tool_result_meta")) {
+			t.Errorf("the failed Edit: %s", l)
+		}
+	}
+	if !strings.Contains(out.String(), `"tool_use_id":"e1"`) {
+		t.Errorf("no result of the failed Edit:\n%s", out.String())
+	}
+	for _, want := range []string{
+		`"content":"(Bash completed with no output)"`,
+		`"tool_use_result":{"interrupted":false,"isImage":false,"noOutputExpected":false,"stderr":"","stdout":""}`,
+		`"tool_use_result":{"filenames":["a.go"],"mode":"files_with_matches","numFiles":1,"totalFiles":1}`,
+		`"parts":[{"kind":"wording","length":12},{"kind":"wording","length":1},{"kind":"files","length":4}]`,
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %s in:\n%s", want, out.String())
+		}
+	}
+}
+
+// OWN-122: the user message is named by a turn's first message_start
+// event (with an empty owed_rows), its first assistant line and its
+// result, and by no other line (Claude Code 2.1.358, live: parity runs
+// sdk353/*, probe uu of round 5).
+func TestUserMessageUUIDOnFirstLinesOfATurn(t *testing.T) {
+	var out, errw bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: &errw, format: formatStreamJSON, cc: newCCOut("ses-1")}
+	r.cc.initDone, r.cc.userUUID, r.cc.userUUIDs = true, "u-1", []string{"u-1"}
+	ev := func(t string) map[string]any {
+		return map[string]any{"type": "stream_event", "event": map[string]any{"type": t}}
+	}
+	asst := func() map[string]any {
+		return map[string]any{"type": "assistant", "message": map[string]any{"content": []any{}}}
+	}
+	for _, m := range []map[string]any{
+		ev("message_start"), ev("content_block_start"), asst(), ev("message_stop"), asst(),
+		ev("message_start"), asst(), {"type": "result", "subtype": "success"},
+		ev("message_start"), asst(), // the next turn
+	} {
+		r.emit(m)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	want := []bool{true, false, true, false, false, false, false, true, true, true}
+	if len(lines) != len(want) {
+		t.Fatalf("%d lines: %s", len(lines), out.String())
+	}
+	for i, l := range lines {
+		if got := strings.Contains(l, `"user_message_uuid":"u-1"`) && strings.Contains(l, `"user_message_uuids":["u-1"]`); got != want[i] {
+			t.Errorf("line %d named %v, want %v: %s", i, got, want[i], l)
+		}
+		if got := strings.Contains(l, `"owed_rows":[]`); got != (i == 0 || i == 8) {
+			t.Errorf("line %d owed_rows %v: %s", i, got, l)
+		}
+	}
+}

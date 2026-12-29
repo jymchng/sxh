@@ -834,20 +834,47 @@ func (t *toolSearchTool) Execute(ctx context.Context, input json.RawMessage) (to
 	if a.MaxResults != nil && *a.MaxResults >= 1 {
 		limit = min(int(*a.MaxResults), toolSearchMaxResults)
 	}
+	// A query that names a remote server that failed connects to it
+	// again first (mcp_reconnect.go).
+	sid := ""
+	if cc, ok := tools.CallFrom(ctx); ok {
+		sid = cc.SessionID
+	}
+	reconnected, retryNotes := t.m.reconnectForSearch(ctx, sid, a.Query)
 	var defs, offered []tools.Definition
-	if cc, ok := tools.CallFrom(ctx); ok && cc.SessionID != "" {
-		defs, offered = t.m.search.deferredDefs(cc.SessionID), t.m.search.offeredDefs(cc.SessionID)
+	if sid != "" {
+		defs, offered = t.m.search.deferredDefs(sid), t.m.search.offeredDefs(sid)
 	}
 	if len(defs) == 0 {
 		for _, mt := range t.tools {
 			defs = append(defs, mt.Definition())
 		}
 	}
+	if reconnected {
+		// The tools of the server that just came up are searched too.
+		have := map[string]bool{}
+		for _, d := range defs {
+			have[d.Name] = true
+		}
+		for _, lt := range t.LateTools() {
+			if d := lt.Definition(); !have[d.Name] {
+				have[d.Name] = true
+				defs = append(defs, d)
+			}
+		}
+	}
 	matched := searchTools(defs, offered, a.Query, limit)
 	data := map[string]any{"query": a.Query}
 	if len(matched) == 0 {
 		data["loaded"] = []string{}
-		return tools.Result{Output: "No matching deferred tools found" + t.m.failedServersNote(ctx), Data: data}, nil
+		// Claude Code's reminders after the result: the remote servers
+		// that are failed, then what became of this search's tries.
+		var after []string
+		if n := t.m.failedRemoteNote(ctx, sid); n != "" {
+			after = append(after, n)
+		}
+		after = append(after, retryNotes...)
+		return tools.Result{Output: "No matching deferred tools found" + t.m.failedServersNote(ctx), Data: data, Followup: reminders(after)}, nil
 	}
 	names := make([]string, 0, len(matched))
 	var b strings.Builder

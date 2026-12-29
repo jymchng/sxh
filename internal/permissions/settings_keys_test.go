@@ -347,8 +347,10 @@ func TestPrintModeRefusalIsTheReason(t *testing.T) {
 	if err != nil || ok || reason != tools.Bare(want) {
 		t.Fatalf("refusal: %v %q %v", ok, reason, err)
 	}
+	// One operation with nothing to name: "This command requires
+	// approval" since Claude Code 2.1.358 (the generic sentence before).
 	req = newReq(map[string]string{configEntrypoint: entrypointPrint})
-	if _, reason, _ := svc.Check(ctx, req); reason != tools.BarePrefix+"sxh requested permissions to use Bash, but you haven't granted it yet." {
+	if _, reason, _ := svc.Check(ctx, req); reason != tools.BarePrefix+"This command requires approval" {
 		t.Fatalf("generic refusal: %q", reason)
 	}
 }
@@ -376,5 +378,28 @@ func TestPrintModeAskRuleRefusalIsGeneric(t *testing.T) {
 	}
 	if askRuleText("Rule-free reason") {
 		t.Error("a plain reason taken for a rule's")
+	}
+}
+
+// OWN-122: plan mode of a print-mode session (Claude Code 2.1.358,
+// live, parity run oddsettings/mode-plan): a Write is refused with
+// "Cannot write to <path> while in plan mode."; a shell command and
+// every call outside print mode keep sxh's own plan-mode sentence.
+func TestPrintModePlanRefusals(t *testing.T) {
+	ctx := context.Background()
+	svc, newReq := settingsService(t, SettingsView{DenyInsteadOfPrompting: true})
+	req := newReq(map[string]string{configEntrypoint: entrypointPrint, "permission_mode": "plan"})
+	if ok, reason, err := svc.Check(ctx, req); err != nil || ok || !strings.Contains(reason, PlanDenyReason("Bash")) {
+		t.Fatalf("shell command: %v %q %v", ok, reason, err)
+	}
+	req = newReq(map[string]string{configEntrypoint: entrypointPrint, "permission_mode": "plan"})
+	req.Tool, req.Resource, req.Effects = "Write", "new.txt", []tools.Effect{tools.EffectWrite}
+	req.Path = &tools.PathInfo{Given: "new.txt", Abs: "/work/proj/new.txt", Write: true}
+	if ok, reason, err := svc.Check(ctx, req); err != nil || ok || reason != tools.Bare("Cannot write to /work/proj/new.txt while in plan mode.") {
+		t.Fatalf("write: %v %q %v", ok, reason, err)
+	}
+	req = newReq(map[string]string{"permission_mode": "plan"})
+	if _, reason, _ := svc.Check(ctx, req); !strings.Contains(reason, PlanDenyReason("Bash")) {
+		t.Fatalf("not print mode: %q", reason)
 	}
 }

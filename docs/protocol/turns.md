@@ -481,6 +481,22 @@ the result of a `CronCreate` call (`{id, human_schedule, recurring, durable, nex
 human_schedule, recurring, durable, prompt, enabled, next_run_at}]}`). The tools themselves are
 described in [docs/cc-parity/read-glob-notebook.md](../cc-parity/read-glob-notebook.md).
 
+`search` (feature `tool_result_search`) is what a `Grep` or `Glob` call
+counted: for Grep `{mode, count}` with `num_files` and `total_files`
+(`files_with_matches`), `num_lines` and `total_lines` (`content`), or
+`num_matches` and `num_files` (`count`); for Glob `{count, total,
+truncated, duration_ms}`. `file_change` (feature `tool_result_file_change`)
+is what an `Edit` or `Write` found: `unseen` (the session had not seen
+the file's text) with `nearby`, the lines the result lists for the model
+(absent when it lists none), and for a Write over a file `old_newline`,
+whether the file ended in a newline before. `original` is the file's
+text before the change (`"\r\n"` read as `"\n"`, U+FEFF first for a file
+with a byte-order mark, `""` for a file an `Edit` makes), and
+`new_newline` whether the text after it ends with a newline; both are
+absent for a text over 256 KiB or one that is not UTF-8, and for a
+`Write` that makes a file. The print client writes Claude Code's
+`tool_use_result` from them (`originalFile`, `structuredPatch`).
+
 #### Edit hunks
 
 An `Edit` result that applied, the result of a **denied** `Edit`

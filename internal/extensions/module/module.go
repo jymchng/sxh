@@ -106,6 +106,13 @@ type Module struct {
 	// (connectingMCPServersNotice): one that ran into the start limit is
 	// told as failed from then on (failedMCPServersNotice).
 	mcpToldConnecting map[string]map[string]bool
+	// mcpReconnectNotes holds, per session and tool name, what to tell
+	// the model about a call whose server did not connect again
+	// (mcp_reconnect.go).
+	mcpReconnectNotes map[string]string
+	// mcpDemands holds, per session key and server, the wait between
+	// the tries of a failed server the model asked for.
+	mcpDemands map[string]*mcpDemand
 	// rewakeLimits holds, per main session, the wake limit of
 	// asyncRewake hooks; rewakeRepeats drops the repeats of a
 	// broken-installation report (hooks_runner.go rewakeNotice).
@@ -452,8 +459,8 @@ func (m *Module) Init(s *application.Services) error {
 		// model may use are deferred and announced.
 		FinalToolFilters: []agent.ToolFilter{m.filterDeferred, m.filterOversizedSchemas},
 		ToolFilters:      []agent.ToolFilter{m.filterNobodyAnswers},
-		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string, json.RawMessage) string{m.notLoadedText},
-		LateTools:        []func(context.Context, agent.TurnInfo, string, json.RawMessage) (tools.Definition, bool){m.notLoadedRuns},
+		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string, json.RawMessage) string{m.reconnectText, m.notLoadedText},
+		LateTools:        []func(context.Context, agent.TurnInfo, string, json.RawMessage) (tools.Definition, bool){m.notLoadedRuns, m.reconnectRuns},
 		AfterToolCall:    []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.notLoadedFailed},
 		BeforeModelCall:  []func(context.Context, *agent.CallState) error{m.attachDeferred},
 		Notices: []agent.Notice{
