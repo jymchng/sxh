@@ -37,11 +37,15 @@ const (
 	// Code's askUserQuestionTimeout) and then be partial or empty
 	// (TOOL-80).
 	FeatureQuestionAFKTimeout = "question_afk_timeout"
+	// FeatureQuestionPartialAnswer: a question answer may carry
+	// partial: true and then leave questions out, or answer them with
+	// [], with no annotation (the SDK host's answers, HEAD-45).
+	FeatureQuestionPartialAnswer = "question_partial_answer"
 )
 
 func init() {
 	RegisterRoutes("interactions", interactionRoutes)
-	RegisterFeatures(FeatureQuestions, FeaturePlanMode, FeaturePlanFiles, FeatureEnterPlanMode, FeatureQuestionPreviews, FeatureExtendedQuestions, FeatureQuestionAFKTimeout)
+	RegisterFeatures(FeatureQuestions, FeaturePlanMode, FeaturePlanFiles, FeatureEnterPlanMode, FeatureQuestionPreviews, FeatureExtendedQuestions, FeatureQuestionAFKTimeout, FeatureQuestionPartialAnswer)
 }
 
 func interactionsModule(s *Server) (*interactions.Module, *jsonrpc.Error) {

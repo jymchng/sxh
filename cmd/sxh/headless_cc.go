@@ -3016,45 +3016,83 @@ func ccCronResult(content json.RawMessage) map[string]any {
 
 // ccQuestionParts is tool_result_meta's "parts" of an AskUserQuestion
 // result (Claude Code 2.1.358, live, parity runs sdk/question and
-// sdk/unanswered): the kinds of text it is made of with their lengths
-// in characters. For the plain answer sentence: wording 35, then per
-// answer wording 1, question, wording 3, answer, wording 1 (", "
-// between two: wording 2, not seen live), then wording 50; "empty" for
-// the sentence that nobody answered. nil for any other text.
+// sdk/unanswered, and probes qa to qh of round 7): the kinds of text it
+// is made of with their lengths in UTF-16 units. The lead is wording
+// ("Your questions have been answered: ", 35, or "The user answered: ",
+// 19); each answer is wording 1, question, wording 3, answer, wording 1
+// (a question with a note and no answer: wording 1, question, wording
+// 22, `"=(no option selected)`), then "other" for its preview
+// (" selected preview:\n…") and "other" for its notes (" notes: …"),
+// with wording 2 (", ") between two; the sentence after them is one
+// wording (50 or 132), and the sentence naming the skipped questions
+// another. "empty" for the sentence that nobody answered. nil for any
+// other text (a text the answers do not rebuild is not taken apart).
 func ccQuestionParts(out string, result any) []any {
 	part := func(kind string, s string) map[string]any {
 		return map[string]any{"kind": kind, "length": len(utf16.Encode([]rune(s)))}
 	}
-	const lead, tail, none = "Your questions have been answered: ", ". You can now continue with these answers in mind.", "The user did not answer the questions."
+	const plain, plainTail = "Your questions have been answered: ", ". You can now continue with these answers in mind."
+	const careful, carefulTail = "The user answered: ", ". Read the answers carefully \u2014 they may request clarification, changes, or that you not proceed \u2014 and follow what they actually say."
+	const none = "The user did not answer the questions."
 	if out == none {
 		return []any{part("empty", out)}
 	}
-	res, _ := result.(map[string]any)
-	answers, _ := res["answers"].(map[string]any)
-	questions, _ := res["questions"].([]any)
-	if !strings.HasPrefix(out, lead) || !strings.HasSuffix(out, tail) || len(answers) == 0 {
+	lead, tail := plain, plainTail
+	if strings.HasPrefix(out, careful) {
+		lead, tail = careful, carefulTail
+	} else if !strings.HasPrefix(out, plain) {
 		return nil
 	}
+	res, _ := result.(map[string]any)
+	answers, _ := res["answers"].(map[string]any)
+	notes, _ := res["annotations"].(map[string]any)
+	questions, _ := res["questions"].([]any)
 	parts := []any{part("wording", lead)}
 	rebuilt, n := lead, 0
+	add := func(kind, s string) {
+		parts = append(parts, part(kind, s))
+		rebuilt += s
+	}
 	for _, q := range questions {
 		qm, _ := q.(map[string]any)
 		text, _ := qm["question"].(string)
-		answer, ok := answers[text].(string)
-		if !ok || answer == "" {
+		an, _ := notes[text].(map[string]any)
+		answer, _ := answers[text].(string)
+		note, _ := an["notes"].(string)
+		preview, _ := an["preview"].(string)
+		answered := answer != "" && answer != "[No preference]" && an["unanswered"] != "skipped"
+		if !answered && note == "" {
 			continue
 		}
 		if n++; n > 1 {
-			parts = append(parts, part("wording", ", "))
-			rebuilt += ", "
+			add("wording", ", ")
 		}
-		parts = append(parts, part("wording", `"`), part("question", text), part("wording", `"="`), part("answer", answer), part("wording", `"`))
-		rebuilt += `"` + text + `"="` + answer + `"`
+		add("wording", `"`)
+		add("question", text)
+		if answered {
+			add("wording", `"="`)
+			add("answer", answer)
+			add("wording", `"`)
+		} else {
+			add("wording", `"=(no option selected)`)
+		}
+		if preview != "" && answered {
+			add("other", " selected preview:\n"+preview)
+		}
+		if note != "" {
+			add("other", " notes: "+note)
+		}
 	}
-	if rebuilt+tail != out {
-		return nil // notes or previews: not taken apart here
+	rest, ok := strings.CutPrefix(out, rebuilt+tail)
+	if !ok || n == 0 {
+		return nil
 	}
-	return append(parts, part("wording", tail))
+	parts = append(parts, part("wording", tail))
+	if rest != "" {
+		// " The user skipped question 2; a skip is not a yes."
+		parts = append(parts, part("wording", rest))
+	}
+	return parts
 }
 
 // ccSendResult is SendMessage's tool_use_result: the outcome the model

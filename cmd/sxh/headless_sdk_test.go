@@ -493,12 +493,56 @@ func TestSDKQuestion(t *testing.T) {
 func TestSDKQuestionAnswers(t *testing.T) {
 	qs := []state.Question{{Question: "A?", Options: []state.QuestionOption{{Label: "x"}, {Label: "y"}}},
 		{Question: "B?", MultiSelect: true, Options: []state.QuestionOption{{Label: "p"}, {Label: "q"}}}, {Question: "C?"}}
-	got, _ := json.Marshal(sdkQuestionAnswers(qs, map[string]any{"A?": "y", "B?": "p, q", "C?": "free"}, nil))
+	got, _ := json.Marshal(sdkQuestionAnswers(qs, map[string]any{"A?": "y", "B?": "p, q", "C?": "free"}))
 	if want := `{"A?":"y","B?":["p","q"],"C?":{"other":"free"}}`; string(got) != want {
 		t.Errorf("answers = %s, want %s", got, want)
 	}
-	if sdkQuestionAnswers(qs, map[string]any{"A?": "y"}, nil) != nil {
-		t.Errorf("a question without an answer must decline")
+	// Claude Code 2.1.358 (live, probes qb, qc, qd and qg of round 7):
+	// a question without an answer, or with an empty one, is left out;
+	// no answer at all answers none of them.
+	for given, want := range map[string]string{`{"A?":"y","C?":""}`: `{"A?":"y","C?":[]}`, `{}`: `{}`, `null`: `{}`} {
+		var g map[string]any
+		_ = json.Unmarshal([]byte(given), &g)
+		if got, _ := json.Marshal(sdkQuestionAnswers(qs, g)); string(got) != want {
+			t.Errorf("answers of %s = %s, want %s", given, got, want)
+		}
+	}
+}
+
+// Claude Code 2.1.358, live (probes qa to qh of round 7): the parts of
+// each answer text.
+func TestCCQuestionParts(t *testing.T) {
+	qs := []any{map[string]any{"question": "Which color?"}, map[string]any{"question": "Which sizes?"}, map[string]any{"question": "Which shape?"}}
+	const careful = ". Read the answers carefully \u2014 they may request clarification, changes, or that you not proceed \u2014 and follow what they actually say."
+	for _, c := range []struct{ out, answers, notes, want string }{
+		{`Your questions have been answered: "Which color?"="Blue", "Which sizes?"="S, L", "Which shape?"="Round". You can now continue with these answers in mind.`,
+			`{"Which color?":"Blue","Which sizes?":"S, L","Which shape?":"Round"}`, `{}`,
+			"w35 w1 q12 w3 a4 w1 w2 w1 q12 w3 a4 w1 w2 w1 q12 w3 a5 w1 w50"},
+		{`The user answered: "Which color?"="Red" selected preview:` + "\nRED PREVIEW" + ` notes: n1, "Which sizes?"="S", "Which shape?"=(no option selected) notes: only a note` + careful,
+			`{"Which color?":"Red","Which sizes?":"S"}`, `{"Which color?":{"notes":"n1","preview":"RED PREVIEW"},"Which shape?":{"notes":"only a note"}}`,
+			"w19 w1 q12 w3 a3 w1 o30 o10 w2 w1 q12 w3 a1 w1 w2 w1 q12 w22 o19 w132"},
+		{`The user answered: "Which sizes?"="L", "Which shape?"="Square"` + careful + ` The user skipped question 1; a skip is not a yes.`,
+			`{"Which color?":"[No preference]","Which sizes?":"L","Which shape?":"Square"}`, `{}`,
+			"w19 w1 q12 w3 a1 w1 w2 w1 q12 w3 a6 w1 w132 w50"},
+		{`The user answered: "Which color?"="Blue"` + careful + ` The user skipped question 2; a skip is not a yes.`,
+			`{"Which color?":"Blue"}`, `{"Which sizes?":{"unanswered":"skipped"},"Which shape?":{"unanswered":"dismissed"}}`,
+			"w19 w1 q12 w3 a4 w1 w132 w50"},
+		{`The user did not answer the questions.`, `{}`, `{}`, "e38"},
+		{`Something else.`, `{}`, `{}`, ""},
+	} {
+		res := map[string]any{"questions": qs}
+		var a, n map[string]any
+		_ = json.Unmarshal([]byte(c.answers), &a)
+		_ = json.Unmarshal([]byte(c.notes), &n)
+		res["answers"], res["annotations"] = a, n
+		var got []string
+		for _, p := range ccQuestionParts(c.out, res) {
+			m := p.(map[string]any)
+			got = append(got, fmt.Sprintf("%s%d", m["kind"].(string)[:1], m["length"]))
+		}
+		if s := strings.Join(got, " "); s != c.want {
+			t.Errorf("parts of %q\n got %s\nwant %s", c.out, s, c.want)
+		}
 	}
 }
 
@@ -512,12 +556,9 @@ func TestSDKQuestionUnanswered(t *testing.T) {
 	if want := `{"B?":{"unanswered":"skipped"},"C?":{"notes":"n"}}`; string(got) != want {
 		t.Errorf("annotations = %s, want %s", got, want)
 	}
-	ans, _ := json.Marshal(sdkQuestionAnswers(qs, map[string]any{"A?": "x", "C?": "[No preference]"}, notes))
+	ans, _ := json.Marshal(sdkQuestionAnswers(qs, map[string]any{"A?": "x", "C?": "[No preference]"}))
 	if want := `{"A?":"x","C?":"[No preference]"}`; string(ans) != want {
 		t.Errorf("answers = %s, want %s", ans, want)
-	}
-	if sdkQuestionAnswers(qs, map[string]any{"A?": "x"}, notes) != nil {
-		t.Errorf("C? has neither an answer nor an unanswered mark")
 	}
 }
 

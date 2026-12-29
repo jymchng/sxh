@@ -1332,12 +1332,12 @@ func (c *sdkCtl) askInteraction(ctx context.Context, in state.Interaction) {
 		notes, _ = u["annotations"].(map[string]any)
 	}
 	annotations := sdkAnnotations(qs, notes)
-	answers := sdkQuestionAnswers(qs, given, annotations)
+	answers := sdkQuestionAnswers(qs, given)
 	if !allow || answers == nil {
 		_ = c.link.Call(bg, "interaction.cancel", map[string]any{"interaction_id": in.ID}, nil)
 		return
 	}
-	answer := map[string]any{"answers": answers}
+	answer := map[string]any{"answers": answers, "partial": true}
 	if len(annotations) > 0 {
 		answer["annotations"] = annotations
 	}
@@ -1392,19 +1392,26 @@ func sdkAnnotations(qs []state.Question, given map[string]any) map[string]any {
 }
 
 // sdkQuestionAnswers maps the host's answers onto interaction.answer's
-// form; nil when a question has no answer and is not marked unanswered.
-func sdkQuestionAnswers(qs []state.Question, given map[string]any, annotations map[string]any) map[string]any {
-	if len(qs) == 0 || given == nil {
+// form. A question the host gave no answer to (no key, or an empty
+// text) is left out, with or without an annotation saying why, and an
+// "allow" without answers answers none (Claude Code 2.1.358, live,
+// probes qb, qc, qd and qg of round 7: `"Which shape?"=(no option
+// selected) notes: …` for a note alone, "The user did not answer the
+// questions." for no answer at all, never a refusal). nil when no
+// question was asked.
+func sdkQuestionAnswers(qs []state.Question, given map[string]any) map[string]any {
+	if len(qs) == 0 {
 		return nil
 	}
 	out := map[string]any{}
 	for _, q := range qs {
 		s, ok := given[q.Question].(string)
-		if !ok || s == "" {
-			if an, _ := annotations[q.Question].(map[string]any); an["unanswered"] != nil {
-				continue // left unanswered: the annotation says how
-			}
-			return nil
+		if ok && s == "" {
+			out[q.Question] = []string{} // kept, as the host gave it
+			continue
+		}
+		if !ok {
+			continue
 		}
 		if s == "[No preference]" {
 			out[q.Question] = s // the daemon reads it as a skip
