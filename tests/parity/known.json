@@ -184,6 +184,15 @@
   "location": "internal/permissions"
  },
  {
+  "id": "b-stricter-open-quote-oddguard",
+  "class": "b",
+  "run": "^oddguard/(norule|accept-norule|prefix)\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)|stdout\\[system/permission_denied#\\d+\\]\\.(message|decision_reason)|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.is_error|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.is_error|tool_result_meta\\[\\d+\\]\\.(non_execution_kind|permission_decision\\.(decision|reason_type))|tool_use_result\\.(noOutputExpected|stdout))|stdout\\[system/permission_denied#\\d+\\]\\.(tool_name|decision_reason_type)|stdout\\[result/success#\\d+\\]\\.permission_denials(\\(len\\)|\\[\\d+\\]\\.tool_(name|input\\.(command|content|file_path)))|stdout\\.sequence|stdout\\[result/success#\\d+\\]\\.tool_calls\\.(refused|not_refused)\\.read_only)$",
+  "title": "oddguard: `echo 'x`, which Claude Code runs without a rule and sxh asks about",
+  "note": "The scenario's last step is a command that ends inside a single quote. Claude Code 2.1.358 -p runs it without a rule (bash refuses it: unexpected EOF, exit code 2) and counts it read_only among the calls that ran; sxh asks, so in print mode it refuses with \"This command requires approval\", has one more permission_denied line and denial, and counts it read_only among the refused. Claude Code is the laxer one: sxh's check is kept (standing rule: no safety property is weakened to match; same cause as b-stricter-bash-results, oddkinds/unterminated). It is the last step so that no other line moves.",
+  "location": "internal/permissions"
+ },
+ {
   "id": "b-claude-folder-write-result",
   "class": "b",
   "run": "^oddedit2\\.",
@@ -535,6 +544,15 @@
   "title": "oddhooks: tool_result_meta of calls a hook decided",
   "note": "input_changed: true when a PreToolUse hook changed the input (pre-updated, pre-updated-noallow) is missing; a call a hook allowed has permission_decision {source: hook, reason_type: hook} in Claude Code and {config, rule} in sxh (pre-legacy-approve, pre-updated); hook_framing.stand_in \"No stderr output\" for a hook that exits 2 without text is missing. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
   "location": "see the note"
+ },
+ {
+  "id": "a-stream-messages-oddguard",
+  "class": "a",
+  "run": "^oddguard/",
+  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.(tool_result_meta\\[\\d+\\]\\.(permission_decision\\.reason_type|denial_words)|tool_use_result\\.noOutputExpected))$",
+  "title": "oddguard: permission_decision.reason_type, denial_words and noOutputExpected of the stream lines",
+  "note": "Fields of the stream-json tool results, not what the scenario is about (the commands asked about and their texts are equal). permission_decision.reason_type of a command that ran: Claude Code \"rule\" under dontAsk with a rule for Bash and \"subcommandResults\" for a read-only command or one acceptEdits lets run, sxh \"mode\". tool_result_meta.denial_words of a call dontAsk refused (advice and the mode's sentence): absent in sxh. tool_use_result.noOutputExpected: true in Claude Code for the rm and find commands that print nothing, false in sxh. The same fields differ in oddbg3, oddbg7, oddkinds/rm-allowed and sandbox/*-dontask (a-stream-messages-*).",
+  "location": "cmd/sxh/headless_cc.go"
  },
  {
   "id": "a-stream-messages-oddkinds",

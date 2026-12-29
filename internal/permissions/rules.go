@@ -1119,8 +1119,24 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	if r := partsAllowed(q, rs, floor); r != nil {
 		return decide(Allow, r.Source, r, "matched "+ruleLabel(r)+" and the rules of the other commands")
 	}
+	// xargsHint: a rule allows the program, but not through xargs
+	// (Claude Code 2.1.348): -p and dontAsk tell the model to run it
+	// directly.
+	xargsHint := func(dv Verdict, asked bool) Verdict {
+		if dv.Effect != Allow && asked && (dv.Effect == Ask || dv.Reason == dontAskReason) {
+			if prog := xargsAllowedProgram(q, rs); prog != "" {
+				dv.XargsHint = XargsNotCovered(prog)
+				if dv.Effect == Deny {
+					dv.Reason = dv.XargsHint
+				}
+			}
+		}
+		return dv
+	}
 	if r := bestMatch(rs.Config, q, notDeny); r != nil {
-		return decide(r.Effect, r.Source, r, "matched "+ruleLabel(r))
+		// The daemon's configuration asks about every shell command
+		// (its rule "Bash"): the same question as the default's.
+		return xargsHint(decide(r.Effect, r.Source, r, "matched "+ruleLabel(r)), r.Effect == Ask)
 	}
 
 	// A preapproved resource (WebFetch on a documentation host) is
@@ -1134,19 +1150,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	if def == "" {
 		def = Ask
 	}
-	dv := decide(def, SourceDefault, nil, "default policy")
-	if dv.Effect != Allow && def == Ask && (dv.Effect == Ask || dv.Reason == dontAskReason) {
-		// A rule allows the program, but not through xargs (Claude
-		// Code 2.1.348): -p and dontAsk tell the model to run it
-		// directly.
-		if prog := xargsAllowedProgram(q, rs); prog != "" {
-			dv.XargsHint = XargsNotCovered(prog)
-			if dv.Effect == Deny {
-				dv.Reason = dv.XargsHint
-			}
-		}
-	}
-	return dv
+	return xargsHint(decide(def, SourceDefault, nil, "default policy"), def == Ask)
 }
 
 // ConfigBypassStarted is the session config key ("true") of a session

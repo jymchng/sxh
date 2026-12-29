@@ -100,6 +100,14 @@ func (s *Service) refuseWithoutPrompt(ctx context.Context, req tools.CheckReques
 // question.
 func askMessage(q Query, v Verdict) string {
 	if v.XargsHint != "" {
+		if q.PrintMode && isShellTool(q.Effects) {
+			// With other operations beside it the part is named first
+			// (Claude Code 2.1.358 -p, live, parity run oddguard/prefix:
+			// `ls | xargs -I{} echo {}` under Bash(echo:*)).
+			if why := operationsReason(q.Resource, false); why != approvalText {
+				return why + "\n\n" + v.XargsHint
+			}
+		}
 		return v.XargsHint
 	}
 	if mcpSkillCall(q) && v.Reason != MCPSkillPlanReason(q.MCPSkill.Name) {

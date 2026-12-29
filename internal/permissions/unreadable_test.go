@@ -376,3 +376,25 @@ func TestXargsReplaceWordApart(t *testing.T) {
 		t.Error("xargs -I {} or plain xargs echo is not read-only any more")
 	}
 }
+
+// The hint about xargs is given under the daemon's own configuration
+// too (its rule "Bash" asks: the default was not reached, and the hint
+// was never given), and after the part that needs approval (Claude Code
+// 2.1.358 -p, live, parity run oddguard/prefix).
+func TestXargsHintUnderTheConfigRule(t *testing.T) {
+	config, err := ParseRule("Bash", Ask, RuleContext{WorkspaceRoot: "/work/proj", Home: "/home/u"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range config {
+		config[i].Source = SourceConfig
+	}
+	rs := RuleSet{Session: mustRules(t, "Bash(echo:*)"), Config: config}
+	query := q(ModeDefault, "Bash", shellFx, "ls | xargs -I{} echo {}")
+	query.PrintMode = true
+	v := Evaluate(query, rs)
+	const want = "This Bash command contains multiple operations. The following part requires approval: xargs -I{} echo {}\n\nPermission rules already allow echo, but not through xargs. Run echo itself instead, with each file's path written out (no wildcards, braces or $(...))."
+	if got := askMessage(query, v); v.Effect != Ask || got != want {
+		t.Errorf("%s, %q", v.Effect, got)
+	}
+}

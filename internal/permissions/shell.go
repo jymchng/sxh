@@ -541,7 +541,7 @@ func xargsProgram(argv []string) []string {
 	if len(argv) < 2 || argv[0] != "xargs" {
 		return nil
 	}
-	rest, ok := stripXargs(argv)
+	rest, ok := stripXargsWith(argv, true)
 	if !ok || len(rest) == 0 {
 		return nil
 	}
@@ -680,7 +680,11 @@ func stdbufOption(a string) bool {
 // with a word of its own (not -I{}), -n, -P, -L and -s with a number, -d with one character, and
 // the switches -0, -t, -r and -x. -i and -e (optional arguments) and any
 // other option keep xargs in place.
-func stripXargs(argv []string) (rest []string, ok bool) {
+func stripXargs(argv []string) (rest []string, ok bool) { return stripXargsWith(argv, false) }
+
+// stripXargsWith is stripXargs; with attached it also reads -I{} and
+// -Eword, to name the program behind an xargs that is asked about.
+func stripXargsWith(argv []string, attached bool) (rest []string, ok bool) {
 	i := 1
 	for i < len(argv) && strings.HasPrefix(argv[i], "-") && argv[i] != "-" {
 		a := argv[i]
@@ -702,7 +706,7 @@ func stripXargs(argv []string) (rest []string, ok bool) {
 				return nil, false
 			}
 			val := a[j+1:]
-			if val != "" && (c == 'I' || c == 'E') && !withoutUnreadable {
+			if val != "" && (c == 'I' || c == 'E') && !attached && !withoutUnreadable {
 				// Claude Code 2.1.358 (live, parity run oddguard): `ls |
 				// xargs -I{} echo {}` asks about "xargs -I{} echo {}";
 				// with the word apart (-I {}) it runs.
