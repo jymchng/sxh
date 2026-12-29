@@ -34,12 +34,34 @@ type sqlCounter struct {
 	marks  func() int64
 	marks0 int64
 	at0    time.Time
+	// skipFiles leaves out what the writer of the home folder's files
+	// (internal/homestore) reads on its own goroutine: it follows a turn
+	// after a delay, in whatever window is open then.
+	skipFiles bool
+}
+
+// fromFileWriter reports a statement of internal/homestore that no
+// overview asked for.
+func fromFileWriter() bool {
+	pcs := make([]uintptr, 64)
+	fr := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs)])
+	files := false
+	for {
+		f, more := fr.Next()
+		if strings.HasSuffix(f.Function, ".Overview") {
+			return false
+		}
+		files = files || strings.Contains(f.Function, "sxh/internal/homestore.")
+		if !more {
+			return files
+		}
+	}
 }
 
 func (c *sqlCounter) Statement(q string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.on {
+	if !c.on || c.skipFiles && fromFileWriter() {
 		return
 	}
 	c.stmts++

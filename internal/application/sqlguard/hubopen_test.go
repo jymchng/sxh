@@ -37,7 +37,7 @@ const guardOverviewLoads = 4
 // the next overview read that session again and no other; and what the
 // kept facts answer is what a full read answers.
 func TestHubOverviewSQLGuard(t *testing.T) {
-	var c sqlCounter
+	c := sqlCounter{skipFiles: true}
 	d := daemontest.Start(t, daemontest.Options{})
 	app := d.App
 	app.DB().SetObserver(&c)
