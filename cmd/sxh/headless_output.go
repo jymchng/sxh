@@ -420,7 +420,7 @@ func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
 	res.TimeToRequestMS = ms(c.firstRequest)
 	res.TTFTMS, res.TTFTStreamMS, res.FirstContentFrameMS = ms(c.firstContent), ms(c.firstContent), ms(c.firstContent)
 	// Not for the turn of a notification either (2.1.358, live, parity
-	// run oddbg/sdk: its result has none of the three).
+	// run oddagent/sdk: its result has none of the three).
 	if r.sdk != nil && !r.sdk.scheduledFire() && !r.idle && !c.lastInterrupted && c.firstUsage != nil && !c.firstRequest.IsZero() {
 		// Not on a scheduled fire's result (Claude Code 2.1.351,
 		// parity scenario sdk/cron), nor on an interrupted turn's

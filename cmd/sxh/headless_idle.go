@@ -10,7 +10,7 @@ import (
 // A run whose input is a stream (--input-format stream-json) writes a
 // turn's result at once and goes on while its input is open, or after
 // it was closed, for as long as background work of the session runs
-// (Claude Code 2.1.358, live, parity runs oddbg/sdk, sdk-second and
+// (Claude Code 2.1.358, live, parity runs oddagent/sdk, sdk-second and
 // sdk-close): a background agent's lines as they happen, its
 // task_updated and task_notification, and the turn that answers the
 // notification, with an init and a result of its own and no

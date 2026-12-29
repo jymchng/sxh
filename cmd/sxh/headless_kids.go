@@ -14,7 +14,7 @@ import (
 )
 
 // A subagent's lines as they happen (Claude Code 2.1.358, live, parity
-// scenario oddbg): stream-json writes each call of an agent when the
+// scenario oddagent): stream-json writes each call of an agent when the
 // agent makes it, with a task_progress line that says what the call
 // does, not once the agent has finished. The run follows the agent's
 // session for that: its stored events, in their order. The lines of the
@@ -183,7 +183,7 @@ func blockedCall(payload json.RawMessage) (string, ccPendingDenial) {
 }
 
 // ccCallProgress writes the task_progress of a subagent's tool call
-// (Claude Code 2.1.358, live, oddbg): what the call does, the tool, how
+// (Claude Code 2.1.358, live, oddagent): what the call does, the tool, how
 // many calls the agent has made and how long it has run.
 func (r headlessRun) ccCallProgress(a *state.Subagent, k *ccKid, it *state.Item) {
 	ts := r.cc.taskState()
@@ -208,7 +208,7 @@ func (r headlessRun) ccCallProgress(a *state.Subagent, k *ccKid, it *state.Item)
 }
 
 // callActivity is what a tool call does, as Claude Code 2.1.358's
-// task_progress says it (live, oddbg and oddrefuse): "Running <the
+// task_progress says it (live, oddagent and oddrefuse): "Running <the
 // command's description, else the command>", "Reading", "Writing" and
 // "Editing <file name>", "Finding <pattern>", "Searching for <pattern>",
 // "Fetching <url>"; "" for a tool without such a text (the line then has
@@ -260,7 +260,7 @@ func callActivity(name string, args json.RawMessage, cwd string) string {
 }
 
 // callTokens is task_progress's usage.total_tokens at a tool call:
-// Claude Code 2.1.358 (live, oddbg: responses with a usage of 100, 200
+// Claude Code 2.1.358 (live, oddagent: responses with a usage of 100, 200
 // and 300 input tokens) gives the input side of the response's usage as
 // its message_start reported it, plus a quarter of the length of the
 // call's input as the model sent it, rounded down. The response's own

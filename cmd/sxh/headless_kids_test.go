@@ -85,11 +85,11 @@ func agentLine(k string) bool {
 	return strings.HasPrefix(k, "c:") || strings.HasPrefix(k, "task_")
 }
 
-// Claude Code 2.1.358 (live, parity runs oddbg/bg and fg): a subagent's
+// Claude Code 2.1.358 (live, parity runs oddagent/bg and fg): a subagent's
 // lines are written as the agent works, each call with one
 // task_progress that says what the call does: after the call's line for
 // a background agent (before it for one in the foreground, which the
-// parity run oddbg/fg holds). They follow
+// parity run oddagent/fg holds). They follow
 // the agent's task_started and precede its task_updated and
 // task_notification. The order asserted here is that of each stream's
 // stored events, whatever the machine's speed.
@@ -178,7 +178,7 @@ func kidSDK(t *testing.T) (h *sdkHost, done chan int, closeIn func()) {
 }
 
 // An input stream stays open after a turn's result (Claude Code 2.1.358,
-// live, parity runs oddbg/sdk, sdk-second and sdk-close): the result is
+// live, parity runs oddagent/sdk, sdk-second and sdk-close): the result is
 // not held for the background agent; the agent's lines, its
 // task_notification and the turn that answers it (an init and a result
 // of its own, no command_lifecycle) follow. A message of the host is
@@ -300,7 +300,7 @@ func TestSDKFollowsBackgroundAgent(t *testing.T) {
 	})
 }
 
-// A foreground agent (Claude Code 2.1.358, live, parity run oddbg/fg):
+// A foreground agent (Claude Code 2.1.358, live, parity run oddagent/fg):
 // each task_progress comes before its call's line; the notification
 // names the agent's file and does not call its summary a report; the
 // Agent result's meta gives the parts of its text and toolsUsed is the
@@ -392,7 +392,7 @@ func TestCCAgentParts(t *testing.T) {
 }
 
 // The usage of a finished agent's result has Claude Code 2.1.358's keys
-// (live, oddbg/fg), and toolsUsed is the list of the note.
+// (live, oddagent/fg), and toolsUsed is the list of the note.
 func TestCCAgentResultUsageAndTools(t *testing.T) {
 	res := map[string]any{"status": "completed"}
 	ccAgentResult(res, &state.Subagent{Usage: &state.TokenUsage{InputTokens: 100, OutputTokens: 10}})

@@ -312,7 +312,7 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 			// Claude Code's summary is the report itself.
 			f["summary"], f["report_message_uuids"] = rep.text, []string{rep.uuid}
 			if a.Background {
-				// Not for a foreground agent (2.1.358, live, oddbg/fg).
+				// Not for a foreground agent (2.1.358, live, oddagent/fg).
 				f["summary_is_report"] = true
 			}
 		}
@@ -327,7 +327,7 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		msg["output_file"] = r.cc.outputFiles[a.CallID]
 		if msg["output_file"] == "" {
 			// A foreground agent's result names no file; Claude Code's
-			// notification does all the same (2.1.358, live, oddbg/fg).
+			// notification does all the same (2.1.358, live, oddagent/fg).
 			msg["output_file"] = a.OutputFile
 		}
 		if u := a.Usage; u != nil {

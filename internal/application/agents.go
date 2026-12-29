@@ -1592,11 +1592,11 @@ func (m *AgentsModule) runTask(ctx context.Context, req builtin.TaskRequest) (to
 		}
 	}
 	if !req.Background && cfg[ConfigThinkingDisplay] == "updates" {
-		// Claude Code 2.1.358 (live, parity run oddbg/fg): the requests
+		// Claude Code 2.1.358 (live, parity run oddagent/fg): the requests
 		// of a foreground agent of a stream-json run say thinking.display
 		// "omitted", without the thinking-display-updates beta; those of
 		// a background agent say "updates", as the main session's
-		// (oddbg/bg). "updates" is what sxh -p sets for such a run
+		// (oddagent/bg). "updates" is what sxh -p sets for such a run
 		// (launchflags.go); without it a headless child sends "omitted".
 		delete(cfg, ConfigThinkingDisplay)
 	}

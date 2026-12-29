@@ -2658,7 +2658,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
 		// A subagent's result that worked has no tool_use_result
-		// (Claude Code 2.1.358, live, parity runs oddbg/bg and fg: Read,
+		// (Claude Code 2.1.358, live, parity runs oddagent/bg and fg: Read,
 		// Glob, Grep, Bash, Write, Edit, TodoWrite); one that failed
 		// has its error text (oddrefuse/sub-pp).
 		p, _ := parent.(string)
@@ -4108,7 +4108,7 @@ func ccAgentResult(res map[string]any, a *state.Subagent) {
 			u = a.LastUsage // Claude Code's usage is the last request's
 		}
 		// The other keys as Claude Code 2.1.358 writes them for a
-		// response that reports none of them (live, oddbg/fg).
+		// response that reports none of them (live, oddagent/fg).
 		res["usage"] = map[string]any{"input_tokens": u.InputTokens, "output_tokens": u.OutputTokens,
 			"cache_read_input_tokens": u.CacheReadTokens, "cache_creation_input_tokens": u.CacheWriteTokens,
 			"server_tool_use": map[string]any{"web_search_requests": 0, "web_fetch_requests": 0}, "service_tier": "standard",
@@ -4124,7 +4124,7 @@ func ccAgentResult(res map[string]any, a *state.Subagent) {
 }
 
 // ccAgentParts is tool_result_meta's "parts" of a finished agent's
-// result (Claude Code 2.1.358, live, parity run oddbg/fg: note 84,
+// result (Claude Code 2.1.358, live, parity run oddagent/fg: note 84,
 // wording 475, report 15, other 1, wording 192 for a 767 character
 // result): the notes above the frame, the frame up to "The report
 // follows:", the indented report, the line break after it and the
@@ -4193,7 +4193,7 @@ func ccAgentTotals(res map[string]any, content json.RawMessage) {
 		res["resolvedModel"] = c.Model
 	}
 	if _, framed := res["harnessSectionHash"]; framed {
-		// Claude Code 2.1.358 (live, oddbg/fg): the tools of the note
+		// Claude Code 2.1.358 (live, oddagent/fg): the tools of the note
 		// above the report ("Bash, Edit, Read, Write" for an agent that
 		// also called Glob, Grep and TodoWrite), not every tool called.
 		line, _ := res["toolsUsedLine"].(string)

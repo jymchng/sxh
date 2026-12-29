@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Generates tests/parity/scenarios/oddbg.json: what print mode and an SDK
+"""Generates tests/parity/scenarios/oddagent.json: what print mode and an SDK
 run write of a background agent while it works (docs/cc-parity/knowledge/
 06-agents-and-background.md, "A background agent's lines as they happen").
 
-Usage: python3 scripts/parity/gen-oddbg.py tests/parity/scenarios
+Usage: python3 scripts/parity/gen-oddagent.py tests/parity/scenarios
 """
 import json, sys
 
 out = sys.argv[1]
 W = "{{ws}}"
-N = "parity oddbg"
+N = "parity oddagent"
 
 
 def seq(tag, calls, final, **reply):
@@ -55,14 +55,14 @@ rules = [{"name": "notice", "match": {"last": "<task-notification>", "tools": Tr
 # The child's first answer is held 2.5 s: the lead's turn ends first, on
 # a slow machine too. The slow child's is held 4 s, time for the host's
 # second message and its whole turn, and its other answers 400 ms.
-kid = seq("oddbgchild", CHILD, "Child report.")
+kid = seq("oddagentchild", CHILD, "Child report.")
 kid[0]["reply"]["delay_ms"] = 2500
-slow = seq("oddbgslow", CHILD[:3], "Slow report.", delay_ms=400)
+slow = seq("oddagentslow", CHILD[:3], "Slow report.", delay_ms=400)
 slow[0]["reply"]["delay_ms"] = 4000
 rules += kid + slow
-rules += seq(N + " bg", [agent("oddbgchild: do the list")], "Started.")
-rules += seq(N + " fg", [agent("oddbgchild: do the list", run_in_background=False)], "Agent done.")
-rules += seq(N + " slow", [agent("oddbgslow: do the list")], "Started the slow one.")
+rules += seq(N + " bg", [agent("oddagentchild: do the list")], "Started.")
+rules += seq(N + " fg", [agent("oddagentchild: do the list", run_in_background=False)], "Agent done.")
+rules += seq(N + " slow", [agent("oddagentslow: do the list")], "Started the slow one.")
 rules.insert(1, {"name": "second", "match": {"last": N + " second", "tools": True},
                  "reply": {"content": [{"type": "text", "text": "Second answer."}]}})
 
@@ -96,7 +96,7 @@ variants = [
      "sdk": INIT + [user(N + " slow: go", 1), RESULT, {"close": True}]},
 ]
 s = {
-    "name": "oddbg",
+    "name": "oddagent",
     "description": "A background agent's lines while it works: in print mode, beside a foreground agent, and in an SDK run after the turn's result (the notification turn, a second message, the input closed meanwhile).",
     "prompt": N + " bg: go",
     "modes": ["stream-json"],
@@ -106,6 +106,6 @@ s = {
     "script": {"rules": rules},
     "variants": variants,
 }
-with open("%s/oddbg.json" % out, "w") as f:
+with open("%s/oddagent.json" % out, "w") as f:
     json.dump(s, f, indent=2)
     f.write("\n")

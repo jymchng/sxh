@@ -691,7 +691,7 @@ func (r headlessRun) forwardItems(cs *state.Session, k *ccKid, a *state.Subagent
 			}
 			// The call's task_progress: after its line for a background
 			// agent, before it for one in the foreground (Claude Code
-			// 2.1.358, live, oddbg/bg and fg).
+			// 2.1.358, live, oddagent/bg and fg).
 			progress := it.Type == state.ItemToolCall && r.cc != nil && !r.cc.written[it.ID] && a != nil
 			if progress {
 				k.calls++

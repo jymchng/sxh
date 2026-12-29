@@ -6,7 +6,7 @@ import (
 )
 
 // Knowledge 06:146: Claude Code's toolStats of a subagent's run.
-// TodoWrite counts as another tool (2.1.358, live, parity run oddbg/fg);
+// TodoWrite counts as another tool (2.1.358, live, parity run oddagent/fg);
 // Agent does not.
 func TestAgentToolStats(t *testing.T) {
 	var s agentToolStats
