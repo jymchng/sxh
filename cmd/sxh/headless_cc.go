@@ -10,6 +10,7 @@ import (
 	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/goals"
 	"github.com/sxh-io/sxh/internal/handback"
+	"github.com/sxh-io/sxh/internal/procs"
 	"io"
 	"net/url"
 	"os"
@@ -1574,6 +1575,9 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 	r.emit(line)
 }
 
+// hookNoStderr stands in for the stderr of a hook that wrote none.
+const hookNoStderr = "No stderr output"
+
 // hookErrorLead is the "<Event>:<Tool> hook error: " start of a
 // refusal a hook made, "" for any other text.
 func hookErrorLead(message string) string {
@@ -1705,6 +1709,21 @@ func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMe
 			refusal("file_not_found")
 		case strings.HasPrefix(text, "EISDIR: "):
 			refusal("is_folder")
+		case strings.HasPrefix(text, "File content (") && strings.Contains(text, ") exceeds maximum allowed tokens ("):
+			// The lines asked for are over the token limit (live
+			// 2.1.358, parity runs readbig and oddread2).
+			refusal("part_too_large")
+		case strings.HasPrefix(text, "File content (") && strings.Contains(text, ") exceeds maximum allowed size ("):
+			// The file is over the size limit: its size in bytes.
+			r := refusal("too_large")
+			var c struct {
+				Read struct {
+					Bytes *int64 `json:"file_bytes"`
+				} `json:"read"`
+			}
+			if json.Unmarshal(content, &c) == nil && c.Read.Bytes != nil {
+				r["bytes"] = *c.Read.Bytes
+			}
 		}
 	case "Grep":
 		if strings.HasPrefix(text, "Path does not exist: ") {
@@ -1721,7 +1740,7 @@ func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMe
 	// An error without the tags comes from the tool's run, after the
 	// permission check let it through.
 	decision := ccAcceptDecision(mode, content)
-	if readOnlyTool(name) {
+	if readOnlyTool(name) && decision["source"] != "hook" {
 		decision["reason_type"] = ccReadReason(mode, content)
 	}
 	if name == "ToolSearch" || name == "SendMessage" {
@@ -1739,13 +1758,20 @@ func ccAcceptDecision(mode string, content json.RawMessage) map[string]any {
 		AllowedBy string `json:"allowed_by"`
 	}
 	_ = json.Unmarshal(content, &by)
+	if by.AllowedBy == "hook" {
+		// A PreToolUse hook allowed the call (live 2.1.358, parity runs
+		// oddhooks/pre-updated and pre-legacy-approve).
+		return map[string]any{"decision": "accept", "source": "hook", "reason_type": "hook"}
+	}
 	switch {
 	case by.AllowedBy == "sandbox":
 		// sandbox.autoAllowBashIfSandboxed, in dontAsk mode too (live).
 		reason = "other"
 	case mode != "default" && mode != "":
 		reason = "mode"
-	case by.AllowedBy == "read_only":
+	case by.AllowedBy == "read_only", by.AllowedBy == "rule_parts":
+		// Read-only commands, or a line of several commands each with
+		// a rule of its own (live 2.1.358, parity run oddbg3).
 		reason = "subcommandResults"
 	}
 	return map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
@@ -1911,14 +1937,26 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				// parity harness sandbox/dis-dontask).
 				meta["non_execution_kind"] = "permission-rule"
 				meta["refused_by"] = "dont_ask"
+				if i := strings.Index(out, " IMPORTANT: "); i >= 0 {
+					// What the refusal advises (live 2.1.358, parity
+					// runs sandbox/dis-dontask and in-dontask).
+					meta["denial_words"] = map[string]any{"advice": out[i+1:]}
+				}
 				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "config", "reason_type": "mode"}
 			}
 			if lead := hookErrorLead(out); lead != "" {
 				// Refused by a hook (live 2.1.358, oddhooks/pre-deny).
 				meta["non_execution_kind"] = "permission-rule"
 				meta["refused_by"] = "hook"
+				framing := map[string]any{"lead": lead}
+				if strings.HasSuffix(out, "]: "+hookNoStderr) {
+					// A hook that refused without a word: the text that
+					// stands in for it (live 2.1.358,
+					// oddhooks/pre-exit2-silent).
+					framing["stand_in"] = hookNoStderr
+				}
 				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "hook", "reason_type": "hook",
-					"hook_framing": map[string]any{"lead": lead}}
+					"hook_framing": framing}
 			}
 			if strings.HasPrefix(out, "Refusing to write ") {
 				// A write through a symbolic link, refused by the
@@ -1961,6 +1999,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				block["is_error"] = false // Claude Code marks these results
 			}
 			result = ccToolUseResult(call.name, call.input, out)
+			result = ccResultData(call.name, call.input, result, out, it.Content)
 			if res, ok := result.(map[string]any); ok && call.name == "Edit" {
 				ccEditPatch(res, it.Content)
 			}
@@ -1990,7 +2029,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				}
 			}
 			decision := ccAcceptDecision(c.mode, it.Content)
-			if readOnlyTool(call.name) {
+			if readOnlyTool(call.name) && decision["source"] != "hook" {
 				decision["reason_type"] = ccReadReason(c.mode, it.Content)
 			}
 			if call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" || call.name == "MarkChapter" {
@@ -2030,6 +2069,11 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 					c.outputFiles[id] = f
 				}
 			}
+		}
+		if ccInputChanged(it.Content) {
+			// A PreToolUse hook changed the input the call ran with
+			// (live 2.1.358, oddhooks/pre-updated).
+			meta["input_changed"] = true
 		}
 		msg := base("user", map[string]any{"role": "user", "content": []any{block}})
 		msg["tool_use_result"] = result
@@ -2792,6 +2836,119 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 	return out
 }
 
+// exitMeanings are Claude Code's exitMeaning of an exit code 1 that is
+// no failure, by its returnCodeInterpretation (2.1.358, live, parity
+// runs oddedit2 and oddbash2).
+var exitMeanings = map[string]string{
+	"No matches found":                   "no_match",
+	"Files differ":                       "files_differ",
+	"Condition is false":                 "condition_false",
+	"Some directories were inaccessible": "partly_inaccessible",
+}
+
+// ccResultData completes a successful call's tool_use_result from the
+// result item's data (Claude Code 2.1.358, live, parity runs oddread,
+// oddedit2, readbig and oddtools):
+//   - tool_use_result, the result as an object, is written as it is (a
+//     notebook's cells, ToolSearch's matches, SendMessage's outcome);
+//   - a Read of text: the lines of the whole file (totalLines), the
+//     text without the note of a file that is not UTF-8 text and why it
+//     is none (notText), "" for an empty file and for an offset past
+//     the end (numLines 0 at that offset), truncatedByTokenCap for a
+//     whole-file read the token limit cut;
+//   - a NotebookEdit: the cell before and after, the file before and
+//     after;
+//   - a Bash command: noOutputExpected, what an exit code 1 that is no
+//     failure means (returnCodeInterpretation, exitMeaning), and
+//     dangerouslyDisableSandbox when the call asked for it.
+func ccResultData(name string, input json.RawMessage, result any, out string, content json.RawMessage) any {
+	var c struct {
+		Result json.RawMessage `json:"tool_use_result"`
+		Read   *struct {
+			Type       string `json:"type"`
+			Lines      int    `json:"lines"`
+			StartLine  int    `json:"start_line"`
+			TotalLines int    `json:"total_lines"`
+			NotText    string `json:"not_text"`
+			Partial    bool   `json:"partial"`
+		} `json:"read"`
+		Notebook map[string]any `json:"notebook"`
+		ExitNote string         `json:"return_code_interpretation"`
+	}
+	if json.Unmarshal(content, &c) != nil {
+		return result
+	}
+	if len(c.Result) > 0 && string(c.Result) != "null" {
+		var v any
+		if json.Unmarshal(c.Result, &v) == nil {
+			return v
+		}
+	}
+	res, _ := result.(map[string]any)
+	switch {
+	case name == "Bash" && res != nil:
+		var in struct {
+			Command   string `json:"command"`
+			NoSandbox *bool  `json:"dangerouslyDisableSandbox"`
+		}
+		_ = json.Unmarshal(input, &in)
+		res["noOutputExpected"] = procs.NoOutputExpected(in.Command)
+		if c.ExitNote != "" {
+			res["returnCodeInterpretation"] = c.ExitNote
+			if m := exitMeanings[c.ExitNote]; m != "" {
+				res["exitMeaning"] = m
+			}
+		}
+		if in.NoSandbox != nil {
+			// As the call gave it, false too (oddbash2).
+			res["dangerouslyDisableSandbox"] = *in.NoSandbox
+		}
+	case name == "Read" && res != nil && c.Read != nil && c.Read.Type == "text":
+		file, _ := res["file"].(map[string]any)
+		if file == nil {
+			return result
+		}
+		text := out
+		if c.Read.NotText != "" {
+			if i := strings.LastIndex(text, "\n\n[This file "); i >= 0 {
+				text = text[:i]
+			}
+			body, start, n := numberedContent(text)
+			file["content"], file["startLine"], file["numLines"] = body, start, n
+			file["notText"] = c.Read.NotText
+		}
+		switch {
+		case strings.HasPrefix(text, "<system-reminder>Warning: the file exists but the contents are empty."):
+			file["content"] = ""
+		case strings.HasPrefix(text, "<system-reminder>Warning: the file exists but is shorter than the provided offset"):
+			file["content"], file["numLines"], file["startLine"] = "", 0, c.Read.StartLine
+		}
+		if c.Read.TotalLines > 0 {
+			file["totalLines"] = c.Read.TotalLines
+		}
+		if c.Read.Partial {
+			file["truncatedByTokenCap"] = true
+		}
+	case name == "NotebookEdit" && c.Notebook != nil:
+		var in struct {
+			Path   string `json:"notebook_path"`
+			Legacy string `json:"path"`
+		}
+		_ = json.Unmarshal(input, &in)
+		if in.Path == "" {
+			in.Path = in.Legacy
+		}
+		nb := map[string]any{"error": "", "notebook_path": in.Path}
+		for _, k := range []string{"new_source", "old_source", "old_cell_type", "cell_type", "language", "edit_mode", "cell_id", "original_file", "updated_file"} {
+			if v, ok := c.Notebook[k]; ok {
+				nb[k] = v
+			}
+		}
+		return nb
+	}
+	return result
+}
+
 // Texts of a Bash result the stream's tool_use_result takes apart.
 const (
 	bashNoOutput = "(Bash completed with no output)"
@@ -2907,6 +3064,17 @@ func ccErrorResult(text string) string {
 		return text
 	}
 	return "Error: " + text
+}
+
+// ccInputChanged reports a result whose call ran with an input a
+// PreToolUse hook changed (content input_changed, feature
+// tool_input_changed).
+func ccInputChanged(content json.RawMessage) bool {
+	var c struct {
+		Changed bool `json:"input_changed"`
+	}
+	_ = json.Unmarshal(content, &c)
+	return c.Changed
 }
 
 // ccInputIssues is the validator's message of a result whose input

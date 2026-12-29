@@ -367,6 +367,13 @@ func (r *reader) fail(msg string) (tools.Result, error) {
 	return tools.Result{Output: msg, IsError: true}, nil
 }
 
+// tooLarge refuses a file over the size limit, with its size for
+// clients (read.file_bytes; Claude Code's tool_result_meta
+// file_refusal {reason: too_large, bytes}: 2.1.358, live, oddread2).
+func (r *reader) tooLarge(size int64, msg string) (tools.Result, error) {
+	return tools.Result{Output: msg, IsError: true, Data: map[string]any{"read": map[string]any{"file_bytes": size}}}, nil
+}
+
 // record remembers what the session saw of the file (filestate.go).
 // A call stopped while it reads records nothing: the model never sees
 // the content, so the write guard must not count the file as read
@@ -483,7 +490,7 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 	}
 	whole := r.a.Limit == 0
 	if whole && st.Mode().IsRegular() && st.Size() > maxBytes {
-		return r.fail(fmt.Sprintf("File content (%s) exceeds maximum allowed size (%s). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
+		return r.tooLarge(st.Size(), fmt.Sprintf("File content (%s) exceeds maximum allowed size (%s). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
 			humanBytes(st.Size()), humanBytes(maxBytes), r.largeHint(st.Size(), 0)))
 	}
 	maxSelected := int64(maxTokens) * readSelectedBytesPerToken
@@ -513,7 +520,7 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 	}
 	content := strings.Join(tf.lines, "\n")
 	if whole && int64(len(content)) > maxBytes {
-		return r.fail(fmt.Sprintf("File content (%s) exceeds maximum allowed size (%s). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
+		return r.tooLarge(int64(len(content)), fmt.Sprintf("File content (%s) exceeds maximum allowed size (%s). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
 			humanBytes(int64(len(content))), humanBytes(maxBytes), r.largeHint(int64(len(content)), 0)))
 	}
 	ext := strings.ToLower(filepath.Ext(r.abs))
@@ -557,14 +564,23 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 	if tf.notText != "" {
 		out += "\n\n" + notTextNotice(tf.notText)
 	}
+	read := map[string]any{"type": "text", "lines": numLines, "start_line": tf.startLine, "total_lines": tf.totalLines}
+	if tf.notText != "" {
+		// Why the file is no plain UTF-8 text (Claude Code's
+		// tool_use_result file.notText; feature tool_result_read_text).
+		read["not_text"] = tf.notText
+	}
+	if partial {
+		// A whole-file read cut to its first page by the token limit
+		// (Claude Code's file.truncatedByTokenCap).
+		read["partial"] = true
+	}
 	return tools.Result{
 		Output: out,
 		// Claude Code sends the PARTIAL view banner as a system message
 		// after the result (parity capture read-state/partial-view).
 		SystemNote: banner,
-		Data: map[string]any{"path": r.a.Path, "size": len(content), "read": map[string]any{
-			"type": "text", "lines": numLines, "start_line": tf.startLine, "total_lines": tf.totalLines,
-		}},
+		Data:       map[string]any{"path": r.a.Path, "size": len(content), "read": read},
 	}, nil
 }
 

@@ -1312,6 +1312,13 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 		// (feature tool_input_issues).
 		content[tools.DataInputIssues] = issues
 	}
+	if changed, _ := res.Data[tools.DataInputChanged].(bool); changed {
+		content[tools.DataInputChanged] = true
+	}
+	if r, ok := res.Data[tools.DataToolUseResult]; ok && r != nil {
+		// The result's fields as an object (feature tool_use_result).
+		content[tools.DataToolUseResult] = r
+	}
 	if am, ok := res.Data[tools.DataAutoMode]; ok && am != nil {
 		// The auto mode classifier decided this call: {decision, reason?}
 		// (docs/protocol/permissions.md, Auto mode).

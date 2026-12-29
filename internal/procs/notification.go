@@ -298,11 +298,20 @@ var leadingAssign = regexp.MustCompile(`^(?:[A-Za-z_]\w*=[^\s"'` + "`" + `$\\()<
 // `grep 'a;b' f` and `grep x f # note` are one grep, as Claude Code
 // reads them.
 func lastCommand(command string) string {
-	var last, cur strings.Builder
+	if list := commandList(command); len(list) > 0 {
+		return list[len(list)-1]
+	}
+	return ""
+}
+
+// commandList lists the commands of a command line, split as
+// lastCommand describes.
+func commandList(command string) []string {
+	var list []string
+	var cur strings.Builder
 	flush := func() {
-		if strings.TrimSpace(cur.String()) != "" {
-			last.Reset()
-			last.WriteString(cur.String())
+		if t := strings.TrimSpace(cur.String()); t != "" {
+			list = append(list, t)
 		}
 		cur.Reset()
 	}
@@ -374,7 +383,35 @@ func lastCommand(command string) string {
 		wordStart = c == ' ' || c == '\t'
 	}
 	flush()
-	return strings.TrimSpace(last.String())
+	return list
+}
+
+// silentCommands are the commands Claude Code expects no output from
+// (2.1.358, live, parity run oddbash2: mv, cp, rm, mkdir, rmdir, chmod,
+// touch, ln, cd, export, unset and wait give noOutputExpected true;
+// chown and chgrp are its bundle's list of 2.1.337).
+var silentCommands = map[string]bool{
+	"mv": true, "cp": true, "rm": true, "mkdir": true, "rmdir": true, "chmod": true, "chown": true, "chgrp": true,
+	"touch": true, "ln": true, "cd": true, "export": true, "unset": true, "wait": true,
+}
+
+// NoOutputExpected is Claude Code's noOutputExpected of a Bash result
+// (2.1.358, live, parity runs oddbash2 and oddbg7): every command of the
+// line is one that writes nothing when it works. The first word decides,
+// as written: `touch a`, `touch a; rm a`, `mkdir d && cd d`,
+// `touch a > log`, `touch a 2>/dev/null`, `rm -f a &` and
+// `touch a # note` are such lines; `true`, `:`, `/bin/touch a`,
+// `FOO=1 touch a`, `(touch a)`, `touch a | cat`, `mkdir -p d || true`
+// and `echo x > f` are not.
+func NoOutputExpected(command string) bool {
+	list := commandList(command)
+	for _, c := range list {
+		words := strings.Fields(c)
+		if len(words) == 0 || !silentCommands[words[0]] {
+			return false
+		}
+	}
+	return len(list) > 0
 }
 
 // ExitSemantics is Claude Code's reading of the exit code of a finished

@@ -47,7 +47,9 @@ const SandboxAllowReason = "runs inside the sandbox (sandbox.auto_allow)"
 // permission_decision reason_type subcommandResults), "sandbox" for a
 // sandboxed command under sandbox.auto_allow (reason_type other), "rule"
 // for a call an allow rule names (reason_type rule; feature
-// tool_allowed_by_rule).
+// tool_allowed_by_rule), "rule_parts" for a shell command whose commands
+// each have a rule of their own (reason_type subcommandResults), "hook"
+// for a call a PreToolUse hook allowed (source and reason_type hook).
 const DataAllowedBy = "allowed_by"
 
 // DataInputIssues is the result data key of a call whose input the
@@ -57,6 +59,13 @@ const DataAllowedBy = "allowed_by"
 // tool_use_result where the model reads sentences).
 const DataInputIssues = "input_issues"
 
+// DataToolUseResult is the result data key of a result's fields as an
+// object, where the output is their text for the model: what Claude
+// Code's stream-json writes as the call's tool_use_result (a notebook's
+// cells, ToolSearch's matches, SendMessage's outcome; feature
+// tool_use_result). Print mode writes it as it is.
+const DataToolUseResult = "tool_use_result"
+
 // refusedInputData is the result data of a call the schema refused.
 func refusedInputData(name string, start time.Time, issues string) map[string]any {
 	data := map[string]any{"tool": name, "duration_ms": time.Since(start).Milliseconds()}
@@ -65,6 +74,17 @@ func refusedInputData(name string, start time.Time, issues string) map[string]an
 	}
 	return data
 }
+
+// DataInputChanged is the result data key of a call that ran with an
+// input a PreToolUse hook changed (feature tool_input_changed; Claude
+// Code's tool_result_meta input_changed).
+const DataInputChanged = "input_changed"
+
+// RulesOfPartsSuffix ends a gate's allow reason for a shell command of
+// several commands that no rule names whole: each is allowed by a rule
+// of its own (result data allowed_by "rule_parts"; Claude Code's
+// reason_type subcommandResults: 2.1.358, live, parity run oddbg3).
+const RulesOfPartsSuffix = " and the rules of the other commands"
 
 // AllowedByRule reports whether a gate's allow reason names an allow
 // rule somebody wrote (the settings, the command line, a grant):
@@ -325,7 +345,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 
 	autoAllowed := false // the auto mode classifier allowed the call
-	readOnlyAllowed, sandboxAllowed, ruleAllowed := false, false, false
+	readOnlyAllowed, sandboxAllowed, ruleAllowed, partsAllowed := false, false, false, false
 	byPerson := false     // a person answered the call's prompt
 	userModified := false // the person changed what the call does
 	approvalNote := ""    // the note they gave with their "Yes"
@@ -379,6 +399,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		readOnlyAllowed = reason == ReadOnlyAllowReason
 		sandboxAllowed = reason == SandboxAllowReason
 		ruleAllowed = AllowedByRule(reason)
+		partsAllowed = strings.HasSuffix(reason, RulesOfPartsSuffix)
 		byPerson = strings.HasPrefix(reason, "decided by ")
 		if who, note, ok := strings.Cut(strings.TrimPrefix(reason, "decided by "), ": "); byPerson && ok && !strings.HasPrefix(who, "tool:") {
 			approvalNote = strings.TrimSpace(note)
@@ -514,6 +535,20 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 	}
 	if ruleAllowed {
 		res.Data[DataAllowedBy] = "rule"
+		if partsAllowed {
+			res.Data[DataAllowedBy] = "rule_parts"
+		}
+	}
+	if d := HookDecisionFrom(ctx); d != nil && d.Decision == "allow" && strings.HasPrefix(d.Hook, "PreToolUse") && e.gate != nil && !modsAllowed && !byPerson && !autoAllowed {
+		// A PreToolUse hook allowed the call and nobody else decided it:
+		// the hook's allow comes before the allow rules (Claude Code
+		// 2.1.358, live, parity runs oddhooks/pre-updated and
+		// pre-legacy-approve: source hook where a rule allows the tool).
+		res.Data[DataAllowedBy] = "hook"
+	}
+	if HookChanged(ctx) {
+		// A PreToolUse hook changed the input the call ran with.
+		res.Data[DataInputChanged] = true
 	}
 	// is_error and exit_code (tools that report one, such as the shell)
 	// ride on the durable completion events.
