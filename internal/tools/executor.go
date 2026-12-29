@@ -38,6 +38,10 @@ const DataApprovalNote = "approval_note"
 // run without a rule (outside auto mode).
 const ReadOnlyAllowReason = "read-only command"
 
+// AutoReadOnlyReason is that reason in auto mode, where the command ran
+// without the classifier.
+const AutoReadOnlyReason = "auto mode: read-only command"
+
 // SandboxAllowReason is a gate's reason for a sandboxed command that
 // sandbox.auto_allow let run without a rule.
 const SandboxAllowReason = "runs inside the sandbox (sandbox.auto_allow)"
@@ -408,7 +412,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 			return Result{Output: out, IsError: true, NotRun: true, Data: data}, nil
 		}
 		autoAllowed = reason == AutoAllowReason
-		readOnlyAllowed = reason == ReadOnlyAllowReason
+		readOnlyAllowed = reason == ReadOnlyAllowReason || reason == AutoReadOnlyReason
 		sandboxAllowed = reason == SandboxAllowReason
 		ruleAllowed = AllowedByRule(reason)
 		partsAllowed = strings.HasSuffix(reason, RulesOfPartsSuffix)

@@ -176,7 +176,7 @@ func TestCheckDenyInsteadOfPrompting(t *testing.T) {
 	ok, reason, err := svc.Check(ctx, req)
 	if err != nil || ok || !strings.HasPrefix(reason, tools.NoPromptPrefix) ||
 		!strings.HasSuffix(reason, "What required approval: sxh requested permissions to use Bash, but you haven't granted it yet.") ||
-		!strings.Contains(reason, "— nobody can answer a permission prompt here — so it was denied automatically. The action was NOT performed;") {
+		!strings.Contains(reason, ": the setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT performed;") {
 		t.Fatalf("refusal: %v %q %v", ok, reason, err)
 	}
 	if pending, _ := svc.List(ctx, req.SessionID, "PENDING"); len(pending) != 0 {
@@ -339,7 +339,7 @@ func TestManagedRulesOnly(t *testing.T) {
 // bash/denied, 2026-12-10); else the generic question.
 func TestPrintModeRefusalIsTheReason(t *testing.T) {
 	ctx := context.Background()
-	svc, newReq := settingsService(t, SettingsView{DenyInsteadOfPrompting: true})
+	svc, newReq := settingsService(t, SettingsView{DenyInsteadOfPrompting: true, DenyByPrintMode: true, NoApprovalSurface: true})
 	req := newReq(map[string]string{configEntrypoint: entrypointPrint})
 	req.Resource = "touch parity-marker.txt && echo created"
 	ok, reason, err := svc.Check(ctx, req)
@@ -365,7 +365,7 @@ func TestPrintModeAskRuleRefusalIsGeneric(t *testing.T) {
 	for i := range rules {
 		rules[i].Scope = "user"
 	}
-	svc, newReq := settingsService(t, SettingsView{DenyInsteadOfPrompting: true, Rules: rules})
+	svc, newReq := settingsService(t, SettingsView{DenyInsteadOfPrompting: true, DenyByPrintMode: true, NoApprovalSurface: true, Rules: rules})
 	req := newReq(map[string]string{configEntrypoint: entrypointPrint})
 	req.Resource = "echo hi"
 	if _, reason, _ := svc.Check(ctx, req); reason != tools.BarePrefix+"sxh requested permissions to use Bash, but you haven't granted it yet." {
@@ -387,7 +387,7 @@ func TestPrintModeAskRuleRefusalIsGeneric(t *testing.T) {
 // every call outside print mode keep sxh's own plan-mode sentence.
 func TestPrintModePlanRefusals(t *testing.T) {
 	ctx := context.Background()
-	svc, newReq := settingsService(t, SettingsView{DenyInsteadOfPrompting: true})
+	svc, newReq := settingsService(t, SettingsView{DenyInsteadOfPrompting: true, DenyByPrintMode: true, NoApprovalSurface: true})
 	req := newReq(map[string]string{configEntrypoint: entrypointPrint, "permission_mode": "plan"})
 	if ok, reason, err := svc.Check(ctx, req); err != nil || ok || !strings.Contains(reason, PlanDenyReason("Bash")) {
 		t.Fatalf("shell command: %v %q %v", ok, reason, err)
@@ -401,5 +401,35 @@ func TestPrintModePlanRefusals(t *testing.T) {
 	req = newReq(map[string]string{"permission_mode": "plan"})
 	if _, reason, _ := svc.Check(ctx, req); !strings.Contains(reason, PlanDenyReason("Bash")) {
 		t.Fatalf("not print mode: %q", reason)
+	}
+}
+
+// Claude Code 2.1.358 (live: -p, SDK mode and a terminal session; the
+// main conversation, a subagent and a teammate; with and without the
+// setting): what the model is told about a call refused for want of a
+// prompt. Only the words follow the source: the refusal is the same.
+func TestNoPromptTextBySource(t *testing.T) {
+	const ask = "rm in '/w/build0' needs approval."
+	nobody := tools.NoPromptPrefix + " — nobody can answer a permission prompt here — so it was denied automatically. The action was NOT performed; do not claim it succeeded, and do not retry it: this action, and anything else that requires approval, will be denied the same way for the rest of this session. Tell the user what was blocked and why you needed it, then continue with the parts of the task that do not require approval. What required approval: " + ask
+	setting := tools.NoPromptPrefix + ": the setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. The action was NOT performed; do not claim it succeeded. Do not retry it unless the user says that they changed the permission mode, a permission rule or that setting. Tell the user what was blocked and why you needed it, then continue with the parts of the task that do not require approval. What required approval: " + ask
+	child := "Permission to use Bash has been denied. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat. But you *should not* attempt to work around this denial in malicious ways, e.g. do not use your ability to run tests to execute non-test actions. You should only try to work around this restriction in reasonable ways that do not attempt to bypass the intent behind this denial. If you believe this capability is essential to complete the user's request, STOP and explain to the user what you were trying to do and why you need this permission. Let the user decide how to proceed."
+	for _, c := range []struct {
+		name string
+		q    Query
+		want string
+	}{
+		{"-p", Query{PrintMode: true, NoApprovalSurface: true, DenyByPrintMode: true}, tools.Bare(ask)},
+		{"-p, a subagent or teammate", Query{PrintMode: true, NoApprovalSurface: true, DenyByPrintMode: true, Child: true}, tools.Bare(child)},
+		{"-p with the setting", Query{PrintMode: true, NoApprovalSurface: true}, nobody},
+		{"-p with the setting, a child", Query{PrintMode: true, NoApprovalSurface: true, Child: true}, nobody},
+		{"SDK host with the setting", Query{PrintMode: true, HostPrompts: true}, setting},
+		{"SDK host with the setting, a child", Query{PrintMode: true, HostPrompts: true, Child: true}, setting},
+		{"terminal with the setting", Query{}, setting},
+		{"terminal with the setting, a child", Query{Child: true}, setting},
+	} {
+		c.q.DenyInsteadOfPrompting = true
+		if got := noPromptText(c.q, "Bash", ask); got != c.want {
+			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
+		}
 	}
 }

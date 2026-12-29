@@ -2015,6 +2015,13 @@ func ccBashDecision(mode string, content, input json.RawMessage) map[string]any 
 	}
 	switch mode {
 	case "", "default", "acceptEdits", "dontAsk", "plan":
+	case "auto":
+		// Auto mode (same kind of probe): "mode" for what its fast
+		// path lets run without a rule, and for a rule on the whole
+		// tool, which it does not see; otherwise as the other modes.
+		if c.By != "read_only" && c.By != "rule_parts" && (c.By != "rule" || !strings.Contains(c.Rule, "(") || strings.HasSuffix(c.Rule, "(*)")) {
+			return d
+		}
 	default:
 		return d
 	}

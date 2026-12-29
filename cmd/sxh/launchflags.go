@@ -146,6 +146,13 @@ type launchFlags struct {
 	// sees at a terminal.
 	pluginDirsPerson []string
 	personFeature    bool
+	// userDenies: the user's own --settings carry
+	// permissions.denyInsteadOfPrompting (flagSettings); denyFeature:
+	// the daemon has deny_prompts_setting. A print run then says so in
+	// its session configuration, as its flag settings carry the setting
+	// in any case.
+	userDenies  bool
+	denyFeature bool
 	// restrictFeature: the daemon takes restrict_personal_config.
 	restrictFeature bool
 	// promptTool is --permission-prompt-tool (-p; session config
@@ -692,6 +699,9 @@ func (f *launchFlags) flagSettings(userSettings json.RawMessage) (json.RawMessag
 		return m
 	}
 	perms := sub("permissions")
+	if on := false; json.Unmarshal(perms["denyInsteadOfPrompting"], &on) == nil && on {
+		f.userDenies = true
+	}
 	if f.restricted {
 		perms["disableBypassPermissionsMode"] = json.RawMessage(`"disable"`)
 		// Claude Code: "confines the file tools to the working
@@ -861,6 +871,9 @@ func (f *launchFlags) sessionConfig(contextWindow int) map[string]any {
 		// Claude Code's sdk-cli entrypoint: the system prompt's SDK
 		// identity line and no "!" guidance.
 		c["entrypoint"] = "sdk-cli"
+		if f.userDenies && f.denyFeature {
+			c["deny_prompts_setting"] = "true"
+		}
 	}
 	if len(f.betas) > 0 {
 		c["betas"] = strings.Join(f.betas, ",")
@@ -1114,6 +1127,7 @@ func applyLaunchConfig(ctx context.Context, link daemonlink.Link, caps daemonlin
 		}
 	}
 	f.personFeature, f.restrictFeature = caps.Features["plugin_dirs_person"], caps.Features["restrict_personal_config"]
+	f.denyFeature = caps.Features["deny_prompts_setting"]
 	changes := f.sessionConfig(window)
 	if o.permMode == "" && !o.skipPerms && f.inheritMode != "" && !o.cont && !o.resume.set {
 		// --inherit-permission-mode: only when nothing else configures one.
@@ -1196,7 +1210,7 @@ var configFlags = map[string]string{
 	"system_prompt": "--system-prompt", "system_prompt_replace": "--system-prompt", "append_system_prompt": "--append-system-prompt",
 	"tools": "--tools", "extensions": "--safe-mode", "reduced_mode": "--bare, --safe-mode", "auto_compact": "--autocompact", "auto_compact_ratio": "--autocompact",
 	"permission_mode": "--inherit-permission-mode", "mcp_config": "--mcp-config", "strict_mcp_config": "--strict-mcp-config",
-	"mcp_non_interactive": "--print", "betas": "--betas", "thinking_display": "--thinking-display", "fast_mode": "--fast-mode", "ignore_persisted_trust": "--ignore-persisted-trust", "slash_commands": "--disable-slash-commands",
+	"mcp_non_interactive": "--print", "deny_prompts_setting": "--settings", "betas": "--betas", "thinking_display": "--thinking-display", "fast_mode": "--fast-mode", "ignore_persisted_trust": "--ignore-persisted-trust", "slash_commands": "--disable-slash-commands",
 	"plan_mode_required": "--plan-mode-required", "plan_mode_instructions": "--plan-mode-instructions",
 	"subagent_append_system_prompt": "--append-subagent-system-prompt",
 	"exclude_dynamic_sections":      "--exclude-dynamic-system-prompt-sections",

@@ -478,8 +478,9 @@ func TestFindActionPromptReason(t *testing.T) {
 // `rm -rf build`, `mkdir d1` and `echo a > o.txt` in acceptEdits with
 // --allowedTools Bash, "subcommandResults" without the rule or with a
 // rule on the command): what acceptEdits lets run is put down to a rule
-// on the whole tool when there is one. Nothing else changes: the same
-// commands run, and what asks still asks.
+// that allows it when there is one (in auto mode: not a rule on the
+// whole tool, which auto mode does not see). Nothing else changes: the
+// same commands run, and what asks still asks.
 func TestAcceptEditsNamesTheWholeToolRule(t *testing.T) {
 	shellFx := []string{"shell"}
 	whole := RuleSet{Default: Ask, Settings: mustRules(t, "Bash")}
@@ -495,8 +496,18 @@ func TestAcceptEditsNamesTheWholeToolRule(t *testing.T) {
 		if v.Effect != Allow || v.Source == SourceMode || !strings.Contains(v.Reason, "settings rule Bash") {
 			t.Errorf("%s under Bash: %+v", cmd, v)
 		}
-		if v := Evaluate(qq, prefix); v.Effect != Allow || v.Source != SourceMode {
+		if v := Evaluate(qq, prefix); v.Effect != Allow || (cmd == "rm -rf build") != strings.Contains(v.Reason, "settings rule Bash(rm:*)") {
 			t.Errorf("%s under Bash(rm:*): %+v", cmd, v)
+		}
+		// Auto mode: the rule on the whole tool is not seen, the rule
+		// on the command is.
+		qa := qq
+		qa.Mode = ModeAuto
+		if v := Evaluate(qa, whole); v.Effect != Allow || v.Source != SourceMode {
+			t.Errorf("%s under Bash in auto mode: %+v", cmd, v)
+		}
+		if v := Evaluate(qa, prefix); v.Effect != Allow || (cmd == "rm -rf build") != strings.Contains(v.Reason, "settings rule Bash(rm:*)") {
+			t.Errorf("%s under Bash(rm:*) in auto mode: %+v", cmd, v)
 		}
 	}
 	// A floor is not lifted by the rule's name.

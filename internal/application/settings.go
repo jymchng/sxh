@@ -144,6 +144,13 @@ func (m *settingsModule) Init(s *Services) error {
 		}
 		return fmt.Errorf(`ignore_persisted_trust must be "true" or "false"`)
 	})
+	s.RegisterConfigValidator(ConfigDenySetting, func(_ context.Context, c ConfigCheck) error {
+		switch c.Value {
+		case "", "true", "false":
+			return nil
+		}
+		return fmt.Errorf(`deny_prompts_setting must be "true" or "false"`)
+	})
 	// permissions.additionalDirectories: providers run while a turn's
 	// tool registry is built, before the workspace is shared, which is
 	// when extra roots may be set.
@@ -293,6 +300,11 @@ func (m *settingsModule) policy(ctx context.Context, sessionID, workspace string
 		v.DisableBypass = true
 	}
 	permissionSettings(snap, &v)
+	if v.DenyInsteadOfPrompting && sessionID != "" {
+		m.s.denySource(ctx, sessionID, &v)
+	} else {
+		v.DenyByPrintMode = false
+	}
 	// The local settings file of an untrusted workspace is not loaded:
 	// a rule saved there would not apply. A print-mode session loads it
 	// whole (Claude Code 2.1.351 offers addRules to localSettings there).
