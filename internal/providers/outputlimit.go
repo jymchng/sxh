@@ -85,6 +85,13 @@ func ClaudeModelID(model string) string {
 	l = l[i:]
 	best := ""
 	for _, e := range claudeOutputLimits {
+		if strings.HasPrefix(l, e.id+"-") && otherVersion(l[len(e.id)+1:]) {
+			// "claude-opus-5-7" is not claude-opus-5 with a date: a
+			// version the table does not have is a model Claude Code
+			// does not know (2.1.358, live, parity run
+			// oddcli2/model-unknown-claude: max_tokens 32000).
+			continue
+		}
 		if (l == e.id || strings.HasPrefix(l, e.id+"-") || strings.HasPrefix(l, e.id+"@") || strings.HasPrefix(l, e.id+":")) && len(e.id) > len(best) {
 			// "claude-sonnet-5-5" must not match "claude-sonnet-5" plus a
 			// date: the longest id wins.
@@ -231,4 +238,15 @@ func Unparsed(input json.RawMessage) (string, bool) {
 	}
 	raw, ok := m[unparsedKey]
 	return raw, ok
+}
+
+// otherVersion reports that rest, what follows a table id and "-" in a
+// model name, starts with a version number (one or two digits) and not
+// with a date.
+func otherVersion(rest string) bool {
+	n := 0
+	for n < len(rest) && rest[n] >= '0' && rest[n] <= '9' {
+		n++
+	}
+	return n == 1 || n == 2
 }
