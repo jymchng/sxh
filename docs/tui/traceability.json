@@ -8227,6 +8227,18 @@
     "status": "done",
     "tests": "internal/extensions/module: TestMCPCallResultShapes, TestNotLoadedHintOncePerTool; internal/providers/anthropic: TestMCPFailureWithPicture; internal/runtime/agent: TestUnavailableToolCaseHint; internal/interactions: TestPartialAnswer; internal/tools/builtin: TestSendMessageBroadcastRefused; cmd/sxh: TestCCMCPResult, TestCCToolUseMeta, TestCCQuestionParts, TestSDKQuestionAnswers; tests/parity: TestRequestShapes/runs/sdkask"
   },
+  "HEAD-46": {
+    "impl": "cmd/sxh/headless_kids.go (watchChild, childEvents, ccCallProgress, callActivity, callTokens, agentOf), headless.go (forwardSubagent, forwardChild, forwardItems), headless_cc.go (ccAgentParts, ccAgentTotals, ccAgentResult), headless_tasks.go (task_notification); internal/application/agents.go (thinking display of a foreground child, subagent.started output_file), agents_toolstats.go; internal/tui/state/agents.go (OutputFile); docs/protocol/agents.md",
+    "notes": "2026-12-29 (OWN-122): parity scenario oddbg (bg, fg); known.json a-agent-progress-words and a-agent-stream-order removed.",
+    "status": "done",
+    "tests": "TestStreamJSONAgentLinesAsTheyHappen, TestStreamJSONForegroundAgent, TestCallActivity, TestCCAgentParts, TestCCAgentResultUsageAndTools, TestAgentToolStats"
+  },
+  "HEAD-47": {
+    "impl": "cmd/sxh/headless_idle.go (followIdle, startedTurn), headless.go (run: idle, followBG), headless_sdk.go (runSDK, idleWake), headless_output.go (no first-request fields)",
+    "notes": "2026-12-29 (OWN-122): parity runs oddbg/sdk, sdk-second, sdk-close and oddrefuse/sub-sdkset, mate-sdkset; known.json a-sdk-background-agent removed.",
+    "status": "done",
+    "tests": "TestSDKFollowsBackgroundAgent"
+  },
   "PERM-48": {
     "impl": "internal/permissions/automode.go (autoReviewed), rules.go, check.go (SkillForks); internal/tools/about.go; internal/extensions/module/mcp_skill_version.go",
     "notes": "Auto mode reviews CronCreate, ScheduleWakeup and a skill that runs in a subagent, beside the calls it reviewed before; the table of Claude Code 2.1.358, tool by tool, is in docs/cc-parity/knowledge/04-permissions-and-modes.md, \"Which calls auto mode reviews\"; OWN-122",
