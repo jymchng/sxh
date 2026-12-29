@@ -871,10 +871,17 @@ func TestPromotedRunReportedByOneExitNotice(t *testing.T) {
 
 func TestAutoBackground(t *testing.T) {
 	h := newHarness(t, nil)
+	started := make(chan string, 1)
 	res, err := h.m.RunForeground(context.Background(), ForegroundSpec{
 		SessionID: "ses_1", CallID: "call_a", Command: "echo early; sleep 30", Cwd: h.dir,
 		Timeout: 10 * time.Second, AutoBackgroundAfter: 150 * time.Millisecond,
+		OnStart: func(id string) { started <- id },
 	})
+	// The command is told its process id when it starts: the id it
+	// keeps in the background (OWN-122, tool.output process_id).
+	if id := <-started; err == nil && res.Backgrounded != nil && id != res.Backgrounded.ID {
+		t.Errorf("OnStart: process %q, in the background %q", id, res.Backgrounded.ID)
+	}
 	// Stdout holds what was captured before the promotion ("" when the
 	// shell was slow to start); the log always has all of it.
 	if err != nil || res.Backgrounded == nil || !res.Auto || res.TimedOut || !strings.HasPrefix("early\n", string(res.Stdout)) {

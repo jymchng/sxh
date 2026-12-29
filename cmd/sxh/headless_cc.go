@@ -1205,6 +1205,17 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			"uuid":    ccUUID(r.sid, "model_fallback", turnID, p.From.Model, p.To.Model),
 			"trigger": ccFallbackTrigger(p.Reason), "original_model": p.From.Model, "fallback_model": p.To.Model,
 			"content": content, "session_id": r.sid, "written_at": ccTime(e.At())})
+	case "tool.output":
+		// The process of a command that runs in the foreground
+		// (headless_fgtask.go).
+		var p struct {
+			CallID  string `json:"call_id"`
+			Process string `json:"process_id"`
+			Done    bool   `json:"done"`
+		}
+		if e.Decode(&p) == nil && p.Process != "" && !p.Done {
+			r.fgProcess(p.CallID, p.Process)
+		}
 	case "agent.progress":
 		// A PreToolUse hook deferred a call: the run ends with it
 		// (Claude Code 2.1.358, live, parity run oddhooks/pre-defer).
@@ -1914,7 +1925,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		id, out, isErr := it.ToolResult()
 		c.written[it.ID] = true
 		if parent == nil {
-			r.fgEnd(id, isErr, false)
+			r.fgEnd(id, isErr)
 			r.ccFlushDenied(id, out)
 			c.toolResults++
 		}

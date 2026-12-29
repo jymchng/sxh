@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/events"
+	"github.com/sxh-io/sxh/internal/tui/state"
 )
 
 // OWN-122 (a-stream-sequence-oddbash): a Bash command that runs in the
@@ -43,7 +43,7 @@ func TestForegroundCommandTaskLines(t *testing.T) {
 	// A command that ends first: no line.
 	fgTaskAfter = time.Hour
 	begin("c1", `{"command":"true"}`)
-	r.fgEnd("c1", false, false)
+	r.fgEnd("c1", false)
 	if got := lines(); len(got) != 0 {
 		t.Errorf("a short command: %v", got)
 	}
@@ -67,7 +67,7 @@ func TestForegroundCommandTaskLines(t *testing.T) {
 	if len(id) != 9 || id[0] != 'b' {
 		t.Errorf("task id %q, want b and eight characters", id)
 	}
-	r.fgEnd("c3", false, false)
+	r.fgEnd("c3", false)
 	got = lines()
 	if len(got) != 1 || got[0]["subtype"] != "task_notification" || got[0]["status"] != "completed" || got[0]["summary"] != "Wait" ||
 		got[0]["task_id"] != id || got[0]["tool_use_id"] != "c3" {
@@ -85,15 +85,29 @@ func TestForegroundCommandTaskLines(t *testing.T) {
 	// here.
 	begin("c4", `{"command":"sleep 4; exit 3"}`)
 	r.fgDue(<-r.cc.fg.due)
-	r.fgEnd("c4", true, false)
+	r.fgEnd("c4", true)
 	if got := lines(); len(got) != 2 || got[0]["description"] != "sleep 4; exit 3" || got[1]["status"] != "failed" {
 		t.Errorf("a command that fails: %v", got)
 	}
 	begin("c5", `{"command":"sleep 60"}`)
+	r.ccEvent(state.New(), state.Event{Envelope: events.Envelope{Type: "tool.output",
+		Payload: []byte(`{"call_id":"c5","stream":"stdout","chunk":"","process_id":"prc_5"}`)}}, "t")
 	r.fgDue(<-r.cc.fg.due)
-	lines()
-	r.fgEnd("c5", false, true)
+	if got := lines(); len(got) != 1 || got[0]["task_id"] != "prc_5" {
+		t.Errorf("the task of a command whose process is known: %v", got)
+	}
+	if !r.fgMoved("c5", "prc_5") {
+		t.Error("a command that moves to the background under its task's id is not known")
+	}
+	r.fgEnd("c5", false)
 	if got := lines(); len(got) != 0 {
 		t.Errorf("a command moved to the background: %v", got)
+	}
+	// Moved before three seconds, or by a daemon that does not tell the
+	// process: its task starts then.
+	fgTaskAfter = time.Hour
+	begin("c6", `{"command":"sleep 60"}`)
+	if r.fgMoved("c6", "prc_6") || len(r.cc.fg.byCall) != 0 {
+		t.Error("a command moved to the background before its task was written")
 	}
 }

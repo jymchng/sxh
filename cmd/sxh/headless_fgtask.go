@@ -26,6 +26,29 @@ type fgTask struct {
 	began     time.Time
 	timer     *time.Timer
 	announced bool // task_started is written
+	// process: the command's process id (tool.output process_id,
+	// feature tool_output_process_id): the task's id, which a command
+	// that moves to the background keeps. Without it the id is derived
+	// from the call.
+	process string
+}
+
+// id is the task id of the command.
+func (t *fgTask) id(sid, callID string) string {
+	if t.process != "" {
+		return t.process
+	}
+	return fgTaskID(sid, callID)
+}
+
+// fgProcess notes the process id of a foreground command.
+func (r headlessRun) fgProcess(callID, process string) {
+	if r.cc == nil || r.cc.fg == nil || process == "" {
+		return
+	}
+	if t := r.cc.fg.byCall[callID]; t != nil && !t.announced {
+		t.process = process
+	}
 }
 
 // fgTasks are the run's foreground commands by call id. due carries the
@@ -79,17 +102,37 @@ func (r headlessRun) fgDue(callID string) {
 	}
 	t.announced = true
 	now := time.Now()
-	id := fgTaskID(r.sid, callID)
+	id := t.id(r.sid, callID)
 	r.emit(map[string]any{"type": "system", "subtype": "task_started", "task_id": id, "run_id": id,
 		"tool_use_id": callID, "description": t.desc, "is_backgrounded": false, "task_type": "local_bash",
 		"uuid": ccUUID(r.sid, "task_started", id), "session_id": r.sid, "written_at": ccTime(now)})
 }
 
+// fgMoved closes a foreground command that goes on in the background
+// as process. It reports whether the task is already known by that id
+// (task_started was written with it): the caller then writes a
+// task_updated with is_backgrounded instead of a second task_started,
+// as Claude Code 2.1.358 does (live, a `sleep 7` with a timeout of
+// 4.5 s: task_started is_backgrounded false at 3 s,
+// background_tasks_changed and task_updated {is_backgrounded: true}
+// when it moves, then the task's usual end lines, one task id
+// throughout).
+func (r headlessRun) fgMoved(callID, process string) bool {
+	if r.cc == nil || r.cc.fg == nil {
+		return false
+	}
+	t := r.cc.fg.byCall[callID]
+	if t == nil {
+		return false
+	}
+	delete(r.cc.fg.byCall, callID)
+	t.timer.Stop()
+	return t.announced && t.process == process
+}
+
 // fgEnd closes a foreground command: its task_notification when
-// task_started was written, before the call's result. moved: the
-// command went on in the background instead (its own task lines
-// follow, headless_tasks.go).
-func (r headlessRun) fgEnd(callID string, failed, moved bool) {
+// task_started was written, before the call's result.
+func (r headlessRun) fgEnd(callID string, failed bool) {
 	if r.cc == nil || r.cc.fg == nil {
 		return
 	}
@@ -99,7 +142,7 @@ func (r headlessRun) fgEnd(callID string, failed, moved bool) {
 	}
 	delete(r.cc.fg.byCall, callID)
 	t.timer.Stop()
-	if !t.announced || moved {
+	if !t.announced {
 		return
 	}
 	status := "completed"
@@ -107,7 +150,7 @@ func (r headlessRun) fgEnd(callID string, failed, moved bool) {
 		status = "failed"
 	}
 	now := time.Now()
-	id := fgTaskID(r.sid, callID)
+	id := t.id(r.sid, callID)
 	r.emit(map[string]any{"type": "system", "subtype": "task_notification", "task_id": id, "run_id": id,
 		"tool_use_id": callID, "status": status, "output_file": "", "summary": t.desc,
 		"duration_ms": now.Sub(t.began).Milliseconds(),
