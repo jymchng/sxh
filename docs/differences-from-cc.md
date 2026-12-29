@@ -1595,3 +1595,9 @@ are:
   sxh keeps the stricter reading, so rules and overrides written before
   the folder named the skill keep their hold. Deny and allow rules are
   read as Claude Code reads them (knowledge/07, "A skill's two names").
+- a skill whose frontmatter `name` holds a tab or another control
+  character, a hidden format character (a bidi mark, a zero-width
+  space) or an angle bracket is refused with a line that names it.
+  Claude Code 2.1.358 keeps the skill under its folder's name (live,
+  case sk16; knowledge/07, "Fourth round"). sxh keeps the refusal: a
+  name that reads as another one is not to be passed over in silence.
