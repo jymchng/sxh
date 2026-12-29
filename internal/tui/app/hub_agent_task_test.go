@@ -110,3 +110,23 @@ func TestHubTaskForAnAgentStartsAsIt(t *testing.T) {
 		})
 	}
 }
+
+// The agents of the view's "@" menu are asked for when the view opens,
+// also while an overview asked for earlier is still on its way (the
+// frame then starts no overview of its own, and the agents used to wait
+// for the next one, seconds later: the menu listed none meanwhile).
+func TestHubAsksForItsAgentsWhileAnOverviewIsOnItsWay(t *testing.T) {
+	f := hubFixture(t)
+	r := agentsRouter()
+	r["session.overview"] = okv(map[string]any{"sessions": hubEntries()})
+	f.route(r)
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	hubUI(f.m).inflight = true // the background overview has not answered
+	f.m.openHub(false)
+	f.advance(0)
+	if got := len(f.link.CallsTo("agent.definitions.list")); got != 1 {
+		t.Fatalf("agent.definitions.list asked %d times with an overview on its way, want 1", got)
+	}
+	f.typeText("@rev")
+	f.has("* reviewer")
+}

@@ -171,6 +171,17 @@ func init() {
 	})
 	RegisterFrameHook(func(m *Model) tea.Cmd {
 		st := hubUI(m)
+		if m.hub() != nil {
+			// The "@" menu's agents are asked for as soon as the view is
+			// open, not with its next overview: the view may open while
+			// an overview asked for in the background is on its way,
+			// and the next one is then seconds away (the menu had no
+			// agents until it came; found by the scenario
+			// TestHubTaskForAnAgentRunsAsIt on a busy machine).
+			if c := m.hubAgents(); c != nil {
+				return c
+			}
+		}
 		if st.inflight {
 			return nil
 		}
