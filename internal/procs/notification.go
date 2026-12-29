@@ -386,6 +386,10 @@ func commandList(command string) []string {
 	return list
 }
 
+// CommandCount is how many commands a command line holds, split as
+// lastCommand describes (`echo a; echo b` and `a | b` are two).
+func CommandCount(command string) int { return len(commandList(command)) }
+
 // silentCommands are the commands Claude Code expects no output from
 // (2.1.358, live, parity run oddbash2: mv, cp, rm, mkdir, rmdir, chmod,
 // touch, ln, cd, export, unset and wait give noOutputExpected true;

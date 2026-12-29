@@ -570,6 +570,12 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 		// tool_use_result file.notText; feature tool_result_read_text).
 		read["not_text"] = tf.notText
 	}
+	if strings.IndexByte(content, 0) >= 0 {
+		// The text with its NUL bytes, which the model reads as spaces
+		// (Claude Code's file.content keeps them: 2.1.358, live, parity
+		// runs oddread and oddedit2).
+		read["text"] = strings.ReplaceAll(content, "\r\n", "\n")
+	}
 	if partial {
 		// A whole-file read cut to its first page by the token limit
 		// (Claude Code's file.truncatedByTokenCap).

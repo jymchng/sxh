@@ -30,6 +30,10 @@ func TestCCReadResultFields(t *testing.T) {
 	if f["content"] != "caf\ufffd\nsecond\n" || f["numLines"] != 3 || f["totalLines"] != 3 || f["notText"] != "not_utf8" {
 		t.Errorf("not text: %s", asJSON(t, f))
 	}
+	f = read("1\ta b\n2\tline\n3\t\n\n[This file has NUL bytes: x.]", `{"read":{"type":"text","lines":3,"start_line":1,"total_lines":3,"not_text":"nul","text":"a\u0000b\nline\n"}}`)
+	if f["content"] != "a\x00b\nline\n" || f["numLines"] != 3 || f["notText"] != "nul" {
+		t.Errorf("nul: %s", asJSON(t, f))
+	}
 	// A range: the lines of the whole file.
 	f = read("2\tsecond line", `{"read":{"type":"text","lines":1,"start_line":2,"total_lines":4}}`)
 	if f["content"] != "second line" || f["numLines"] != 1 || f["startLine"] != 2 || f["totalLines"] != 4 {
@@ -113,6 +117,20 @@ func TestCCResultMetaFields(t *testing.T) {
 		c, _ := json.Marshal(map[string]any{"allowed_by": by})
 		if got := asJSON(t, ccAcceptDecision("default", c)); got != want {
 			t.Errorf("%s: %s", by, got)
+		}
+	}
+	// A rule on a command lets a line of several commands run command
+	// by command; a rule on the whole tool, or one command, does not.
+	for _, tc := range []struct{ rule, command, want string }{
+		{"Bash(echo *)", "echo a; echo b", "subcommandResults"},
+		{"Bash(echo *)", "echo a", "rule"},
+		{"Bash", "rm t.txt; echo x", "rule"},
+		{"Bash(*)", "rm t.txt; echo x", "rule"},
+	} {
+		c, _ := json.Marshal(map[string]any{"allowed_by": "rule", "allowed_rule": tc.rule})
+		in, _ := json.Marshal(map[string]any{"command": tc.command})
+		if got := ccBashDecision("default", c, in)["reason_type"]; got != tc.want {
+			t.Errorf("%s, %q: %v, want %s", tc.rule, tc.command, got, tc.want)
 		}
 	}
 	if !ccInputChanged(json.RawMessage(`{"input_changed":true}`)) || ccInputChanged(json.RawMessage(`{}`)) {

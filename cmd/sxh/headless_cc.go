@@ -1798,6 +1798,28 @@ func ccAcceptDecision(mode string, content json.RawMessage) map[string]any {
 	return map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
 }
 
+// ccBashDecision is ccAcceptDecision for a Bash call: a line of several
+// commands that a rule on a command let run ("Bash(echo *)", not a rule
+// on the whole tool) was checked command by command, which Claude Code
+// 2.1.358 records as subcommandResults (live, parity runs oddbg3 with
+// `echo a; echo b` under Bash(echo *), and oddbash2 with
+// `rm t.txt; echo x` under Bash: rule).
+func ccBashDecision(mode string, content, input json.RawMessage) map[string]any {
+	d := ccAcceptDecision(mode, content)
+	var c struct {
+		Rule string `json:"allowed_rule"`
+	}
+	var in struct {
+		Command string `json:"command"`
+	}
+	_ = json.Unmarshal(content, &c)
+	_ = json.Unmarshal(input, &in)
+	if d["source"] == "config" && d["reason_type"] == "rule" && strings.Contains(c.Rule, "(") && !strings.HasSuffix(c.Rule, "(*)") && procs.CommandCount(in.Command) > 1 {
+		d["reason_type"] = "subcommandResults"
+	}
+	return d
+}
+
 // ccItem writes one conversation item as Claude Code's message. parent
 // is the tool_use id of the Agent call for a subagent's item (nil for
 // the main thread).
@@ -2009,6 +2031,13 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			// Claude Code 2.1.351: the text without its <tool_use_error>
 			// wrapper (parity harness todo.stream-json).
 			result = ccErrorResult(toolUseErrorText(out))
+			if s, _ := result.(string); strings.HasPrefix(s, "InputValidationError: [") {
+				// The note for a tool whose schema was not loaded is for
+				// the model alone (live 2.1.358, oddtools).
+				if i := strings.Index(s, "\n]\n\nThis tool's schema was not sent to the API"); i >= 0 {
+					result = s[:i+2]
+				}
+			}
 			if issues := ccInputIssues(it.Content); issues != "" {
 				// An input the schema refused: the validator's list of
 				// issues, where the model reads sentences (Claude Code
@@ -2021,7 +2050,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if call.name == "Bash" && strings.HasPrefix(out, "Exit code ") {
 				// A command that ran and failed keeps the decision that
 				// let it run (Claude Code 2.1.351, live: sandbox out).
-				if d := ccAcceptDecision(c.mode, it.Content); d != nil {
+				if d := ccBashDecision(c.mode, it.Content, call.input); d != nil {
 					meta["permission_decision"] = d
 				}
 			}
@@ -2078,6 +2107,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				}
 			}
 			decision := ccAcceptDecision(c.mode, it.Content)
+			if call.name == "Bash" {
+				decision = ccBashDecision(c.mode, it.Content, call.input)
+			}
 			if readOnlyTool(call.name) && decision["source"] != "hook" {
 				decision["reason_type"] = ccReadReason(c.mode, it.Content)
 			}
@@ -3100,6 +3132,7 @@ func ccResultData(name string, input json.RawMessage, result any, out string, co
 			TotalLines int    `json:"total_lines"`
 			NotText    string `json:"not_text"`
 			Partial    bool   `json:"partial"`
+			Text       string `json:"text"`
 		} `json:"read"`
 		Notebook map[string]any `json:"notebook"`
 		ExitNote string         `json:"return_code_interpretation"`
@@ -3145,6 +3178,9 @@ func ccResultData(name string, input json.RawMessage, result any, out string, co
 			body, start, n := numberedContent(text)
 			file["content"], file["startLine"], file["numLines"] = body, start, n
 			file["notText"] = c.Read.NotText
+			if c.Read.Text != "" {
+				file["content"] = c.Read.Text // with its NUL bytes
+			}
 		}
 		switch {
 		case strings.HasPrefix(text, "<system-reminder>Warning: the file exists but the contents are empty."):

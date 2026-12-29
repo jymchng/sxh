@@ -1306,6 +1306,9 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 		// Why the policy let the call run without a rule (feature
 		// tool_allowed_by): "read_only" for a read-only command.
 		content[tools.DataAllowedBy] = by
+		if rule, _ := res.Data[tools.DataAllowedRule].(string); rule != "" {
+			content[tools.DataAllowedRule] = rule
+		}
 	}
 	if issues, _ := res.Data[tools.DataInputIssues].(string); issues != "" {
 		// The validator's issue list of an input the schema refused

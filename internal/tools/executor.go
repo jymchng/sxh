@@ -80,6 +80,14 @@ func refusedInputData(name string, start time.Time, issues string) map[string]an
 // Code's tool_result_meta input_changed).
 const DataInputChanged = "input_changed"
 
+// DataAllowedRule is the result data key of the allow rule that let a
+// call run, as written ("Bash(echo *)"; with allowed_by "rule" or
+// "rule_parts", feature tool_allowed_by_rule). Print mode reads it to
+// tell a rule on the whole tool from one on a command: Claude Code
+// checks a line of several commands against such a rule command by
+// command (reason_type subcommandResults).
+const DataAllowedRule = "allowed_rule"
+
 // RulesOfPartsSuffix ends a gate's allow reason for a shell command of
 // several commands that no rule names whole: each is allowed by a rule
 // of its own (result data allowed_by "rule_parts"; Claude Code's
@@ -346,6 +354,7 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 
 	autoAllowed := false // the auto mode classifier allowed the call
 	readOnlyAllowed, sandboxAllowed, ruleAllowed, partsAllowed := false, false, false, false
+	allowedRule := ""     // the allow rule that let the call run, as written
 	byPerson := false     // a person answered the call's prompt
 	userModified := false // the person changed what the call does
 	approvalNote := ""    // the note they gave with their "Yes"
@@ -400,6 +409,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		sandboxAllowed = reason == SandboxAllowReason
 		ruleAllowed = AllowedByRule(reason)
 		partsAllowed = strings.HasSuffix(reason, RulesOfPartsSuffix)
+		if _, text, ok := strings.Cut(strings.TrimSuffix(reason, RulesOfPartsSuffix), "settings rule "); ok && ruleAllowed {
+			allowedRule = text
+		}
 		byPerson = strings.HasPrefix(reason, "decided by ")
 		if who, note, ok := strings.Cut(strings.TrimPrefix(reason, "decided by "), ": "); byPerson && ok && !strings.HasPrefix(who, "tool:") {
 			approvalNote = strings.TrimSpace(note)
@@ -537,6 +549,9 @@ func (e *Executor) ExecuteCall(ctx context.Context, c Call) (Result, error) {
 		res.Data[DataAllowedBy] = "rule"
 		if partsAllowed {
 			res.Data[DataAllowedBy] = "rule_parts"
+		}
+		if allowedRule != "" {
+			res.Data[DataAllowedRule] = allowedRule
 		}
 	}
 	if d := HookDecisionFrom(ctx); d != nil && d.Decision == "allow" && strings.HasPrefix(d.Hook, "PreToolUse") && e.gate != nil && !modsAllowed && !byPerson && !autoAllowed {
