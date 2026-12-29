@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -165,6 +167,47 @@ func TestEndConversationDisabledRow(t *testing.T) {
 	}
 }
 
+// A call to a tool the session does not have is its error alone, with
+// no call row: in the detailed view too, and for a tool whose calls
+// have rows of their own or none (Claude Code 2.1.358, live: TodoWrite and
+// TaskCreate in a session without them, ctrl+o).
+func TestNoSuchToolRowEveryView(t *testing.T) {
+	// A search tool's call, alone in its turn: in the detailed view its
+	// error hangs under the prompt with no empty row, as elsewhere.
+	gm := New()
+	gf := newFx(t).withModel(gm)
+	gf.at = t0.Add(-time.Minute)
+	gf.startTurn("T1", "find it")
+	gf.runTool("T1", "c1", "Grep", map[string]any{"pattern": "gamma"}, "<tool_use_error>Error: No such tool available: Grep. Grep is not available in this session.</tool_use_error>", true)
+	gd := opts()
+	gd.Detailed = true
+	scr := screenText(gm, gf.s, 120, 30, gd)
+	rows := strings.Split(scr, "\n")
+	hung := false
+	for i, r := range rows[:len(rows)-1] {
+		if strings.HasPrefix(r, "❯ find it") {
+			hung = strings.HasPrefix(rows[i+1], "  ⎿ \u00a0Error: No such tool available: Grep.")
+		}
+	}
+	if !hung {
+		t.Errorf("Grep, detailed:\n%s", scr)
+	}
+	for _, name := range []string{"TodoWrite", "TaskCreate"} {
+		out := "<tool_use_error>Error: No such tool available: " + name + ". " + name + " is disabled for this session.</tool_use_error>"
+		for _, detailed := range []bool{false, true} {
+			m, f := finishedTurn(t)
+			f.runTool("T1", "c9", name, map[string]any{"pattern": "gamma", "subject": "Read the notes"}, out, true)
+			o := opts()
+			o.Detailed = detailed
+			scr := screenText(m, f.s, 120, 30, o)
+			if !strings.Contains(scr, "  ⎿ \u00a0Error: No such tool available: "+name+". "+name+" is disabled for this session.\n") ||
+				strings.Contains(scr, "Error: Error:") || strings.Contains(scr, "● "+name) || strings.Contains(scr, "Search(") {
+				t.Errorf("%s, detailed %v:\n%s", name, detailed, scr)
+			}
+		}
+	}
+}
+
 // OWN-122: a MarkChapter call the tool refuses (no title) draws Claude
 // Code's "⎿  Invalid tool parameters" and nothing else (2.1.358, live,
 // parity run oddcli2/chapters-tui); one that worked draws nothing.
@@ -180,5 +223,28 @@ func TestHiddenToolInvalidParametersRow(t *testing.T) {
 	f.runTool("T1", "c9", "MarkChapter", map[string]any{"title": "Setting up"}, "Chapter marked. Continue your current work.", false)
 	if scr := screenText(m, f.s, 120, 30, opts()); strings.Contains(scr, "MarkChapter") || strings.Contains(scr, "Chapter marked") || strings.Contains(scr, "Invalid tool") {
 		t.Errorf("a row for a call that worked:\n%s", scr)
+	}
+}
+
+// The notice of a stop blocked nine times wraps as Claude Code 2.1.358
+// draws it (live at these widths): ten cells short of the width, and a
+// row that is full to the last cell costs the next one a cell.
+func TestWarningNoticeRowsWrap(t *testing.T) {
+	const text = "A hook blocked the turn from ending 9 consecutive times\u2014overriding and ending turn. For Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."
+	for w, want := range map[int][]string{
+		76:  {"∷ A hook blocked the turn from ending 9 consecutive times\u2014overriding", "  and ending turn. For Stop/SubagentStop hooks, check", "  stop_hook_active in the input and return success while it's true.", "  Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."},
+		93:  {"∷ A hook blocked the turn from ending 9 consecutive times\u2014overriding and ending turn.", "  For Stop/SubagentStop hooks, check stop_hook_active in the input and return", "  success while it's true. Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."},
+		100: {"∷ A hook blocked the turn from ending 9 consecutive times\u2014overriding and ending turn. For", "  Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's", "  true. Set CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."},
+		110: {"∷ A hook blocked the turn from ending 9 consecutive times\u2014overriding and ending turn. For", "  Stop/SubagentStop hooks, check stop_hook_active in the input and return success while it's true. Set", "  CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."},
+		120: {"∷ A hook blocked the turn from ending 9 consecutive times\u2014overriding and ending turn. For Stop/SubagentStop", "  hooks, check stop_hook_active in the input and return success while it's true. Set", "  CLAUDE_CODE_STOP_HOOK_BLOCK_CAP to raise this limit."},
+	} {
+		c := RenderCtx{W: w, O: opts()}
+		var got []string
+		for _, r := range WarningNoticeRows(text, c) {
+			got = append(got, strings.TrimRight(ansi.Strip(r), " "))
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Errorf("%d columns:\n%s", w, strings.Join(got, "\n"))
+		}
 	}
 }

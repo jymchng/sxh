@@ -94,3 +94,25 @@ func TestPermissionWebSearchNarrow(t *testing.T) {
 		t.Fatalf("40 columns:\n%s", got)
 	}
 }
+
+// The fetch prompt has an empty row under the host on a screen of 28
+// rows or more, and none on a smaller one (Claude Code 2.1.358, live:
+// there at 120x40 and 200x50, absent at 80x24 and 60x20).
+func TestFetchPromptRowUnderTheHost(t *testing.T) {
+	for rows, want := range map[int]bool{40: true, 24: false} {
+		s := richSession(t, "WebFetch", map[string]any{"url": "https://example.com/a", "prompt": "Title?"},
+			state.Approval{Resource: "https://example.com/a", ApprovalPrompt: state.ApprovalPrompt{Title: "Fetch",
+				GrantOptions: []state.GrantOption{{Scope: "once", Label: "Yes"}}}})
+		e := env(s, GateGrantScopes)
+		e.Rows = rows
+		p := NewPermission(e, s.PendingApprovals()[0], PermissionOptions{CanApprove: true})
+		lines := strings.Split(plain(p.View(e, 100, rows)), "\n")
+		for i, l := range lines {
+			if strings.Contains(l, "wants to fetch content from example.com") {
+				if got := strings.TrimSpace(lines[i+1]) == ""; got != want {
+					t.Errorf("%d rows: empty row under the host = %v, want %v:\n%s", rows, got, want, strings.Join(lines, "\n"))
+				}
+			}
+		}
+	}
+}

@@ -151,7 +151,7 @@ func TestPermissionDecisions(t *testing.T) {
 		{"enter approves", []string{"enter"}, DecideIntent{ApprovalID: "ap-1", TurnID: "turn-1", Approve: true}},
 		{"digit 1 approves", []string{"1"}, DecideIntent{ApprovalID: "ap-1", TurnID: "turn-1", Approve: true}},
 		{"no stops the turn", []string{"2"}, DecideIntent{ApprovalID: "ap-1", TurnID: "turn-1", CancelTurn: true}},
-		{"esc denies and stops", []string{"esc"}, DecideIntent{ApprovalID: "ap-1", TurnID: "turn-1", Note: "cancelled by user", CancelTurn: true}},
+		{"esc denies and stops", []string{"esc"}, DecideIntent{ApprovalID: "ap-1", TurnID: "turn-1", CancelTurn: true}},
 		{"amended no continues with the note", []string{"down", "tab", "u", "s", "e", " ", "l", "s", "enter"},
 			DecideIntent{ApprovalID: "ap-1", TurnID: "turn-1", Note: "use ls"}},
 		{"amended yes carries a note", []string{"tab", "o", "k", "enter"},

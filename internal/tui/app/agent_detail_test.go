@@ -101,9 +101,13 @@ func TestStopAgentWithDirtyWorktreeAsks(t *testing.T) {
 	if n := len(f.link.CallsTo("agent.cancel")); n != 1 {
 		t.Fatalf("agent.cancel calls: %d\n%s", n, f.screen())
 	}
+	// The stop closed the dialog (Claude Code 2.1.358).
+	f.lacks("esc to close")
 	// A clean worktree: no question.
 	dirty = false
 	f.advance(6e9)
+	f.typeText("/tasks")
+	f.key("enter")
 	f.key("x")
 	if n := len(f.link.CallsTo("agent.cancel")); n != 2 {
 		t.Fatalf("clean worktree: agent.cancel calls %d\n%s", n, f.screen())

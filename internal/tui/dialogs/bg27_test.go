@@ -89,10 +89,35 @@ func TestScheduleWhen(t *testing.T) {
 		{state.Schedule{Enabled: true, Cron: "0 9 * * 1-5"}, "weekdays at 9:00 AM"},
 		{state.Schedule{Enabled: true, IntervalMS: 3600000}, "every hour"},
 		{state.Schedule{Enabled: true, NextRunAt: &next}, "runs once in 5m"},
+		// A cron job that fires once (Claude Code 2.1.358, live).
+		{state.Schedule{Enabled: true, Cron: "* * * * *", MaxRuns: 1, NextRunAt: &next}, "runs once in 5m"},
 		{state.Schedule{Enabled: false, Cron: "* * * * *"}, "paused"},
 	} {
 		if got := scheduleWhen(&c.sc, now); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.sc, got, c.want)
+		}
+	}
+}
+
+// Two scheduled jobs and nothing else: Claude Code 2.1.358 counts
+// `2 scheduled tasks` and heads the group (live,
+// captures/cc-2.1.358/terminal-5/tasks-scheduled.txt).
+func TestTasksScheduledAlone(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}})
+	s.SetConn(state.Conn{State: state.ConnConnected})
+	next := now.Add(16 * time.Second)
+	for i, sc := range []state.Schedule{
+		{ID: "a1", SessionID: "ses-1", Prompt: "zcx one", Cron: "* * * * *", MaxRuns: 1, Enabled: true, NextRunAt: &next, CreatedAt: now},
+		{ID: "a2", SessionID: "ses-1", Prompt: "zcx five", Cron: "*/5 * * * *", Enabled: true, NextRunAt: &next, CreatedAt: now},
+	} {
+		raw, _ := json.Marshal(map[string]any{"schedule_id": sc.ID, "schedule": sc})
+		s.Apply(state.Event{Envelope: events.Envelope{Type: "schedule.created", Sequence: int64(i + 1), SessionID: "ses-1", OccurredAt: now, Payload: raw}})
+	}
+	out := plain(NewTasks().View(env(s), 120, 30))
+	for _, want := range []string{"  2 scheduled tasks\n\n    Scheduled\n", "zcx one    runs once in 16s", "zcx five   every 5 minutes"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
 		}
 	}
 }

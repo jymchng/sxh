@@ -471,7 +471,14 @@ cell_id, cell_type, language, new_source, old_source?, old_cell_type?}`
 ("Updated cell <cell_id>:" and the new source). `skill_tools` is the
 number of tools a loaded skill allows ("Loaded skill · 1 tool allowed");
 `skill_command: true` says the Skill call loaded a custom command (a
-file of a commands folder), shown as `Skill(/name)`. The tools themselves are
+file of a commands folder), shown as `Skill(/name)`.
+`size_guideline` and
+`size_default` are on a `Workflow` call's result: the size guideline the run started under
+(`small`, `medium`, `large`, `unrestricted`) and whether no setting chose it
+("Running in background · /workflows to monitor and save · medium size (/config)"). `data` is on
+the result of a `CronCreate` call (`{id, human_schedule, recurring, durable, next_run_at}`:
+"Scheduled <id> (<schedule>, next run 2:07 AM)") and of a `CronList` call (`{jobs: [{id,
+human_schedule, recurring, durable, prompt, enabled, next_run_at}]}`). The tools themselves are
 described in [docs/cc-parity/read-glob-notebook.md](../cc-parity/read-glob-notebook.md).
 
 #### Edit hunks

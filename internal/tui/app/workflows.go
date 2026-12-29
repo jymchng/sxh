@@ -41,6 +41,15 @@ func init() {
 		case dialogs.WorkflowStopIntent, dialogs.WorkflowSaveIntent, dialogs.WorkflowPauseIntent,
 			dialogs.WorkflowResumeIntent, dialogs.WorkflowAgentIntent:
 			return handleWorkflowIntent
+		case dialogs.TaskOpenWorkflowIntent:
+			// A workflow's row of the Background dialog: its panel, and
+			// back (Claude Code 2.1.358: `esc to go back`).
+			return func(m *Model, msg tea.Msg) tea.Cmd {
+				m.dlg.Remove(dialogs.TasksID)
+				return tea.Batch(seedWorkflows(m), m.Push(dialogs.NewWorkflowsRun(msg.(dialogs.TaskOpenWorkflowIntent).TaskID)))
+			}
+		case dialogs.WorkflowBackToTasksMsg:
+			return func(m *Model, _ tea.Msg) tea.Cmd { return m.Push(m.newTasks()) }
 		}
 		return nil
 	})
@@ -229,6 +238,10 @@ func workflowRows(call, result *state.Item, c transcript.RenderCtx) []string {
 		Output  string         `json:"output"`
 		IsError bool           `json:"is_error"`
 		Data    map[string]any `json:"data"`
+		// The size guideline the run started under, and whether
+		// nothing set it (docs/protocol/turns.md, tool_result).
+		Size        string `json:"size_guideline"`
+		SizeDefault bool   `json:"size_default"`
 	}
 	if result != nil {
 		_ = json.Unmarshal(result.Content, &res)
@@ -273,8 +286,8 @@ func workflowRows(call, result *state.Item, c transcript.RenderCtx) []string {
 		return wfElbow(c, line)
 	}
 	line := th.Render(theme.Subtle, "Running in background · ") + th.Render(theme.Suggestion, "/workflows") + th.Render(theme.Subtle, " to monitor and save")
-	if size, _ := res.Data["size_guideline"].(string); size != "" && size != "unrestricted" {
-		if def, _ := res.Data["size_default"].(bool); def {
+	if size := res.Size; size != "" && size != "unrestricted" {
+		if res.SizeDefault {
 			line += th.Render(theme.Subtle, " · "+size+" size (") + th.Render(theme.Suggestion, "/config") + th.Render(theme.Subtle, ")")
 		}
 	}

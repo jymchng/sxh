@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -217,6 +218,10 @@ func TestPlanCommandAsClaudeCode(t *testing.T) {
 	commandTurn(h, "turn-1", "/plan add mod()", "plan", "add mod()", o.Command.Prompt, "Planning now.", 1)
 	h.mustContain("❯ /plan add mod()", "⎿ \u00a0Turned on plan mode", "Planning now.")
 	h.lacks("local-command-stdout")
+	// Right under it, with no empty row between (Claude Code 2.1.358).
+	if scr := h.screen(); !regexp.MustCompile(`❯ /plan add mod\(\)[ ]*\n[ ]*⎿`).MatchString(scr) {
+		t.Fatalf("the output is not right under the command's line:\n%s", scr)
+	}
 	k := planFixture(t, none)
 	k.configChanged("plan")
 	k.command("/plan more")

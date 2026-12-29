@@ -259,9 +259,8 @@ type ToolRenderer struct {
 	// Code 2.1.341, live: AskUserQuestion has no row while its question
 	// is open; `● Answered Claude's questions:` comes with the answer).
 	HiddenUntilDone bool
-	// BriefHidden draws nothing outside the detailed view (Claude Code's
-	// task tools: renderToolUseMessage is null, and ctrl+o shows the bare
-	// "● TaskCreate" row).
+	// BriefHidden draws nothing outside the detailed view, where the
+	// bare "● <Tool>" row shows.
 	BriefHidden bool
 	// BriefShow, with BriefHidden, draws a call in the brief view after
 	// all when it reports true (Code Mode's failed script, CODEMODE-12).

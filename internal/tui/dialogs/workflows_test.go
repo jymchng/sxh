@@ -142,3 +142,41 @@ func TestWorkflowsDialogControls(t *testing.T) {
 		t.Fatal("no resume intent")
 	}
 }
+
+// The panel's head and box as Claude Code 2.1.358 draws them (live,
+// captures cc-2.1.358/terminal-5 workflows-*): the name, then the
+// description with `1/1 agent · 1m41s · done` at the right, two cells
+// from the edge like the box; models by their display names; times
+// without a blank.
+func TestWorkflowPanelHead(t *testing.T) {
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}})
+	s.SetExt(state.ExtModelCatalog, []state.ModelInfo{{Provider: "anthropic", Model: "claude-opus-5-6", Display: "Opus 5.6"}})
+	at := now.Add(-101 * 1e9)
+	run := state.Workflow{TaskID: "w1", RunID: "wf_1", Name: "ztuwf", Description: "a terminal workflow", Status: "running", StartedAt: at,
+		Phases:   []state.WorkflowPhase{{Title: "One"}, {Title: "Two"}},
+		Progress: []state.WorkflowRow{{Type: "workflow_agent", Index: 1, Label: "first", PhaseTitle: "One", AgentID: "ag-1", State: "progress", QueuedAt: at.UnixMilli(), StartedAt: at.Add(1e9).UnixMilli(), Model: "claude-opus-5-6"}}}
+	s.SeedWorkflows([]state.Workflow{run})
+	e := env(s)
+	rows := func() []string { return strings.Split(plain(NewWorkflows().View(e, 120, 40)), "\n") }
+	got := rows()
+	if got[1] != "  ztuwf" || got[2] != "  a terminal workflow"+strings.Repeat(" ", 118-21-17)+"0/1 agent · 1m41s" ||
+		!strings.HasPrefix(got[4], "  ╭ Phases ") || len([]rune(got[4])) != 118 || !strings.Contains(got[5], "● first        Opus 5.6 ") || !strings.HasSuffix(got[5], " 1m40s │") {
+		t.Errorf("running:\n%s", strings.Join(got[:7], "\n"))
+	}
+	end := now
+	run.Status, run.EndedAt, run.AgentCount = "completed", &end, 1
+	run.Progress[0].State, run.Progress[0].DurationMs, run.Progress[0].Tokens = "done", 100000, 101
+	s.SeedWorkflows([]state.Workflow{run})
+	if got := rows(); got[2] != "  a terminal workflow"+strings.Repeat(" ", 118-21-24)+"1/1 agent · 1m41s · done" || !strings.Contains(got[5], "✔ first        Opus 5.6 · 101 tokens") {
+		t.Errorf("done:\n%s", strings.Join(got[:7], "\n"))
+	}
+	// Opened from the Background dialog, esc goes back to it.
+	d := NewWorkflowsRun("w1")
+	if out := plain(d.View(e, 120, 40)); !strings.Contains(out, "esc to go back") {
+		t.Errorf("from the Background dialog:\n%s", out)
+	}
+	if _, ok := press(t, d, e, "esc").(tea.BatchMsg); !ok {
+		t.Errorf("esc does not go back")
+	}
+}

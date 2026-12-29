@@ -58,8 +58,8 @@ func goalStatusRows(t *state.Turn, c transcript.RenderCtx) []string {
 				rows = goalStatusRow(c, ev, true)
 			}
 		case state.MarkStopOverridden:
-			// A warning of the daemon, as Claude Code 2.1.354's.
-			rows = transcript.NoticeRowGlyph(clean(ev.Notice), theme.Warning, c)
+			// A warning of the daemon, as Claude Code 2.1.358's.
+			rows = transcript.WarningNoticeRows(clean(ev.Notice), c)
 		case state.MarkGoalPaused:
 			if ev.Notice != "" { // else summaryExtra's line
 				rows = transcript.NoticeRow(clean(ev.Notice), c)

@@ -8029,6 +8029,24 @@
     "status": "done",
     "tests": "internal/tui/transcript: TestSummaryAfterTwoWakeUps"
   },
+  "REND-34": {
+    "impl": "internal/tui/app/view.go, cmd_interrupt_restore.go, tasklist.go, tips.go, tmode.go; internal/tui/transcript/stream.go, tool.go, tool_write.go, tool_web.go; internal/tui/dialogs/permission.go; internal/tui/composer/history.go (ForgetLast)",
+    "notes": "The ordinary session side by side at 60x20 to 200x50: the spinner row stays while text streams, an interrupted prompt comes back to the composer with the queued ones, Esc on a permission prompt sends no note, the fetch prompt's empty row, task tools draw no row, the tip wraps, the detailed view's footer at 60 columns. Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fifth round, terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/app: TestTextDeltaBeforeTheAnswerEvent, TestInterruptBeforeOutputRestoresPrompt, TestTaskToolCallsDrawNothing, TestGoldenScreens, TestFooterParityGoldens; internal/tui/dialogs: TestFetchPromptRowUnderTheHost; internal/tui/transcript: TestNoSuchToolRowEveryView, TestWriteRowPathDetailed"
+  },
+  "BG-43": {
+    "impl": "internal/tui/dialogs/tasks.go, workflows.go; internal/tui/app/cmd_footer.go (workflowRows), workflows.go, cmd_tasks.go; internal/tui/hub/panel.go, panel_workflow.go, footer.go, rows.go, goalrows.go; internal/tui/transcript/items.go (bgAtTurnEnd, wfAtTurnEnd), notice_glyph.go (WarningNoticeRows); internal/runtime/agent/loop.go (toolResultItem, cronRowData)",
+    "notes": "Background work in the terminal as Claude Code 2.1.358: the Workflow row's size and the finished notice's time, a workflow's row with its progress bar below the prompt, agents by description, /tasks (shells by command, model names, Dynamic workflows, Completed, Scheduled alone, one-shot jobs), the /workflows header, an agent stopped from its detail, turns that wait for agents and workflows, cron rows, the blocked-stop notice's wrap (docs/cc-parity/knowledge/06-agents-and-background.md, \"In the terminal\"); OWN-122",
+    "status": "done",
+    "tests": "internal/tui/dialogs: TestTasksPaneGroupsOf2_1_358, TestTasksScheduledAlone, TestScheduleWhen, TestWorkflowPanelHead; internal/tui/app: TestTUI5WorkflowPanelRow, TestTUI5AgentStoppedFromItsDetail, TestStopAgentWithDirtyWorktreeAsks, TestWorkflowRowNamesTheDefaultSize; internal/tui/hub: TestWorkflowNoticeHasItsTime, TestPanelWaitingOnShell; internal/tui/transcript: TestSummaryWaitsForWorkflows, TestTypedTurnWaitsForAnEarlierAgent, TestWarningNoticeRowsWrap; internal/runtime/agent: TestToolResultItemCarriesWorkflowSize, TestToolResultItemCarriesCronRows"
+  },
+  "CMD-137": {
+    "impl": "internal/tui/app/cmd_background.go (backgrounded); internal/tui/transcript/items.go (commandOutputRow), model.go (gapBeforeOf)",
+    "notes": "Slash commands last checked before 2.1.358, live side by side (docs/cc-parity/commands-audit.md §17): /background frees the terminal unless the agents view was opened in the client; the output of /plan <description> hangs under its line; OWN-122",
+    "status": "done",
+    "tests": "internal/tui/app: TestBackgroundCommand, TestPlanCommandAsClaudeCode"
+  },
   "HUB-41": {
     "impl": "internal/tui/hub/hub.go (dispatchMode), internal/tui/app/view.go (composerRule)",
     "notes": "Claude Code 2.1.358 (docs/cc-parity/knowledge/14-tui.md, \"Fourth round, terminal\"); OWN-122",

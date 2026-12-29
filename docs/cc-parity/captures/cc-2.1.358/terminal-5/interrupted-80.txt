@@ -1,0 +1,24 @@
+  Sentence number 26 of the streamed answer keeps the line moving along.
+  Sentence number 27 of the streamed answer keeps the line moving along.
+  Sentence number 28 of the streamed answer keeps the line moving along.
+  Sentence number 29 of the streamed answer keeps the line moving along.
+  Sentence number 30 of the streamed answer keeps the line moving along.
+
+✻ Worked for 21s · done 1:34 AM
+
+❯ do the slow step
+
+∷ Interrupted · What should Claude do instead?
+
+❯ queued one
+
+❯ queued two
+
+✢ Sketching…
+  ⎿  Tip: shift+tab to cycle between manual mode, auto-accept edit mode, and
+     plan mode
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

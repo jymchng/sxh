@@ -137,13 +137,15 @@ func init() {
 		return nil
 	})
 
-	// The task tools draw nothing in the transcript; the detailed view
-	// (ctrl+o) shows the bare "● TaskCreate" row.
+	// The task tools draw nothing in the transcript, in the detailed
+	// view (ctrl+o) either (Claude Code 2.1.358, live: three TaskCreate
+	// and two TaskUpdate calls leave no row there). A call in a session
+	// without the tools is its error row (transcript.hiddenToolCall).
 	for _, name := range []string{"TaskCreate", "TaskGet", "TaskList", "TaskUpdate"} {
 		transcript.RegisterTool(name, transcript.ToolRenderer{
-			Title:       name,
-			BriefHidden: true,
-			Body:        func(_, _ *state.Item, _ transcript.RenderCtx) []string { return []string{} },
+			Title:  name,
+			Hidden: true,
+			Body:   func(_, _ *state.Item, _ transcript.RenderCtx) []string { return []string{} },
 		})
 	}
 }

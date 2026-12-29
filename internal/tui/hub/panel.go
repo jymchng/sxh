@@ -291,6 +291,13 @@ func PanelHintFold(rows []*state.Subagent, sel int, viewing, stopAll string, w, 
 	if IsFold(a) {
 		return HintFold
 	}
+	if IsWorkflowRow(a) {
+		// `enter to view · x to stop`, `x to clear` once it is over.
+		if a.Live() {
+			return HintChild
+		}
+		return HintChildDone
+	}
 	hint := HintChild
 	switch {
 	case a.ChildID == viewing:
@@ -345,14 +352,16 @@ func panelStatus(a *state.Subagent, now time.Time) string {
 }
 
 // panelActivity is the middle text of an agent row and its colour: the
-// live activity once the agent works, its description before that
-// (Claude Code: progress.summary, else the description); a request that
+// agent's progress label when it has one, else its description (Claude
+// Code: progress.summary, else the description; 2.1.358, live: `◯
+// general-purpose  Slow helper` while the agent waits for the model and
+// after it was stopped, where sxh wrote `running`); a request that
 // waits for the user in the warning colour (sxh: children are sessions
 // with their own approvals); `<activity> · since 4:23 PM` for a child
 // blocked on its own background work.
 func panelActivity(env dialogs.Env, a *state.Subagent) (string, theme.Token) {
 	g := env.Glyphs
-	act, tok := a.Activity, theme.Subtle
+	act, tok := "", theme.Subtle
 	if a.Live() && a.Summary != "" {
 		// Claude Code's row reads the progress label of a background
 		// child.
@@ -516,7 +525,10 @@ func PanelViewTree(env dialogs.Env, rows []*state.Subagent, tree PanelTree, w, m
 			main += strings.Repeat(" ", pad) + more
 		}
 	}
-	out = append(out, term.Truncate(main, w))
+	if !OnlyWorkflowRows(rows, viewing) {
+		// Workflow rows alone have no `main` above them.
+		out = append(out, term.Truncate(main, w))
+	}
 
 	// Column widths over every listed row, so the columns do not move
 	// while the window scrolls.
@@ -537,6 +549,9 @@ func PanelViewTree(env dialogs.Env, rows []*state.Subagent, tree PanelTree, w, m
 			suffixes[i] = " (+" + itoa(a.Descendants) + ")"
 		}
 		nameW = max(nameW, 2*node.Depth+term.Width(names[i])+term.Width(suffixes[i]))
+		if IsWorkflowRow(a) {
+			continue // its count follows the bar
+		}
 		stats[i] = panelStatus(a, env.Now)
 		statW = max(statW, term.Width(stats[i]))
 	}
@@ -573,6 +588,10 @@ func PanelViewTree(env dialogs.Env, rows []*state.Subagent, tree PanelTree, w, m
 			// `◯ 3 idle agents`: dim, the suggestion colour when selected.
 			line := prefix(selected) + style(tok, false, padTo(glyphOf(false), glyphW)+" "+a.Name)
 			out = append(out, term.Truncate(line, w-rightPad))
+			continue
+		}
+		if IsWorkflowRow(a) {
+			out = append(out, workflowRowLine(env, a, selected, nameW, w-rightPad))
 			continue
 		}
 		// The glyph takes the outcome's colour on a finished row.

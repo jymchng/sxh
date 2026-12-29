@@ -1,0 +1,39 @@
+
+● ok done
+
+✻ Cogitated for 0s · done 3:14 AM
+
+❯ /branch
+  ⎿  Branched session. You're now in the new one (794cef28-3f99-4697-b197-b76daa39bcb1). Back to the original: /resume
+     08439318-0589-4e00-9d46-36e92de8d289, or claude -r 08439318-0589-4e00-9d46-36e92de8d289 in a new terminal.
+
+❯ /branch side
+  ⎿  Branched session "side". You're now in the new one (45dd071d-51b8-4eed-a366-de968d73bd6b). Back to the original:
+     /resume 794cef28-3f99-4697-b197-b76daa39bcb1 ("say hi (Branch)"), or claude -r 794cef28-3f99-4697-b197-b76daa39bcb1
+     in a new terminal.
+
+❯ /bug
+  ⎿  /bug has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+
+❯ /feedback
+  ⎿  /feedback has been disabled via the CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC environment variable
+
+❯ /keybindings
+  ⎿  Created /HOME/.claude/keybindings.json with template. Opened in your editor.
+
+❯ /list-agents
+  ⎿  This session: side [f99acd] (the name other sessions use to message it)
+
+     No subagents, teammates or other Claude sessions — no other session is running on this machine right now; peer
+     messaging itself is available.
+
+❯ /plan
+  ⎿  Turned on plan mode
+
+❯ /plan
+  ⎿  Already in plan mode. No plan written yet.
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────── side ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)

@@ -494,7 +494,16 @@ func (t *transcriptMode) footer(w int) string {
 		right = m.th.Render(theme.Subtle, tmodeVerbose)
 	}
 	// Claude Code truncates the left text at its end (wrap: truncate-end).
-	text := term.Truncate(strings.Join(append(head, tail), sep), max(room-term.Width(right)-1, 1))
+	full := strings.Join(append(head, tail), sep)
+	if prefix == "" && status == "" && !(q != "" && total > 0) && term.Width(full) > room-term.Width(right)-1 {
+		// No room for all of it: the text is cut right before the
+		// badge, which then ends at the edge (Claude Code 2.1.358, live
+		// at 60 columns: `… ctrl+o to toggle · ?…verbose`).
+		badge := strings.TrimRight(tmodeVerbose, " ")
+		text := term.Truncate(full, max(room-term.Width(badge), 1))
+		return strings.Repeat(" ", pad) + m.th.Render(theme.Subtle, text) + m.th.Render(theme.Subtle, badge)
+	}
+	text := term.Truncate(full, max(room-term.Width(right)-1, 1))
 	left = strings.Repeat(" ", pad) + left + m.th.Render(theme.Subtle, text)
 	// The badge ends one column from the edge (live 2.1.358).
 	return layout.JoinRight(left, right, w, 0, 0)

@@ -1,0 +1,19 @@
+ ▝▝   ▝▝   ~/ws/proj
+
+❯ do the stream step
+
+● Sentence number 1 of the streamed answer keeps the line
+  moving along. Sentence number 2 of the streamed answer
+  keeps the line moving along. Sentence number 3 of the
+  streamed answer keeps the line moving along. Sentence
+  number 4 of the streamed answer keeps the line moving
+  along. Sentence number 5 of the streamed answer keeps the
+
+✶ Sublimating… (4s · ↓ 75 tokens)
+  ⎿  Tip: Run claude --continue or claude --resume to resume
+     a session
+
+────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

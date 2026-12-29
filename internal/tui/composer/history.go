@@ -117,6 +117,20 @@ func (h *History) Append(e HistoryEntry) error {
 	return err
 }
 
+// ForgetLast drops the newest entry from this run's list when it is
+// text; the file keeps its line. It is for a prompt an interrupt put
+// back into the composer: Claude Code 2.1.358 (live) then no longer
+// lists it under Ctrl+R, though its history.jsonl still has the line.
+func (h *History) ForgetLast(text string) bool {
+	h.load()
+	n := len(h.entries)
+	if n == 0 || h.entries[n-1].Text != text {
+		return false
+	}
+	h.entries = h.entries[:n-1]
+	return true
+}
+
 // Browse returns the texts to browse with Up, newest first, for a
 // client that has no session: the prompts of this workspace (see
 // browseOrder).

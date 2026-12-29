@@ -196,11 +196,15 @@ func TestLiveModesTodosQuestion(t *testing.T) {
 		t.Fatalf("todos = %+v", todos)
 	}
 	l.key("2")
-	s := l.waitText("Using Postgres.")
-	if strings.Contains(s, "Ask · Database") {
-		t.Fatalf("question pane still open:\n%s", s)
-	}
-	s = l.waitText("1/3 tasks done")
+	// The answer's text is an ephemeral delta and the event that closes
+	// the pane a durable one: sxh-daemon sends the two on separate
+	// subscriptions that may interleave (internal/server/subscribe.go),
+	// so the delta can arrive first. What holds is the state both lead
+	// to (TestTextDeltaBeforeTheAnswerEvent has the order by itself).
+	l.waitFor("the answer's text and no question pane", func(s string) bool {
+		return strings.Contains(s, "Using Postgres.") && !strings.Contains(s, "Ask · Database")
+	})
+	s := l.waitText("1/3 tasks done")
 	for _, want := range []string{"● Update Todos", "✔ Read calc.py", "◼ Add mod()", "◻ Run the tests", "ctrl+t to hide tasks"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("missing %q:\n%s", want, s)

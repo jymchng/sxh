@@ -1,0 +1,39 @@
+
+❯ ztu go
+
+● Agent(Slow helper)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+
+● Workflow(a terminal workflow)
+  ⎿  ✔ Completed in 1m 41s · 1 agent · 101 tokens
+
+  Ran 1 shell command
+
+● ztu launched
+
+✻ Waiting for 1 background agent and 1 dynamic workflow to finish
+
+● Background command "a long sleep" completed (exit code 0)
+
+● ok done
+
+● Agent "Slow helper" finished · 1m 41s
+
+● ok done
+
+✻ Waiting for 1 dynamic workflow to finish
+
+● Dynamic workflow "a terminal workflow" completed · 1m 41s
+
+● ok done
+
+✻ Worked for 1m 42s · done 2:26 AM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Background
+
+    Completed
+  ❯ ✔ Slow helper   done · Opus 5.6
+
+      Earlier in this session (0)
+
+  ↑/↓ to navigate · enter to view · esc to close

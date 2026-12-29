@@ -528,7 +528,9 @@ func (m *Model) liveArea(w int, paneOpen bool) []string {
 		out = append(out, rows...)
 		out = append(out, "")
 	}
-	spinner := !paneOpen && m.busy() && !m.textStreaming(w)
+	// The spinner row stays while answer text streams (Claude Code
+	// 2.1.358, live; 2.1.341 dropped it).
+	spinner := !paneOpen && m.busy()
 	if spinner {
 		out = append(out, m.spinnerRow(w))
 	}
@@ -610,24 +612,6 @@ func (m *Model) paneRequestWaiting() bool {
 		}
 	}
 	return false
-}
-
-// textStreaming reports streaming answer text with a row on screen:
-// Claude Code 2.1.339 drops the spinner row while it streams (it comes
-// back with the next tool call or thinking).
-func (m *Model) textStreaming(w int) bool {
-	t := m.s.ActiveTurn()
-	if t == nil || t.Status != state.TurnRunning {
-		return false
-	}
-	st := m.s.Stream(t.ID)
-	if st == nil || st.Retry != nil || st.Phase == "tool_call" || st.Phase == "output_limit_recovery" {
-		return false
-	}
-	if !st.ThinkingStart.IsZero() && st.ThinkingEnd.IsZero() {
-		return false
-	}
-	return transcript.StreamShowsText(st.Text, w)
 }
 
 // LiveOpts tells a live section what else the live area shows.
