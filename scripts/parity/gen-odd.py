@@ -349,7 +349,7 @@ def refusals():
     def sdk(p):
         return [{"answer":"can_use_tool","response":{"behavior":"allow","updatedInput":"{{input}}"}},{"send":{"type":"control_request","request_id":"init","request":{"subtype":"initialize"}}},{"wait":'"request_id":"init"'},
                 {"send":{"type":"user","message":{"role":"user","content":p},"parent_tool_use_id":None,"session_id":"","uuid":"11111111-1111-4111-8111-111111111111"}},{"wait":'"type":"result"',"timeout":120},{"sleep":4000},{"close":True}]
-    def tui(w): return [{"preset":"start"},{"preset":"ask"},{"wait":w,"timeout":100},{"settle":3000,"timeout":20},{"capture":"end"}]
+    def tui(w): return [{"preset":"start"},{"preset":"ask"},{"wait":w,"timeout":100},{"since":17},{"settle":3000,"timeout":20},{"capture":"end"}]
     TE={"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS":"1"}
     V=[]
     for kind,p,w in (("main","parity oddrefuse main: go","Main finished"),("sub","parity oddrefuse sub: go","Sub finished"),("mate","parity oddrefuse mate: go","Lead saw the teammate go idle|Lead saw the agent finish")):
@@ -399,11 +399,11 @@ def norun():
         if settings: v["settings"]=settings
         v["args"]=args or ["--permission-mode","manual"]
         if name.startswith("userno"):
-            v["tui"]=[{"preset":"start"},{"preset":"ask"},{"wait":"Do you want to proceed","timeout":60},{"settle":1500},{"key":"Escape"},{"settle":3000,"timeout":20},{"capture":"end"}]
+            v["tui"]=[{"preset":"start"},{"preset":"ask"},{"wait":"Do you want to proceed","timeout":60},{"settle":1500},{"key":"Escape"},{"since":17},{"settle":3000,"timeout":20},{"capture":"end"}]
         V.append(v)
     s={"name":"oddnorun","description":"The transcript rows of calls that were refused: one, several, in one reply, mixed with calls that ran; refused by permissions.denyInsteadOfPrompting, a deny rule, a PreToolUse hook, dontAsk mode and the user (Esc at the prompt).","prompt":V[0]["prompt"],"modes":["tui"],"timeout":150,
        "files":{"notes.txt":"alpha\n","sub/inner.txt":"x\n"},
-       "tui":[{"preset":"start"},{"preset":"ask"},{"wait":"All done here","timeout":80},{"settle":3000,"timeout":20},{"capture":"end"}],
+       "tui":[{"preset":"start"},{"preset":"ask"},{"wait":"All done here","timeout":80},{"since":17},{"settle":3000,"timeout":20},{"capture":"end"}],
        "script":{"rules":rules},"variants":V}
 
     json.dump(s, open("%s/%s.json" % (out, "oddnorun"), "w"), indent=2); open("%s/%s.json" % (out, "oddnorun"), "a").write("\n")

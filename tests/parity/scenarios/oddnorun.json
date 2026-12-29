@@ -22,6 +22,9 @@
       "timeout": 80
     },
     {
+      "since": 17
+    },
+    {
       "settle": 3000,
       "timeout": 20
     },
@@ -969,6 +972,9 @@
           "key": "Escape"
         },
         {
+          "since": 17
+        },
+        {
           "settle": 3000,
           "timeout": 20
         },
@@ -1000,6 +1006,9 @@
         },
         {
           "key": "Escape"
+        },
+        {
+          "since": 17
         },
         {
           "settle": 3000,

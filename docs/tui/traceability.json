@@ -8221,6 +8221,18 @@
     "status": "done",
     "tests": "internal/permissions: TestPlanModeWriteDenial; internal/agents: TestPlanAgentExitPlanModeInAPrintRun; internal/interactions: TestL3PlanApprovalRoundTrip"
   },
+  "PERM-50": {
+    "impl": "internal/tools/noprompt.go (SettingDeniesMessage, ChildDenied, NoPromptMessage), internal/permissions/noprompt.go (noPromptText), internal/application/permissions_settings.go (denySource; session config deny_prompts_setting, feature deny_prompts_setting), cmd/sxh/launchflags.go",
+    "notes": "2026-12-29 (OWN-122): parity scenario oddrefuse (main conversation, subagent and teammate; print mode with and without the setting, SDK and terminal with it).",
+    "status": "done",
+    "tests": "TestNoPromptTextBySource, TestCheckDenyInsteadOfPrompting, TestPrintModeRefusalIsTheReason, TestPrintModeAskRuleRefusalIsGeneric"
+  },
+  "PERM-51": {
+    "impl": "internal/tools/executor.go (DataRefused), internal/runtime/agent/loop.go (toolResultItem), internal/tui/state/decoded.go (Refused), internal/tui/transcript/group.go (denied, silentNote), tool.go (deniedRows)",
+    "notes": "2026-12-29 (OWN-122): parity scenario oddnorun.",
+    "status": "done",
+    "tests": "TestRefusedShellCallsDidNotRun, TestRefusedCallShowsTheWholeRefusal, TestNoteToTheModelDoesNotEndAGroup"
+  },
   "BG-41": {
     "impl": "internal/scheduler/scheduler.go (Deps.Batch, Tick); internal/application/scheduler.go (beginBatch, enqueue), turns.go (SubmitOptions.Hold, drainSession), actors.go (drainQueue, startTurnWith), midturn.go (isScheduledRun, foldedItem)",
     "notes": "Scheduled jobs that come due together run as one turn with one text per job, as Claude Code 2.1.358 (knowledge 06, \"In the terminal\"; docs/protocol/schedules.md); OWN-122",

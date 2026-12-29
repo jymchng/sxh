@@ -183,6 +183,38 @@
   "location": "internal/permissions/noprompt.go"
  },
  {
+  "id": "b-product-requested-approval",
+  "class": "b",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result))$",
+  "cc": "What required approval: Claude requested permissions to (write to|edit|use) ",
+  "sxh": "What required approval: <product> requested permissions to (write to|edit|use) ",
+  "title": "\"What required approval: Claude requested permissions to …\" reads \"sxh requested permissions to …\"",
+  "note": "The refusal of a call that would have asked, under permissions.denyInsteadOfPrompting, ends with the sentence of b-product-requested, which names the product (owner decision: the product line adaptations, differences-from-cc.md §6). The rest of the text is Claude Code 2.1.358's (internal/tools/noprompt.go; TestNoPromptTextBySource).",
+  "location": "internal/tools/noprompt.go"
+ },
+ {
+  "id": "b-tui-product-requested-approval",
+  "class": "b",
+  "run": "^odd(norun|refuse)/",
+  "field": "^screen\\.end$",
+  "cc": "What required approval: Claude requested permissions to",
+  "sxh": "What required approval: <product> requested permissions to",
+  "title": "A refused call's row names sxh, and its last rows break at another word",
+  "note": "The row shows the whole refusal (TestRefusedCallShowsTheWholeRefusal), whose last sentence names the product (b-product-requested-approval) and the file by its full path. \"sxh\" is three letters shorter than \"Claude\" and the runs' workspaces are runs/sxh/… and runs/claude-code/…, 8 characters apart, so the same text at the same margin breaks at another word.",
+  "location": "internal/tui/transcript/tool.go"
+ },
+ {
+  "id": "c-tui-refused-row-count",
+  "class": "c",
+  "run": "^oddnorun/files\\.tui$",
+  "field": "^screen\\.end$",
+  "cc": "^$",
+  "sxh": "^$",
+  "title": "One blank row more or less under a refusal that takes one row less",
+  "note": "The refusal of the Write names the file by its full path; the runs' workspaces differ in length (b-tui-product-requested-approval), so it takes three rows in Claude Code and two in sxh, and the screen comparison reports the blank row that moved as a difference without lines.",
+  "location": "tests/parity (workspace paths)"
+ },
+ {
   "id": "b-stricter-bash-results",
   "class": "b",
   "run": "^oddkinds/(comment|empty|here-string|heredoc|unterminated)",
