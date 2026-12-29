@@ -417,6 +417,10 @@ type Hooks struct {
 	// wins (a deferred tool that is not loaded answers with Claude Code's
 	// "Load the tool first" text).
 	UnavailableFuncs []func(ctx context.Context, info TurnInfo, name string, input json.RawMessage) string
+	// UnavailableData give the data of that error result: the first one
+	// that returns some wins (a not-loaded deferred tool's refused
+	// input carries the validator's issue list, tools.DataInputIssues).
+	UnavailableData []func(ctx context.Context, info TurnInfo, name string, input json.RawMessage) map[string]any
 	// LateTools let a call to a tool the filters removed run after all:
 	// the first function that answers true gives the definition to run
 	// (Claude Code runs a deferred tool that is not loaded when the
@@ -539,6 +543,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.ToolFilters = append(out.ToolFilters, x.ToolFilters...)
 		out.FinalToolFilters = append(out.FinalToolFilters, x.FinalToolFilters...)
 		out.UnavailableFuncs = append(out.UnavailableFuncs, x.UnavailableFuncs...)
+		out.UnavailableData = append(out.UnavailableData, x.UnavailableData...)
 		out.LateTools = append(out.LateTools, x.LateTools...)
 		out.HeldHooks = append(out.HeldHooks, x.HeldHooks...)
 		for k, v := range x.UnavailableTexts {
@@ -754,6 +759,23 @@ func (h *Hooks) unavailableText(ctx context.Context, info TurnInfo, name string,
 		}
 	}
 	return UnavailableToolText(name)
+}
+
+// unavailableData is the data of the error result of a call to a
+// filtered-out tool (nil: none).
+func (h *Hooks) unavailableData(ctx context.Context, info TurnInfo, name string, input json.RawMessage) map[string]any {
+	if h == nil {
+		return nil
+	}
+	for _, f := range h.UnavailableData {
+		if f == nil {
+			continue
+		}
+		if d := f(ctx, info, name, input); len(d) > 0 {
+			return d
+		}
+	}
+	return nil
 }
 
 // UnavailableToolText is Claude Code 2.1.339's error result of a call to

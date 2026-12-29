@@ -1115,7 +1115,8 @@ func (l *Loop) runToolChanged(ctx context.Context, hooks *Hooks, info TurnInfo, 
 	var res tools.Result
 	switch {
 	case !ok:
-		res = tools.Result{Output: withCaseHint(hooks.unavailableText(ctx, info, use.Name, use.Input), use.Name, allowed), IsError: true, NotRun: true}
+		res = tools.Result{Output: withCaseHint(hooks.unavailableText(ctx, info, use.Name, use.Input), use.Name, allowed), IsError: true, NotRun: true,
+			Data: hooks.unavailableData(ctx, info, use.Name, use.Input)}
 	default:
 		// mods: the call runs beneath the hooks modules' tool.call hooks.
 		var err error

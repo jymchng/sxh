@@ -552,6 +552,26 @@ func (m *Module) notLoadedText(_ context.Context, info agent.TurnInfo, name stri
 	return tools.ToolUseError(NotLoadedText(d, input))
 }
 
+// notLoadedData is the data of that answer: the validator's issue
+// list, which Claude Code's stream-json writes as the tool_use_result
+// without the hint (2.1.358, live, parity run oddtools).
+func (m *Module) notLoadedData(_ context.Context, info agent.TurnInfo, name string, input json.RawMessage) map[string]any {
+	d, ok := m.search.notLoaded(info.SessionID, name)
+	if !ok {
+		return nil
+	}
+	return NotLoadedData(d, input)
+}
+
+// NotLoadedData is the result data beside NotLoadedText: the
+// validator's issue list of the input (nil when it has none).
+func NotLoadedData(d tools.Definition, input json.RawMessage) map[string]any {
+	if _, issues := tools.CheckInputIssues(d.Name, d.InputSchema, input); issues != "" {
+		return map[string]any{tools.DataInputIssues: issues}
+	}
+	return nil
+}
+
 // notLoaded returns the definition of a deferred tool that the
 // session's last request left out.
 func (s *toolSearchState) notLoaded(sessionID, name string) (tools.Definition, bool) {

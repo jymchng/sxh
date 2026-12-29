@@ -460,6 +460,7 @@ func (m *Module) Init(s *application.Services) error {
 		FinalToolFilters: []agent.ToolFilter{m.filterDeferred, m.filterOversizedSchemas},
 		ToolFilters:      []agent.ToolFilter{m.filterNobodyAnswers},
 		UnavailableFuncs: []func(context.Context, agent.TurnInfo, string, json.RawMessage) string{m.reconnectText, m.notLoadedText},
+		UnavailableData:  []func(context.Context, agent.TurnInfo, string, json.RawMessage) map[string]any{m.notLoadedData},
 		LateTools:        []func(context.Context, agent.TurnInfo, string, json.RawMessage) (tools.Definition, bool){m.notLoadedRuns, m.reconnectRuns},
 		AfterToolCall:    []func(context.Context, *agent.ToolCallInfo, *tools.Result){m.notLoadedFailed},
 		BeforeModelCall:  []func(context.Context, *agent.CallState) error{m.attachDeferred},
