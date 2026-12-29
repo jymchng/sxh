@@ -323,7 +323,7 @@ func (s *Service) modelDenial(ctx context.Context, req tools.CheckRequest, reaso
 			// the rule `Skill(skill:<name>)` held against a call that
 			// gives that very name has the common text.
 			if tool == "Skill" && req.Tool == "Skill" && content != "skill:"+strings.TrimPrefix(strings.TrimSpace(req.Resource), "/") {
-				return SkillDeniedByRule
+				return tools.Bare(SkillDeniedByRule) // told as it is
 			}
 			return "Permission to use " + tool + " with " + content + " has been denied."
 		}

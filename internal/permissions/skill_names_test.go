@@ -43,7 +43,7 @@ func TestSkillRulesAndTheTwoNames(t *testing.T) {
 				// What the model is told (Claude Code 2.1.358, live,
 				// case sk4): one text, but for the rule
 				// `Skill(skill:<name>)` and a call by that very name.
-				want := SkillDeniedByRule
+				want := tools.Bare(SkillDeniedByRule)
 				if name := strings.TrimPrefix(strings.TrimSpace(typed), "/"); rule == "Skill(skill:"+name+")" {
 					want = "Permission to use Skill with skill:" + name + " has been denied."
 				}
