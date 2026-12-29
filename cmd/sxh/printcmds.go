@@ -758,7 +758,9 @@ func (c compactionContent) text() string {
 	// newline the daemon's text has after it is the one every text block
 	// gets in a request when another block follows it.
 	if c.Kept {
-		t += "\n\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
+		// One blank line before it (Claude Code 2.1.358, live:
+		// auto-compact-kept; history.SummaryText).
+		t += "\n\nThe messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
 	}
 	return t
 }
