@@ -406,6 +406,9 @@ func (m *Module) preToolUse(ctx context.Context, call *agent.ToolCallInfo) (*too
 			Data: map[string]any{"blocked_by": "personal_config", "reason": personalStopReason}}, nil
 	}
 	snap := m.sessionView(ctx, call.SessionID)
+	if err := m.promptToolCheck(ctx, snap, call.SessionID); err != nil {
+		return nil, err // the turn ends: no call runs, no request follows
+	}
 	if snap == nil || snap.off {
 		return nil, nil
 	}

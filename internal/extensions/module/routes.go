@@ -64,6 +64,9 @@ var Features = []string{
 	// components (plugin_skills, plugin_hooks, plugin_mcp_servers,
 	// plugin_lsp_servers, plugin_errors) for /reload-plugins.
 	"reload_plugin_counts", "hooks_state", "plugin_uninstall",
+	// permission_prompt_tool_at_call: a permission prompt tool that does
+	// not exist ends the turn at its first tool call (prompt_tool.go).
+	FeaturePromptToolAtCall,
 	// plugin_options: plugin.options.get/set (a plugin's userConfig and
 	// its MCPB servers' user_config, saved as Claude Code 2.1.351 does)
 	// and PluginInfo.options / option_servers.

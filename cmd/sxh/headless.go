@@ -112,7 +112,30 @@ func promptToolMissing(promptTool bool, e state.Event) string {
 	return p.Note
 }
 
-// checkPromptTool is Claude Code's start-up error for a
+// featurePromptToolAtCall: the daemon ends a turn at its first tool
+// call when the session's permission prompt tool does not exist, as
+// Claude Code 2.1.358 does (a run that calls no tool ends as usual;
+// parity runs oddcli2/prompt-tool-bogus*). The turn fails with the error
+// code codePromptToolMissing and Claude Code's text.
+const (
+	featurePromptToolAtCall = "permission_prompt_tool_at_call"
+	codePromptToolMissing   = "prompt_tool_missing"
+)
+
+// promptToolGone is the text of a turn the daemon ended because the
+// permission prompt tool does not exist, "" for any other turn.
+func promptToolGone(t *state.Turn) string {
+	if t == nil || t.Status != state.TurnFailed || t.Metadata["error_code"] != codePromptToolMissing {
+		return ""
+	}
+	if i := strings.Index(t.Error, "Error: MCP tool "); i >= 0 {
+		return t.Error[i:]
+	}
+	return t.Error
+}
+
+// checkPromptTool is the same error found before the prompt is sent
+// (a daemon without featurePromptToolAtCall): the error for a
 // --permission-prompt-tool that names no MCP tool: not an
 // mcp__<server>__<tool> name, or one of a server the session does not
 // have. A tool of a server not yet connected is checked when a prompt
@@ -424,9 +447,12 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 			return exitError
 		}
 	}
-	if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
-		fmt.Fprintln(os.Stderr, msg)
-		return exitError
+	if !caps.Features[featurePromptToolAtCall] {
+		// An older daemon: the name is checked before the prompt is sent.
+		if msg := checkPromptTool(ctx, link, sid, o.promptTool); msg != "" {
+			fmt.Fprintln(os.Stderr, msg)
+			return exitError
+		}
 	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
@@ -1244,6 +1270,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				// background; their text is written when they complete,
 				// before the result.
 				continue
+			}
+			if msg := promptToolGone(t); msg != "" {
+				// Claude Code ends the run with the error alone and
+				// status 1: no result is written.
+				fmt.Fprintln(r.errw, msg)
+				return exitError
 			}
 			if endedAtLimit(t) {
 				// The daemon ended the turn in place of the request after

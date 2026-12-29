@@ -163,3 +163,48 @@ func TestPromptToolLeavesUserInteractionTools(t *testing.T) {
 		t.Fatalf("the tool did not run:\n%s", all)
 	}
 }
+
+// OWN-122 (a-prompt-tool-missing-request): a permission prompt tool no
+// connected server has ends the turn at its first tool call, as Claude
+// Code 2.1.358 does: the call does not run, whether or not it needed a
+// prompt, no further model request is made, and the turn fails with
+// Claude Code's text and the code prompt_tool_missing. A turn that
+// calls no tool completes (parity runs oddcli2/prompt-tool-bogus,
+// prompt-tool-bogus-allowed, prompt-tool-bogus-text).
+func TestPromptToolMissingEndsTheTurnAtItsFirstCall(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t, envOpts{})
+	ctx := context.Background()
+	sid := e.session(e.c, "controller")
+	if err := e.c.Do(ctx, "session.configure", map[string]any{"session_id": sid, "permission_prompt_tool": "nosuch"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.d.Fake().SetSteps(fake.TextStep{Chunks: []string{"no call"}})
+	if tr := e.run(e.c, sid, "say something"); tr.Status != "COMPLETED" {
+		t.Fatalf("a turn without a tool call = %s (%s), want COMPLETED", tr.Status, tr.Error)
+	}
+	before := len(e.d.Fake().Requests())
+	mark := e.path("ran.txt")
+	e.d.Fake().SetSteps(
+		// Read needs no prompt: the missing tool is found all the same.
+		fake.ToolCallStep{CallID: "c1", Tool: "Read", Args: json.RawMessage(`{"file_path":"` + mark + `"}`)},
+		fake.TextStep{Chunks: []string{"never asked for"}},
+	)
+	tr := e.run(e.c, sid, "read it")
+	want := "Error: MCP tool nosuch (passed via --permission-prompt-tool) not found. Available MCP tools: none"
+	if tr.Status != "FAILED" || !strings.Contains(tr.Error, want) || tr.Metadata["error_code"] != "prompt_tool_missing" {
+		t.Fatalf("turn = %s %q %v, want FAILED with Claude Code's text and the code prompt_tool_missing", tr.Status, tr.Error, tr.Metadata)
+	}
+	if n := len(e.d.Fake().Requests()) - before; n != 1 {
+		t.Fatalf("model requests of the turn = %d, want 1: none follows the call that found the tool missing", n)
+	}
+	var caps struct {
+		Features []string `json:"features"`
+	}
+	if err := e.c.Do(ctx, "runtime.capabilities", map[string]any{}, &caps); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(" "+strings.Join(caps.Features, " ")+" ", " permission_prompt_tool_at_call ") {
+		t.Fatal("feature permission_prompt_tool_at_call is not advertised")
+	}
+}
