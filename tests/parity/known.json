@@ -1220,5 +1220,16 @@
   "sxh": "^Raised this conversation's auto-compact window from 400k to 632\\.[234]k tokens",
   "title": "The raised auto-compact window: the last digit follows the length of the working directory",
   "note": "The raised window is twice the load plus 33000, and the load is the prompt less the conversation, of which the environment notice, with the run's working directory in it, is a part: a third of a token a character. A directory 150 characters longer lowers the figure by 0.1k. The two runs, and the recording and the CI run, have directories of different lengths. With the same directory the figures are equal (TestConversationTokensAsClaudeCode; probes e1 to e4 of the compaction round 2, OWN-122)."
+ },
+ {
+  "id": "c-oddbash2-cwd-reset",
+  "class": "c",
+  "run": "^oddbash2\\.",
+  "field": "(message\\.content\\[\\d+\\]\\.content|body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|tool_use_result\\.stderr)$",
+  "cc": "^\\s*Shell cwd was reset to <ws>$",
+  "sxh": "^(\\(Bash completed with no output\\))?$",
+  "title": "Claude Code now and then says the folder was reset after a command that changed none",
+  "note": "Claude Code 2.1.358, live, one of four runs of oddbash2 on 2026-12-29, on a loaded machine: \"Shell cwd was reset to <the workspace>\" after `touch t.txt >> log.txt`, which changes no folder; the other three runs have \"(Bash completed with no output)\", as sxh always has. No command of this scenario changes the folder. Why it happens was not established. OWN-122.",
+  "location": ""
  }
 ]
