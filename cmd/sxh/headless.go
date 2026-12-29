@@ -397,7 +397,7 @@ func headless(ctx context.Context, link daemonlink.Link, caps daemonlink.Capabil
 		partial: o.includePartial, hookEvents: o.includeHooks, forwardSub: o.forwardSub, promptTool: o.promptTool != "",
 		suggest: o.promptSuggest != nil && *o.promptSuggest && o.outputFormat == formatStreamJSON && o.verbose,
 		verbose: o.verbose, sxhEvents: o.sxhEvents, noSlash: o.noSlash, piped: o.printPiped, resumed: o.cont || o.resume.set, workspace: workspace, socket: o.daemonSocket,
-		cc: newCCOut(sid), waitBackground: !streamIn}
+		cc: newCCOut(sid), waitBackground: !streamIn, setupFrom: o.setupFrom}
 	if c, ok := link.(*daemonlink.Client); ok && !planned && !streamIn && o.promptTool == "" && caps.Features[featureSessionOpen] {
 		// The model check and the run's attach in one session.open
 		// (startup_open.go, PERF-BOOT-10).
@@ -456,6 +456,10 @@ type headlessRun struct {
 	errw io.Writer
 	// keyHelperTold: the apiKeyHelper's failure was printed.
 	keyHelperTold *bool
+	// setupFrom: the session's event sequence before the launch's Setup
+	// hooks ran (options.setupFrom); the run's first turn writes their
+	// stream lines and sets it to -1.
+	setupFrom *int64
 	// modelSignal holds the unknown-model signal line until the run's
 	// first model request (warnUnknownModel, modelRequested); nil: the
 	// line is printed at once.
@@ -773,6 +777,14 @@ func endedAtLimit(t *state.Turn) bool {
 	return t != nil && t.Status == state.TurnCancelled && t.Error == reasonMaxTurns && t.Metadata[metaMaxTurns] != ""
 }
 
+// setupHookEvent reports the record of a Setup hook's run.
+func setupHookEvent(e state.Event) bool {
+	var p struct {
+		Event string `json:"event"`
+	}
+	return e.Type == "hook.executed" && e.Decode(&p) == nil && p.Event == "Setup"
+}
+
 // maxTurnsHit is the result of a run stopped by --max-turns. The number
 // is written as it was given (1.5, -1).
 func (r headlessRun) maxTurnsHit() (subtype, msg, reason string) {
@@ -803,6 +815,18 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		// A turn the daemon started by itself: its events since the
 		// run's last turn.
 		cursor = adoptAfter
+	}
+	// The launch's Setup hooks ran before this attach: their events are
+	// read again for their hook_started and hook_response lines, which
+	// Claude Code 2.1.358 writes before the init (live, parity runs
+	// oddhooks/setup-sys and setup-fail). Nothing else of that stretch
+	// is looked at: the snapshot has it.
+	setupTo := int64(0)
+	if r.setupFrom != nil && *r.setupFrom >= 0 {
+		if adoptID == "" && *r.setupFrom < cursor {
+			cursor, setupTo = *r.setupFrom, snap.Cursor
+		}
+		*r.setupFrom = -1
 	}
 	r.sdk.seen(snap.Cursor)
 	go func() {
@@ -1000,6 +1024,12 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				replayTo = 0 // live events: the replay is over
 			}
 			for _, e := range ev.Events {
+				if e.Sequence > 0 && e.Sequence <= setupTo {
+					if r.cc != nil && setupHookEvent(e) {
+						r.ccHook(e)
+					}
+					continue
+				}
 				s.Apply(e)
 				r.sdk.seen(e.Sequence)
 				if e.Sequence >= replayTo {

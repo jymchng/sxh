@@ -1067,6 +1067,54 @@
       ]
     },
     {
+      "name": "setup-fail",
+      "settings": {
+        "hooks": {
+          "Setup": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo oops >&2; exit 1"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "args": [
+        "--init"
+      ],
+      "modes": [
+        "text",
+        "stream-json"
+      ]
+    },
+    {
+      "name": "setup-block",
+      "settings": {
+        "hooks": {
+          "Setup": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "echo stop >&2; exit 2"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "args": [
+        "--init"
+      ],
+      "modes": [
+        "text",
+        "stream-json"
+      ]
+    },
+    {
       "name": "start-matcher",
       "settings": {
         "hooks": {

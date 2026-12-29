@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/testutil/daemontest"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -394,5 +395,72 @@ func TestDeferredResultHasNoTiming(t *testing.T) {
 		if deferred && (res.Terminal != "tool_deferred" || res.Deferred == nil) {
 			t.Errorf("deferred result: %+v", res)
 		}
+	}
+}
+
+// OWN-122: `-p --init` against sxh-daemon. Claude Code 2.1.358 writes a
+// Setup hook's hook_started and hook_response before the init and
+// nothing of the hook on stderr, whether it says something or fails
+// (live, parity runs oddhooks/setup-sys and setup-fail).
+func TestHeadlessSetupHookLinesBeforeInit(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Hooks.Setup = config.HookList{{Matcher: "init", Command: `echo '{"systemMessage": "setup sys"}'; echo oops >&2`}}
+	}})
+	d.Fake().SetSteps(fake.TextStep{Chunks: []string{"done"}})
+	ctx := context.Background()
+	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "headless-setup", Heartbeat: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = link.Close() })
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	info, err := link.CreateSession(ctx, "setup", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	caps, err := link.Capabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := &options{print: true}
+	o.init = true
+	var errw bytes.Buffer
+	if code := runSetupHooks(ctx, link, caps, info.ID, o, &errw); code != 0 {
+		t.Fatalf("Setup hooks: exit %d: %s", code, errw.String())
+	}
+	if errw.Len() != 0 {
+		t.Errorf("stderr of a print run's Setup hook: %q, want nothing", errw.String())
+	}
+	if o.setupFrom == nil {
+		t.Fatal("no Setup hook ran: the run has no events to read their lines from")
+	}
+	var out bytes.Buffer
+	r := headlessRun{link: link, caps: caps, sid: info.ID, out: &out, errw: &errw, format: formatStreamJSON, verbose: true, cc: newCCOut(info.ID), setupFrom: o.setupFrom}
+	if code := r.run(ctx, "go", make(chan os.Signal)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	var seq []string
+	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("%v: %s", err, l)
+		}
+		st, _ := m["subtype"].(string)
+		seq = append(seq, m["type"].(string)+"/"+st)
+		if st == "hook_started" && m["hook_name"] != "Setup:init" {
+			t.Errorf("hook_started: %v", m)
+		}
+		if st == "informational" {
+			t.Errorf("what a Setup hook says is not written: %v", m)
+		}
+	}
+	if got := strings.Join(seq, " "); !strings.HasPrefix(got, "system/hook_started system/hook_response system/init ") || strings.Count(got, "hook_started") != 1 {
+		t.Errorf("lines: %s", got)
+	}
+	if *o.setupFrom != -1 {
+		t.Error("the Setup hooks' lines are written once: a later turn of the run does not read them again")
 	}
 }
