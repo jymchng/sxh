@@ -1223,6 +1223,25 @@ func (l *Loop) boundOutput(ctx context.Context, sessionID, output string) (strin
 	return head + "\n[output truncated]", nil
 }
 
+// cronRowData is what a client draws the row of a CronCreate or CronList
+// call from (docs/protocol/turns.md, tool_result `data`): the new job's
+// {id, human_schedule, recurring, durable, next_run_at}, or {jobs}.
+func cronRowData(data map[string]any) map[string]any {
+	if jobs, ok := data["jobs"]; ok && jobs != nil {
+		return map[string]any{"jobs": jobs}
+	}
+	if _, ok := data["human_schedule"]; !ok {
+		return nil
+	}
+	out := map[string]any{}
+	for _, k := range []string{"id", "human_schedule", "recurring", "durable", "next_run_at"} {
+		if v, ok := data[k]; ok && v != nil {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 // toolResultItem builds the durable tool_result item. Content:
 // {call_id, output, is_error, exit_code?, truncated?, artifact?,
 // interrupted?, ends_with_final_response?, plan_submitted?, edit?, web?, auto_mode?} where
@@ -1268,10 +1287,15 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	// Read and NotebookEdit describe what they did for clients
 	// ("Read 12 lines", "Read image (3KB)", "Updated cell <id>"), Skill
 	// how many tools the skill allows.
-	for _, k := range []string{"read", "notebook", "skill_tools"} {
+	// Workflow says which size guideline the run started under, and
+	// whether nothing set it ("· medium size (/config)" on its row).
+	for _, k := range []string{"read", "notebook", "skill_tools", "size_guideline", "size_default"} {
 		if v, ok := res.Data[k]; ok && v != nil {
 			content[k] = v
 		}
+	}
+	if d := cronRowData(res.Data); d != nil {
+		content["data"] = d
 	}
 	if len(res.Parts) > 0 {
 		content["parts"] = res.Parts

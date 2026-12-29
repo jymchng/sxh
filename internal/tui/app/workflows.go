@@ -229,6 +229,10 @@ func workflowRows(call, result *state.Item, c transcript.RenderCtx) []string {
 		Output  string         `json:"output"`
 		IsError bool           `json:"is_error"`
 		Data    map[string]any `json:"data"`
+		// The size guideline the run started under, and whether
+		// nothing set it (docs/protocol/turns.md, tool_result).
+		Size        string `json:"size_guideline"`
+		SizeDefault bool   `json:"size_default"`
 	}
 	if result != nil {
 		_ = json.Unmarshal(result.Content, &res)
@@ -273,8 +277,8 @@ func workflowRows(call, result *state.Item, c transcript.RenderCtx) []string {
 		return wfElbow(c, line)
 	}
 	line := th.Render(theme.Subtle, "Running in background · ") + th.Render(theme.Suggestion, "/workflows") + th.Render(theme.Subtle, " to monitor and save")
-	if size, _ := res.Data["size_guideline"].(string); size != "" && size != "unrestricted" {
-		if def, _ := res.Data["size_default"].(bool); def {
+	if size := res.Size; size != "" && size != "unrestricted" {
+		if res.SizeDefault {
 			line += th.Render(theme.Subtle, " · "+size+" size (") + th.Render(theme.Suggestion, "/config") + th.Render(theme.Subtle, ")")
 		}
 	}

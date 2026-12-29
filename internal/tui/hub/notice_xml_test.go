@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -96,5 +97,33 @@ func TestStoppedAgentRows(t *testing.T) {
 	rows, ok := renderHeldNotices(&state.Item{ID: "it", Type: ItemContext, Content: raw}, c)
 	if got := plain(rows); !ok || got != want {
 		t.Errorf("held: %v %q", ok, got)
+	}
+}
+
+// A finished workflow's notice ends with how long it ran (Claude Code
+// 2.1.358, live: `● Dynamic workflow "a terminal workflow" completed ·
+// 45s`).
+func TestWorkflowNoticeHasItsTime(t *testing.T) {
+	f := newFx(t)
+	f.ev("workflow.started", map[string]any{"task_id": "wabc", "run_id": "wf_1", "name": "ztuwf", "description": "a terminal workflow", "started_at": t0.Add(-time.Minute)}, nil, nil)
+	notice := "<task-notification>\n<task-id>wabc</task-id>\n<status>completed</status>\n<summary>Dynamic workflow \"a terminal workflow\" completed</summary>\n<result>\"ok\"</result>\n</task-notification>"
+	tr := &state.Turn{ID: "t9", SessionID: "S1", Status: state.TurnRunning, CreatedAt: t0, Metadata: map[string]string{"source": "subagent"}}
+	f.ev("turn.started", map[string]any{"turn_id": "t9"}, nil, tr)
+	f.item("u9", "t9", state.ItemUser, map[string]any{"text": notice})
+	c := testRenderCtx()
+	c.S = f.s
+	row := func() string {
+		rows, ok := renderNotice(f.s.Item("u9"), c)
+		if !ok || len(rows) != 1 {
+			t.Fatalf("rows: %v %q", ok, rows)
+		}
+		return term.StripANSI(rows[0])
+	}
+	if got := row(); got != `● Dynamic workflow "a terminal workflow" completed` {
+		t.Errorf("running: %q", got)
+	}
+	f.ev("workflow.ended", map[string]any{"task_id": "wabc", "status": "completed", "agent_count": 1, "duration_ms": 45400}, nil, nil)
+	if got := row(); got != `● Dynamic workflow "a terminal workflow" completed · 45s` {
+		t.Errorf("ended: %q", got)
 	}
 }
