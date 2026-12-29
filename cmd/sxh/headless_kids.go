@@ -33,19 +33,45 @@ type ccKid struct {
 	// calls: the agent's tool calls written so far (task_progress's
 	// tool_uses).
 	calls int
-	// agent is the subagent as the run that started the watch knew it:
-	// a later run of the same input stream starts from a snapshot,
-	// which does not list a session's subagents.
-	agent *state.Subagent
 }
 
-// of is the subagent the kid is: as s knows it, else as the watch does.
-func (k *ccKid) of(s *state.Session) *state.Subagent {
-	if a := s.Agents().Get(k.child); a != nil {
-		c := *a
-		k.agent = &c
+// agentOf is the subagent child as s knows it, completed with what an
+// earlier run of the same input stream knew: a run starts from a
+// snapshot of the session, which does not tell everything the events
+// before it told (the agent's type, its description, its call, how many
+// tools it used).
+func (r headlessRun) agentOf(s *state.Session, child string) *state.Subagent {
+	a := s.Agents().Get(child)
+	if r.cc == nil {
+		return a
 	}
-	return k.agent
+	old := r.cc.agents[child]
+	if a == nil {
+		return old
+	}
+	cp := *a
+	if old != nil {
+		if cp.Type == "" {
+			cp.Type = old.Type
+		}
+		if cp.Description == "" {
+			cp.Description = old.Description
+		}
+		if cp.CallID == "" {
+			cp.CallID = old.CallID
+		}
+		if cp.StartedAt.IsZero() {
+			cp.StartedAt = old.StartedAt
+		}
+		cp.Background = cp.Background || old.Background
+		cp.ToolUseCount = max(cp.ToolUseCount, old.ToolUseCount)
+		cp.Tokens = max(cp.Tokens, old.Tokens)
+	}
+	if r.cc.agents == nil {
+		r.cc.agents = map[string]*state.Subagent{}
+	}
+	r.cc.agents[child] = &cp
+	return &cp
 }
 
 // kidMsg is a batch of a followed subagent's events.
@@ -104,7 +130,7 @@ func (r headlessRun) watchChild(ctx context.Context, s *state.Session, child, pa
 			}
 		}))
 	}()
-	r.forwardItems(k.cs, k, k.of(s), false)
+	r.forwardItems(k.cs, k, r.agentOf(s, child), false)
 }
 
 // childEvents applies a batch of a followed subagent's events and writes
@@ -122,7 +148,7 @@ func (r headlessRun) childEvents(s *state.Session, m kidMsg) {
 			}
 		}
 	}
-	r.forwardItems(k.cs, k, k.of(s), false)
+	r.forwardItems(k.cs, k, r.agentOf(s, m.child), false)
 }
 
 // unwatchChild ends the watch of a subagent that has finished and

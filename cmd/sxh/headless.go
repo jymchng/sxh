@@ -617,7 +617,7 @@ func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e st
 	}
 	if r.cc != nil && p.CallID != "" {
 		info := ccSub{agentID: p.Child}
-		if a := s.Agents().Get(p.Child); a != nil {
+		if a := r.agentOf(s, p.Child); a != nil {
 			info.typ, info.desc = a.Type, a.Description
 		}
 		r.cc.subs()[p.CallID] = info
@@ -627,7 +627,7 @@ func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e st
 		r.watchChild(ctx, s, p.Child, p.CallID)
 		return
 	}
-	r.forwardChild(ctx, p.Child, p.CallID, s.Agents().Get(p.Child))
+	r.forwardChild(ctx, p.Child, p.CallID, r.agentOf(s, p.Child))
 }
 
 // ownedByWorkflow stands for the call id of a workflow's agent
@@ -693,6 +693,9 @@ func (r headlessRun) forwardItems(cs *state.Session, k *ccKid, a *state.Subagent
 			progress := it.Type == state.ItemToolCall && r.cc != nil && !r.cc.written[it.ID] && a != nil
 			if progress {
 				k.calls++
+				if known := r.cc.agents[child]; known != nil {
+					known.ToolUseCount = max(known.ToolUseCount, k.calls)
+				}
 				if !a.Background {
 					r.ccCallProgress(a, k, it)
 				}
@@ -928,6 +931,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	}
 	if r.cc != nil && r.idle {
 		r.cc.initDone = true // no turn yet: a notification's turn brings its init
+		// ... and names no message of the host.
+		r.cc.userUUID, r.cc.userUUIDs = "", nil
+		r.cc.uuidOnAssistant, r.cc.uuidOnStart = false, false
 	}
 	if r.cc != nil && !r.idle {
 		r.cc.lastInterrupted = false

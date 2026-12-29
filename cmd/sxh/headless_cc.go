@@ -116,7 +116,8 @@ type ccOut struct {
 	subDenials []ccDenial
 	// kids: the subagents whose sessions the run follows, and the
 	// channel their events arrive on (headless_kids.go).
-	kids map[string]*ccKid
+	kids   map[string]*ccKid
+	agents map[string]*state.Subagent // agentOf
 	// bgEver: the run started background work (followIdle).
 	bgEver  bool
 	kidMsgs chan kidMsg

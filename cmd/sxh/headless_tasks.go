@@ -279,7 +279,7 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		if e.Decode(&p) != nil {
 			return
 		}
-		a := s.Agents().Get(p.ChildID)
+		a := r.agentOf(s, p.ChildID)
 		if a == nil || !ts.started[a.ChildID] || ts.ended[a.ChildID] {
 			return
 		}
