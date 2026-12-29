@@ -87,8 +87,6 @@ type pendingSnap struct {
 	id, rel string
 }
 
-// calibration is the real input size of a session's last model call and
-// the estimate of the request that produced it.
 // responseAnchor is what a response's usage says of the context: its
 // prompt and output tokens, and how many messages its request had.
 type responseAnchor struct {
@@ -104,6 +102,8 @@ type anchorPair struct {
 	hasLast, hasPrev bool
 }
 
+// calibration is the real input size of a session's last model call and
+// the estimate of the request that produced it.
 type calibration struct {
 	real     int64
 	estimate int64
