@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.1.127 — 2026-12-29 — long conversations and refused calls
+
+### Long conversations
+
+- Fixed: when the automatic summary of a long conversation failed, the turn ended with "Prompt is too long". The request is now sent all the same. The turn ends only when the conversation is at the model's limit (`terminal_reason: "blocking_limit"`).
+- How full a conversation is, and when it is summarized, is measured as in Claude Code, from the usage the API reports.
+- With 1M-context models and no window of your own, a conversation whose system prompt, tools and instruction files already take much of the 400000 tokens is summarized later. sxh says so once, and `/context` shows why. This holds in the terminal too, not only in print mode. Requests can be larger; `autoCompactWindow` sets a fixed window.
+- `sxh -p` writes the compaction's lines (`compacting`, its result, `compact_boundary`), and leaves the summary's own requests out of the result's `usage`.
+
+### Refused calls
+
+- The terminal shows a command that was refused without asking as "Did not run 1 call" and "Not run · permission denied", not as a failed command. Other tools show the whole refusal.
+- Where nobody can be asked, the model is told so in Claude Code's words. The same calls are refused as before.
+- `sxh -p`: calls refused to a background agent are in `permission_denials`, with `decision_reason_type: "asyncAgent"`.
+
+### Print mode
+
+- An MCP server that does not answer is waited for once. It no longer delays every later turn or leaves the lists of the `init` line empty.
+- Protocol: features `compacting_error_code`, `context_window_raised`, `tool_result_refused`, `deny_prompts_setting`; the item field `refused`.
+
 ## v0.1.126 — 2026-12-29 — tool results, print mode and the agents view
 
 ### Permissions
