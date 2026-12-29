@@ -66,6 +66,11 @@ type ccOut struct {
 	// earlyRequest: the first model request of a turn the run has not
 	// taken up yet (ccEvent).
 	earlyRequest *ccEarlyRequest
+	// adoptedTurn: the run's turn when the daemon started it from its
+	// queue, until its first status "requesting" line is written;
+	// requestedTurn: the turn whose first line was written without its
+	// announcement (which is then not written again).
+	adoptedTurn, requestedTurn string
 	// sess is the session mirror of the last event (the Agent results
 	// read its agents).
 	sess *state.Session
@@ -1016,8 +1021,24 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 	// the turn's start.
 	announced := r.caps.Features["model_requesting"]
 	iter, own := requestingOf(e, turnID)
-	if (announced && e.Type == "model.requesting" && own) ||
+	// A turn the daemon started from its queue (two messages sent while
+	// a turn ran, parity runs sdk/join and sdk/requeue) made its first
+	// request before the run began to read its events: that request's
+	// announcement is not a stored event, so the line is written at the
+	// first sign of the turn, as for a daemon that announces nothing.
+	lateAdopt := announced && c.adoptedTurn != "" && c.adoptedTurn == turnID && first && !c.firstRequest.IsZero()
+	if lateAdopt {
+		c.adoptedTurn = ""
+	}
+	if announced && e.Type == "model.requesting" && own && iter <= 1 && c.requestedTurn == turnID && turnID != "" {
+		c.requestedTurn = "" // its line is written already
+	} else if (announced && e.Type == "model.requesting" && own) || lateAdopt ||
 		(!announced && first && !c.firstRequest.IsZero() && c.firstContent.IsZero()) {
+		if lateAdopt {
+			iter, c.requestedTurn = 1, turnID
+		} else if own && iter <= 1 {
+			c.adoptedTurn = ""
+		}
 		r.sdk.requesting(iter)
 		r.ccRequesting(e)
 	}
@@ -1038,8 +1059,11 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		}
 	} else if er := c.earlyRequest; er != nil && er.turn == turnID && turnID != "" {
 		c.earlyRequest = nil
-		r.sdk.requesting(1)
-		r.ccRequesting(er.e)
+		if c.requestedTurn != turnID {
+			c.adoptedTurn = ""
+			r.sdk.requesting(1)
+			r.ccRequesting(er.e)
+		}
 	}
 	switch e.Type {
 	case "agent.started":

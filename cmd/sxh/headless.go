@@ -925,6 +925,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// turn's state is looked at (a turn followed from behind).
 	replayTo := int64(0)
 	if turn.ID == "" && adoptID != "" {
+		if r.cc != nil {
+			r.cc.adoptedTurn = adoptID
+		}
 		turn = state.Turn{ID: adoptID}
 		if t := s.Turn(adoptID); t != nil {
 			turn = *t

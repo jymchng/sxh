@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -240,5 +241,86 @@ func TestRequestingOfATurnNotYetTakenUp(t *testing.T) {
 	r.ccEvent(s, link.Event("agent.progress", map[string]any{"turn_id": "turn-2", "phase": "x"}), "turn-2")
 	if got := ndjson(t, out.String()); len(got) != 1 || got[0]["status"] != "requesting" {
 		t.Errorf("a request of the run's turn: %v", got)
+	}
+}
+
+// OWN-122: a turn the daemon started from its queue made its first
+// request before the run read its events; the status line is written at
+// the turn's first sign, and not again if the announcement still comes.
+func TestRequestingOfAnAdoptedTurn(t *testing.T) {
+	link := daemonlink.NewFake()
+	s := state.New()
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: io.Discard, format: formatStreamJSON, cc: newCCOut("ses-1"), partial: true,
+		caps: daemonlink.Capabilities{Features: map[string]bool{"model_requesting": true}}}
+	r.cc.initDone = true
+	r.cc.adoptedTurn = "turn-2"
+	count := func() int {
+		n := 0
+		for _, m := range ndjson(t, out.String()) {
+			if m["subtype"] == "status" && m["status"] == "requesting" {
+				n++
+			}
+		}
+		return n
+	}
+	r.ccEvent(s, link.Event("turn.started", map[string]any{"turn_id": "turn-2"}), "turn-2")
+	if count() != 1 {
+		t.Fatalf("the first sign of an adopted turn: %s", out.String())
+	}
+	r.ccEvent(s, link.Event("model.requesting", map[string]any{"turn_id": "turn-2", "iteration": 1}), "turn-2")
+	if count() != 1 {
+		t.Fatalf("its announcement after the line: %s", out.String())
+	}
+	r.ccEvent(s, link.Event("model.requesting", map[string]any{"turn_id": "turn-2", "iteration": 2}), "turn-2")
+	if count() != 2 {
+		t.Fatalf("the turn's second request: %s", out.String())
+	}
+}
+
+// OWN-122 (a-sdk-stream-sequence-sdk, sdk/rewind): the background
+// commands a rewind with replaces_restart ends have their lines before
+// the request's response: task_updated (killed), task_notification
+// (stopped, the command's description) and background_tasks_changed
+// with the tasks left (Claude Code 2.1.358, live).
+func TestRewindWritesTheLinesOfTheCommandsItStops(t *testing.T) {
+	link := daemonlink.NewFake()
+	var stoppedIDs []string
+	link.CallFn = func(method string, params, result any) error {
+		switch method {
+		case "process.list":
+			return json.Unmarshal([]byte(`{"processes":[
+				{"id":"prc_1","turn_id":"turn-2","call_id":"c1","name":"Sleep in the background","command":"sleep 30","log_path":"/x/prc_1.log","started_at":"2026-12-29T10:00:00Z"},
+				{"id":"prc_0","turn_id":"turn-1","command":"sleep 99","started_at":"2026-12-29T09:00:00Z"}]}`), result)
+		case "process.stop":
+			p := params.(map[string]any)
+			if p["notice"] != false {
+				t.Errorf("process.stop params: %v", p)
+			}
+			stoppedIDs = append(stoppedIDs, p["process_id"].(string))
+			return json.Unmarshal([]byte(`{"id":"prc_1","turn_id":"turn-2","call_id":"c1","name":"Sleep in the background","command":"sleep 30","log_path":"/x/prc_1.log","runtime_ms":47,"started_at":"2026-12-29T10:00:00Z"}`), result)
+		}
+		return nil
+	}
+	var out bytes.Buffer
+	c := &sdkCtl{link: link, sid: "ses-1", out: &out}
+	c.stopProcessesOf(context.Background(), []sdkTurnLines{{user: "u2", turn: "turn-2"}})
+	if len(stoppedIDs) != 1 || stoppedIDs[0] != "prc_1" {
+		t.Fatalf("stopped: %v, want the removed turn's command only", stoppedIDs)
+	}
+	got := ndjson(t, out.String())
+	if len(got) != 3 {
+		t.Fatalf("lines: %v", got)
+	}
+	if got[0]["subtype"] != "task_updated" || got[0]["task_id"] != "prc_1" || got[0]["patch"].(map[string]any)["status"] != "killed" {
+		t.Errorf("task_updated: %v", got[0])
+	}
+	if n := got[1]; n["subtype"] != "task_notification" || n["status"] != "stopped" || n["summary"] != "Sleep in the background" ||
+		n["tool_use_id"] != "c1" || n["output_file"] != "/x/prc_1.log" || n["duration_ms"] != float64(47) {
+		t.Errorf("task_notification: %v", n)
+	}
+	tasks, _ := got[2]["tasks"].([]any)
+	if got[2]["subtype"] != "background_tasks_changed" || len(tasks) != 1 || tasks[0].(map[string]any)["task_id"] != "prc_0" {
+		t.Errorf("background_tasks_changed: %v", got[2])
 	}
 }
