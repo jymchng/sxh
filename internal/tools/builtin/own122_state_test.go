@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -160,5 +161,47 @@ func TestUnseenEditDataAndEndOfFile(t *testing.T) {
 	call("Read", map[string]any{"file_path": "w.txt"})
 	if d := data(call("Write", map[string]any{"file_path": "w.txt", "content": "x"})); d["old_newline"] != true || d["edit"] == nil {
 		t.Errorf("Write over a file: %v", d)
+	}
+}
+
+// OWN-122: the limit an over-large Read of a range is told to use, with
+// the numbers Claude Code 2.1.358 gave (live, probe rb of round 5), and
+// the sentence around it.
+func TestOverLargeRangeNamesALimit(t *testing.T) {
+	seq := func(from, to int, tail string) []string {
+		var out []string
+		for i := from; i <= to; i++ {
+			out = append(out, strconv.Itoa(i)+tail)
+		}
+		return out
+	}
+	wide := make([]string, 300)
+	for i := range wide {
+		wide[i] = strings.Repeat("word ", 100)
+	}
+	for _, c := range []struct {
+		name   string
+		lines  []string
+		tokens int
+		want   int
+	}{
+		{"30000 numbers", seq(1, 30000, ""), 50743, 13639},
+		{"from 10000, 20000 lines", seq(10000, 29999, ""), 36019, 11799},
+		{"from 5000, 20000 lines", seq(5000, 24999, ""), 34769, 12547},
+		{"from 1, 20000 lines", seq(1, 20000, ""), 33243, 13452},
+		{"300 wide lines", wide, 38669, 164},
+		{"200 wide lines", wide[:200], 26119, 162},
+		{"9000 lines", seq(1, 9000, " abcdefghij klmnopqrst uvwxyz"), 79492, 2429},
+		{"from 3000, 6000 lines", seq(3000, 8999, " abcdefghij klmnopqrst uvwxyz"), 53519, 2382},
+	} {
+		if got := linesWithin(c.lines, c.tokens, 25000); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+	ws, reg := testWorkspace(t)
+	putFile(t, ws.Root(), "mid.txt", []byte(strings.Repeat("line of some text\n", 7000)))
+	res := run(t, reg, "Read", `{"path":"mid.txt","offset":2,"limit":7000}`)
+	if !res.IsError || !strings.HasPrefix(res.Output, "File content (31496 tokens) exceeds maximum allowed tokens (25000). That count is for the range asked for. With this offset, set limit to 4722 or less, or search for specific content.") {
+		t.Errorf("range over the cap: %.220q", res.Output)
 	}
 }

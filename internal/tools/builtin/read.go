@@ -523,6 +523,10 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 	partial := false
 	if tokens := r.tokensOf(content, ext, maxTokens); tokens > maxTokens {
 		if !(r.a.Offset <= 1 && r.a.Limit == 0) {
+			if fit := linesWithin(tf.lines, tokens, maxTokens); fit > 0 {
+				return r.fail(fmt.Sprintf("File content (%d tokens) exceeds maximum allowed tokens (%d). That count is for the range asked for. With this offset, set limit to %d or less, or search for specific content.%s",
+					tokens, maxTokens, fit, r.largeHint(0, tokens)))
+			}
 			return r.fail(fmt.Sprintf("File content (%d tokens) exceeds maximum allowed tokens (%d). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
 				tokens, maxTokens, r.largeHint(0, tokens)))
 		}
@@ -854,3 +858,30 @@ var binaryExts = func() map[string]bool {
 
 // imageExts are the extensions read as images.
 var imageExts = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true}
+
+// linesWithin is the limit an over-large Read of a range is told to
+// use: the number of lines, from the range's first, that fit in 85% of
+// the share of the range's characters that maxTokens is of its tokens
+// (Claude Code 2.1.358, live, probe rb of round 5: 13 ranges of three
+// files, among them 30000 numbers of 50743 tokens: 13639; 300 lines of
+// 500 characters of 38669 tokens: 164). A line counts with its
+// newline. Seen with ASCII text only; counted here in UTF-16 units.
+func linesWithin(lines []string, tokens, maxTokens int) int {
+	if tokens <= 0 {
+		return 0
+	}
+	size := func(l string) int { return len(utf16.Encode([]rune(l))) + 1 }
+	total := 0
+	for _, l := range lines {
+		total += size(l)
+	}
+	budget := float64(total) * float64(maxTokens) / float64(tokens) * 0.85
+	n, used := 0, 0
+	for _, l := range lines {
+		if used += size(l); float64(used) > budget {
+			break
+		}
+		n++
+	}
+	return n
+}
