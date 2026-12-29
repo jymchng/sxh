@@ -130,3 +130,31 @@ func TestHubAsksForItsAgentsWhileAnOverviewIsOnItsWay(t *testing.T) {
 	f.typeText("@rev")
 	f.has("* reviewer")
 }
+
+// The view opened while an overview was on its way, and that overview
+// came before the next frame: nothing asked for the "@" menu's agents
+// until the next one, livePoll (10 s) later (seen live in 1 of 5 runs of
+// the scenario on a busy machine).
+func TestHubAsksForItsAgentsWhenAnEarlierOverviewComes(t *testing.T) {
+	for _, dropped := range []bool{false, true} { // the view's own request reached Update while the other was on its way, or not at all
+		f := hubFixture(t)
+		r := agentsRouter()
+		r["session.overview"] = okv(map[string]any{"sessions": hubEntries()})
+		f.route(r)
+		f.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+		before := f.m.pollHub() // asked for before the view opened
+		open := f.m.openHub(false)
+		if !dropped {
+			f.run(open, 0)
+			if got := len(f.link.CallsTo("agent.definitions.list")); got != 1 {
+				t.Fatalf("agent.definitions.list asked %d times at the view's own request, want 1", got)
+			}
+		}
+		f.run(before, 0)
+		if got := len(f.link.CallsTo("agent.definitions.list")); got != 1 {
+			t.Fatalf("dropped %v: agent.definitions.list asked %d times once the overview came, want 1", dropped, got)
+		}
+		f.typeText("@rev")
+		f.has("* reviewer")
+	}
+}

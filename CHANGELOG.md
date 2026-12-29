@@ -14,6 +14,7 @@
 - The header and the line above the prompt name the agent a session runs as: `@rev · <folder>` under `--agent rev`, `@sxh` for a task of the agents view.
 - `sxh --agent <unknown name>` in the terminal is refused, as under `-p`, and leaves no session behind.
 - `@name task` in the agents view starts the session as that agent, with exactly what `sxh --agent name` gets. In an untrusted folder, or for an unknown name, the mention stays text.
+- Fixed: the `@` menu of the agents view could open without your agents for up to 10 seconds.
 - Sessions nothing was typed in are no longer listed, unless something waits in them (a draft, a name you gave, a queued message, an attached client). `sxh --resume` still finds them.
 - The row of a session started with `--agent` has the agent's name until the session has one. In a background session `← for agents` stands right after the mode.
 - A job opened within 10 seconds of its start shows the effort notice. A job whose turn ends while the terminal is out of focus shows its recap at once.
@@ -22,6 +23,7 @@
 
 - Read with `allow_large` lifts its limits to 70% of the room left before the conversation is compacted, instead of a fixed 100000 tokens.
 - MCP results keep their images, structured content, resource links and saved audio or binary files. Failures name their source.
+- Fixed: a job a command left running with `&` could be stopped at random when the command returned.
 - A Bash result ends when its shell exits. A background job of the command adds nothing to it and is no longer cut off by a closed pipe.
 - Glob lists files changed at the same moment in their folder's order. `/context` counts the tools with the texts the requests had.
 - SendMessage refuses a broadcast (`to: "*"`). A tool called by another spelling gets Claude Code's hint.

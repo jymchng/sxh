@@ -82,10 +82,12 @@ func TestHubTaskForAnAgentRunsAsIt(t *testing.T) {
 		t.Fatalf("the mention was sent with the task:\n%s", h)
 	}
 	// Opened, it is marked as the agent's session.
-	s := term.WaitFor("look at this")
-	if row := rowWith(s, "look at this"); !strings.HasPrefix(row, "❯ ") {
-		term.Send(harness.KeyDown)
-	}
+	// The view marks the new row itself once its own request is answered,
+	// which may be after an overview listed the session: a key pressed
+	// before that would move the mark off it.
+	eventually(t, "the new row marked", func() bool {
+		return strings.HasPrefix(rowWith(term.Screen(), "look at this"), "❯ ")
+	})
 	term.Send(harness.KeyEnter)
 	term.WaitFor("@rev · ")
 	term.Checkpoint("hub-agent-task-opened")

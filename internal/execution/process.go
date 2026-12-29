@@ -140,6 +140,14 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 	go func() {
 		select {
 		case <-cctx.Done():
+			select {
+			case <-kill:
+				// The command ended by itself: the context is only
+				// closed because Run returned (select picks at random
+				// when both are ready). What it left running goes on.
+				return
+			default:
+			}
 			out.Stop()
 			grp.Terminate(opts.Grace)
 		case <-kill:
@@ -148,7 +156,9 @@ func Run(ctx context.Context, name string, args []string, opts Options) (Result,
 
 	waitErr := cmd.Wait()
 	out.End() // the output ends with the process: a job it left running adds nothing
-	close(kill)
+	if cctx.Err() == nil {
+		close(kill)
+	} // else the watcher terminates what is left of the group
 
 	res := Result{
 		Stdout:   stdout.data(),

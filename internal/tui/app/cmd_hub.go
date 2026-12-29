@@ -208,8 +208,13 @@ func init() {
 		}
 		return func(m *Model, _ tea.Msg) tea.Cmd {
 			st := hubUI(m)
-			if m.hub() == nil || st.inflight || (!st.pollAt.IsZero() && m.now.Before(st.pollAt)) {
+			if m.hub() == nil {
 				return nil
+			}
+			if st.inflight || (!st.pollAt.IsZero() && m.now.Before(st.pollAt)) {
+				// An overview asked for before the view opened is on its
+				// way, or just came: it brings no agents with it.
+				return m.hubAgents()
 			}
 			return m.pollHub()
 		}
@@ -592,10 +597,13 @@ func (m *Model) pollHubWith(pre *HubOverview) tea.Cmd {
 				// The peek moved to another row while this overview was
 				// on its way (HUB-23): load it now, the frame hook may
 				// not run again on a quiet screen.
+				// The agents too, when this overview was asked for before
+				// the view opened (hubAgents asks once): the next one is
+				// livePoll away.
 				if id := h.TakePeekWanted(); id != "" {
-					return tea.Batch(notes, m.peek(id))
+					return tea.Batch(notes, m.peek(id), m.hubAgents())
 				}
-				return notes
+				return tea.Batch(notes, m.hubAgents())
 			}
 			return nil
 		}

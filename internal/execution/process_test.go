@@ -2,6 +2,7 @@ package execution
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -250,6 +251,31 @@ func TestRunStopKeepsOutputStillInThePipe(t *testing.T) {
 	}
 }
 
+// A command that ended by itself never has the jobs it left running
+// terminated: the run's context, closed as Run returns, is no timeout
+// (one in many runs was, as the machine's load had it).
+func TestRunLeavesTheJobsOfAnEndedCommand(t *testing.T) {
+	dir := t.TempDir()
+	const runs = 60
+	for i := 0; i < runs; i++ {
+		if _, err := RunShell(context.Background(),
+			fmt.Sprintf(`( n=0; while [ ! -e go ]; do n=$((n+1)); [ $n -gt 600 ] && exit; sleep 0.1; done; : > done%d ) >/dev/null 2>&1 &`, i),
+			Options{Dir: dir, MergeOutput: true, Timeout: time.Minute}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if got, _ = filepath.Glob(filepath.Join(dir, "done*")); len(got) == runs {
+			return
+		}
+	}
+	t.Fatalf("%d of %d jobs were terminated", runs-len(got), runs)
+}
+
 // A job the command leaves running adds nothing to the result, which is
 // made when the shell exits (Claude Code 2.1.358, live: oddbg5, oddbg7);
 // what the job writes later is read and dropped, so it is neither
@@ -260,7 +286,7 @@ func TestRunResultEndsWithTheShell(t *testing.T) {
 	var seen strings.Builder
 	var mu sync.Mutex
 	res, err := RunShell(context.Background(),
-		`( while [ ! -e go ]; do sleep 0.02; done; i=0; while [ $i -lt 10000 ]; do echo late; echo late >&2; i=$((i+1)); done; touch done ) & echo now`,
+		`( n=0; while [ ! -e go ]; do n=$((n+1)); [ $n -gt 3000 ] && exit; sleep 0.02; done; i=0; while [ $i -lt 10000 ]; do echo late; echo late >&2; i=$((i+1)); done; touch done ) & echo now`,
 		Options{Dir: dir, MergeOutput: true, Timeout: time.Minute, OnOutput: func(_ string, p []byte) {
 			mu.Lock()
 			seen.Write(p)
