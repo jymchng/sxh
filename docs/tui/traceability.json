@@ -8203,6 +8203,12 @@
     "status": "done",
     "tests": "internal/application: TestTaskToolsNotForARemappedModel, TestBundledModelOnlySkillIsNotCounted; internal/providers: TestUnknownClaudeVersionHasTheAssumedLimit; internal/providers/anthropic: TestRequestWithNoToolsHasAnEmptyList; internal/permissions: TestPrintModeRefusalWords358; tests/parity: TestRequestShapes"
   },
+  "HEAD-44": {
+    "impl": "cmd/sxh/headless_cc.go (ccResultData, ccResultBlocks, ccToolUseMeta, ccBashDecision, ccErrorMeta, ccSendResult, ccCronResult, ccQuestionParts); internal/tools/inputcheck.go (CheckInputIssues), executor.go (input_issues, tool_use_result, input_changed, allowed_by hook and rule_parts, allowed_rule); internal/shellline (NoOutputExpected); internal/tools/builtin/read.go, read_notebook.go, notebook_edit.go; internal/extensions/module/mcp_toolsearch.go; internal/interactions/module.go; docs/protocol/turns.md",
+    "notes": "Sixth round against Claude Code 2.1.358 (2026-12-29); parity runs oddread, oddread2, oddbash, oddbash2, oddedit, oddedit2, oddtools, oddsearch, readbig, sandbox, oddbg3, oddbg7, oddhooks, mcphang/search and the sdk runs.",
+    "status": "done",
+    "tests": "internal/tools: TestCheckInputIssues, TestExecutorInputIssues, TestExecutorResultDecisionData; internal/shellline: TestNoOutputExpected; internal/tools/builtin: TestReadFileLimits, TestNotebookEditLikeClaudeCode; internal/extensions/module: TestNotLoadedText; internal/interactions: TestQuestionResultTexts; cmd/sxh: TestCCReadResultFields, TestCCBashAndNotebookResultFields, TestCCResultMetaFields, TestCCToolUseMeta, TestCCToolResultObjects"
+  },
   "PERM-48": {
     "impl": "internal/permissions/automode.go (autoReviewed), rules.go, check.go (SkillForks); internal/tools/about.go; internal/extensions/module/mcp_skill_version.go",
     "notes": "Auto mode reviews CronCreate, ScheduleWakeup and a skill that runs in a subagent, beside the calls it reviewed before; the table of Claude Code 2.1.358, tool by tool, is in docs/cc-parity/knowledge/04-permissions-and-modes.md, \"Which calls auto mode reviews\"; OWN-122",

@@ -1,0 +1,231 @@
+{
+  "name": "oddread2",
+  "description": "Read on files over the limits: which refusal the result's meta names.",
+  "prompt": "parity oddread2: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--allowedTools",
+    "Bash,Read"
+  ],
+  "timeout": 240,
+  "script": {
+    "rules": [
+      {
+        "name": "s00-Bash",
+        "match": {
+          "prompt": "parity oddread2",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "seq 1 60000 > huge.txt; head -c 300000 /dev/zero | tr '\\0' x > oneline.txt; seq 1 30000 > many.txt; wc -c huge.txt oneline.txt many.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s01-Read",
+        "match": {
+          "prompt": "parity oddread2",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/huge.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s02-Read",
+        "match": {
+          "prompt": "parity oddread2",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/huge.txt",
+                "offset": 1,
+                "limit": 20000
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s03-Read",
+        "match": {
+          "prompt": "parity oddread2",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/huge.txt",
+                "offset": 10,
+                "limit": 5
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s04-Read",
+        "match": {
+          "prompt": "parity oddread2",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/oneline.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s05-Read",
+        "match": {
+          "prompt": "parity oddread2",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/oneline.txt",
+                "limit": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s06-Read",
+        "match": {
+          "prompt": "parity oddread2",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/many.txt",
+                "offset": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s07-Read",
+        "match": {
+          "prompt": "parity oddread2",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/many.txt",
+                "limit": 30000
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s08-Read",
+        "match": {
+          "prompt": "parity oddread2",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/many.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s09-Read",
+        "match": {
+          "prompt": "parity oddread2",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/many.txt",
+                "offset": 20000
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddread2",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

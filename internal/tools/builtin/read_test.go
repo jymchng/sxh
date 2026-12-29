@@ -106,6 +106,17 @@ func TestReadFileLimits(t *testing.T) {
 	if !res.IsError || res.Output != want {
 		t.Fatalf("too large:\n got %q\nwant %q", res.Output, want)
 	}
+	// HEAD-44: the refusal carries the file's size, for print mode's
+	// tool_result_meta.file_refusal.
+	if rd, _ := res.Data["read"].(map[string]any); fmt.Sprint(rd["file_bytes"]) != "320000" {
+		t.Fatalf("too large: data %v", res.Data)
+	}
+	// A NUL byte reads as a space; the data keeps the text as it is.
+	putFile(t, root, "nul.txt", []byte("a\x00b\nline\n"))
+	res = run(t, reg, "Read", `{"path":"nul.txt"}`)
+	if rd, _ := res.Data["read"].(map[string]any); res.IsError || !strings.HasPrefix(res.Output, "1\ta b\n2\tline\n") || rd["text"] != "a\x00b\nline\n" || rd["not_text"] != "nul" {
+		t.Fatalf("nul: %q, data %v", res.Output, res.Data)
+	}
 	// A range of it reads.
 	res = run(t, reg, "Read", `{"path":"big.txt","offset":7999,"limit":5}`)
 	if res.IsError || res.Output != "7999\t0007998 some filler text to make it big\n8000\t0007999 some filler text to make it big\n8001\t" {

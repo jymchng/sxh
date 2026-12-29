@@ -1093,7 +1093,7 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 		return decide(Allow, r.Source, r, "matched "+ruleLabel(r))
 	}
 	if r := partsAllowed(q, rs, floor); r != nil {
-		return decide(Allow, r.Source, r, "matched "+ruleLabel(r)+" and the rules of the other commands")
+		return decide(Allow, r.Source, r, "matched "+ruleLabel(r)+tools.RulesOfPartsSuffix)
 	}
 	if r := bestMatch(rs.Config, q, notDeny); r != nil {
 		return decide(r.Effect, r.Source, r, "matched "+ruleLabel(r))

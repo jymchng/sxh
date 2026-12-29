@@ -1115,7 +1115,8 @@ func (l *Loop) runToolChanged(ctx context.Context, hooks *Hooks, info TurnInfo, 
 	var res tools.Result
 	switch {
 	case !ok:
-		res = tools.Result{Output: withCaseHint(hooks.unavailableText(ctx, info, use.Name, use.Input), use.Name, allowed), IsError: true, NotRun: true}
+		res = tools.Result{Output: withCaseHint(hooks.unavailableText(ctx, info, use.Name, use.Input), use.Name, allowed), IsError: true, NotRun: true,
+			Data: hooks.unavailableData(ctx, info, use.Name, use.Input)}
 	default:
 		// mods: the call runs beneath the hooks modules' tool.call hooks.
 		var err error
@@ -1307,6 +1308,21 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 		// Why the policy let the call run without a rule (feature
 		// tool_allowed_by): "read_only" for a read-only command.
 		content[tools.DataAllowedBy] = by
+		if rule, _ := res.Data[tools.DataAllowedRule].(string); rule != "" {
+			content[tools.DataAllowedRule] = rule
+		}
+	}
+	if issues, _ := res.Data[tools.DataInputIssues].(string); issues != "" {
+		// The validator's issue list of an input the schema refused
+		// (feature tool_input_issues).
+		content[tools.DataInputIssues] = issues
+	}
+	if changed, _ := res.Data[tools.DataInputChanged].(bool); changed {
+		content[tools.DataInputChanged] = true
+	}
+	if r, ok := res.Data[tools.DataToolUseResult]; ok && r != nil {
+		// The result's fields as an object (feature tool_use_result).
+		content[tools.DataToolUseResult] = r
 	}
 	if am, ok := res.Data[tools.DataAutoMode]; ok && am != nil {
 		// The auto mode classifier decided this call: {decision, reason?}
