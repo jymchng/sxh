@@ -345,3 +345,29 @@ func TestOpus5AgentListing(t *testing.T) {
 		t.Fatalf("claude-opus-4-8 ToolSearch text: %q", got[0].Description)
 	}
 }
+
+// OWN-122: with the Glob and Grep tools in the request, the Bash text
+// names `find` and `grep` among the commands to avoid, as Claude Code
+// 2.1.358 does (live, parity runs with --allowedTools naming them); the
+// auto-mode form still loses the whole bullet.
+func TestBashTextNamesSearchTools(t *testing.T) {
+	desc := "Bash" + bashAvoidLine + "\n- more"
+	plain := []tools.Definition{{Name: "Bash", Description: desc}, {Name: "Read"}}
+	if got := bashNamesSearchTools(plain); got[0].Description != desc {
+		t.Errorf("without the search tools: %q", got[0].Description)
+	}
+	with := append([]tools.Definition{{Name: "Glob"}, {Name: "Grep"}}, plain...)
+	got := bashNamesSearchTools(with)
+	if !strings.Contains(got[2].Description, "Avoid using this tool to run `find`, `grep`, `cat`, `head`, `tail`, `sed`, `awk`, or `echo` commands") {
+		t.Errorf("with the search tools: %q", got[2].Description)
+	}
+	if with[2].Description != desc {
+		t.Error("the caller's definitions were changed")
+	}
+	if d := withoutBashAvoidLine(got)[2].Description; d != "Bash\n- more" {
+		t.Errorf("auto-mode form: %q", d)
+	}
+	if got := bashNamesSearchTools(with[1:]); got[1].Description != desc {
+		t.Errorf("Grep alone: %q", got[1].Description)
+	}
+}

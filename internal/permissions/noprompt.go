@@ -115,8 +115,25 @@ func askMessage(q Query, v Verdict) string {
 	// Claude Code 2.1.351's print mode (-p) refuses such a call with its
 	// generic sentence (live 2026-12-17, D347-13: ask rules on Agent and
 	// on Bash(echo:*), in user and project settings).
+	if q.PrintMode && v.Reason == backgroundText && isShellTool(q.Effects) {
+		// A background job among several operations: the operations are
+		// named (Claude Code 2.1.358 -p, live, parity runs oddbg5 and
+		// oddbg7: `echo a | cat &`, `sleep 0.1 & echo a | wc -l`).
+		if why := operationsReason(q.Resource, false); why != approvalText {
+			return why
+		}
+	}
 	if genericReason(v.Reason) || (q.PrintMode && askRuleText(v.Reason)) {
-		if isShellTool(q.Effects) {
+		if isShellTool(q.Effects) && q.PrintMode && askRuleText(v.Reason) {
+			// An ask rule's command of several operations names them
+			// all; one operation gets the generic sentence (Claude Code
+			// 2.1.358 -p, live, parity run oddsettings/ask-bash: `ls
+			// /tmp >/dev/null && echo listed` and `echo ${FOO:-unset}
+			// one` under the ask rule Bash).
+			if why := operationsReason(q.Resource, true); why != approvalText {
+				return why
+			}
+		} else if isShellTool(q.Effects) {
 			// A variable the command expands comes first (Claude Code
 			// 2.1.351 -p, live: `touch /var/tmp/x; echo rc=$?` and
 			// `echo rc=$?` are refused with "A variable in this command
@@ -138,6 +155,19 @@ func askMessage(q Query, v Verdict) string {
 			if why := shellInsideWriteReason(q); why != "" {
 				return why
 			}
+			if q.PrintMode {
+				if why := uncheckedTextReason(q.Resource); why != "" {
+					return why
+				}
+				return operationsReason(q.Resource, false)
+			}
+		}
+		// A file's write or edit names the file (Claude Code 2.1.358 -p,
+		// live, parity runs oddkinds and oddsettings: Write and Edit
+		// alike are refused with "Claude requested permissions to write
+		// to <path>, but you haven't granted it yet.").
+		if (q.Tool == "Write" || q.Tool == "Edit") && resourceIsPath(q) && q.Path.Abs != "" {
+			return configText(q.Path.Abs)
 		}
 		return "sxh requested permissions to use " + q.Tool + ", but you haven't granted it yet."
 	}
@@ -174,4 +204,147 @@ func (s *Service) callWentThrough(sessionID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.refused, sessionID)
+}
+
+// What Claude Code 2.1.358's print mode (-p) tells the model about a
+// shell command it does not run without a rule (live, parity runs
+// oddkinds/*, 2026-12-29; before 2.1.358 the generic "requested
+// permissions to use Bash" sentence):
+//
+//   - one operation (`env`, `exit 3`, `python3 -c 'print(1)'`, `FOO=1
+//     echo x`, a command that does not exist): "This command requires
+//     approval";
+//   - several (`echo two; exit 3`, `ll notes.txt | wc -l`, `ulimit -n;
+//     umask`): "This Bash command contains multiple operations. The
+//     following part requires approval: exit 3", naming the operations
+//     that do not run by themselves ("parts require approval: ulimit
+//     -n, umask");
+//   - `true; (exit 7)`: groupReason; `echo "$(date)"`: quotedReason.
+const (
+	groupReason  = "A group of commands in parentheses or braces can't be checked before it runs"
+	quotedReason = "Quoted text in this command can't be checked before it runs"
+)
+
+// operationsReason is the sentence for a command of one or several
+// operations; all names every operation (an ask rule on the tool),
+// otherwise those that are not read-only.
+func operationsReason(cmd string, all bool) string {
+	parts := operations(cmd)
+	if len(parts) < 2 {
+		return approvalText
+	}
+	var need []string
+	for _, p := range parts {
+		if all || !ReadOnlyShellCommand(p) {
+			need = append(need, p)
+		}
+	}
+	switch len(need) {
+	case 0:
+		return approvalText
+	case 1:
+		return "This Bash command contains multiple operations. The following part requires approval: " + need[0]
+	}
+	return "This Bash command contains multiple operations. The following parts require approval: " + strings.Join(need, ", ")
+}
+
+// operations splits a command line as Claude Code 2.1.358's sentence
+// names its parts (live): on ; && || | and line ends outside quotes; a
+// single & stays in its part (`echo a | cat &` has the part "cat &",
+// `sleep 0.1 & echo a | wc -l` the part "sleep 0.1 & echo a"), and a
+// redirection is left out (`ls /tmp >/dev/null` is "ls /tmp").
+func operations(cmd string) []string {
+	var parts []string
+	var cur strings.Builder
+	flush := func() {
+		if t := strings.Join(strings.Fields(cur.String()), " "); t != "" {
+			parts = append(parts, t)
+		}
+		cur.Reset()
+	}
+	rs := []rune(cmd)
+	quote := rune(0)
+	for i := 0; i < len(rs); i++ {
+		c := rs[i]
+		switch {
+		case quote != 0:
+			cur.WriteRune(c)
+			if c == '\\' && quote == '"' && i+1 < len(rs) {
+				i++
+				cur.WriteRune(rs[i])
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\\' && i+1 < len(rs):
+			cur.WriteRune(c)
+			i++
+			cur.WriteRune(rs[i])
+		case c == '\'' || c == '"':
+			quote = c
+			cur.WriteRune(c)
+		case c == ';' || c == '\n':
+			flush()
+		case c == '|':
+			if i+1 < len(rs) && (rs[i+1] == '|' || rs[i+1] == '&') {
+				i++
+			}
+			flush()
+		case c == '&' && i+1 < len(rs) && rs[i+1] == '&':
+			i++
+			flush()
+		case c == '>' || c == '<':
+			// A redirection: its descriptor before it, its target after.
+			t := strings.TrimRight(cur.String(), "0123456789")
+			if strings.HasSuffix(t, " ") || t == "" {
+				cur.Reset()
+				cur.WriteString(t)
+			}
+			for i+1 < len(rs) && (rs[i+1] == '>' || rs[i+1] == '<' || rs[i+1] == '&' || rs[i+1] == ' ') {
+				i++
+			}
+			for i+1 < len(rs) && !strings.ContainsRune(" \t\n;|&", rs[i+1]) {
+				i++
+			}
+		default:
+			cur.WriteRune(c)
+		}
+	}
+	flush()
+	return parts
+}
+
+// uncheckedTextReason names a group in parentheses or braces, or a
+// command substitution inside double quotes ("" for neither).
+func uncheckedTextReason(cmd string) string {
+	quote := rune(0)
+	rs := []rune(cmd)
+	start := true // at the start of a command
+	for i := 0; i < len(rs); i++ {
+		c := rs[i]
+		switch {
+		case c == '\\' && quote != '\'':
+			i++
+			start = false
+		case quote == '\'':
+			if c == '\'' {
+				quote = 0
+			}
+		case quote == '"':
+			if c == '"' {
+				quote = 0
+			} else if c == '`' || (c == '$' && i+1 < len(rs) && rs[i+1] == '(') {
+				return quotedReason
+			}
+		case c == '\'' || c == '"':
+			quote = c
+			start = false
+		case c == '(' && start, c == '{' && start && i+1 < len(rs) && (rs[i+1] == ' ' || rs[i+1] == '\n'):
+			return groupReason
+		case c == ';' || c == '|' || c == '&' || c == '\n':
+			start = true
+		case c != ' ' && c != '\t':
+			start = false
+		}
+	}
+	return ""
 }

@@ -413,6 +413,7 @@ const bashAvoidLine = "\n- IMPORTANT: Avoid using this tool to run `cat`, `head`
 // request had it when the mode changes, in the subagents too (2.1.354,
 // live, zbp, zbr), so the prompt cache holds.
 func (m *AutoModeModule) bashText(ctx context.Context, info agent.TurnInfo, defs []tools.Definition) []tools.Definition {
+	defs = bashNamesSearchTools(defs)
 	if info.SessionID == "" || ccprompt.AutoModeBashParagraph(info.Model) == "" {
 		return defs
 	}
@@ -445,12 +446,42 @@ func (m *AutoModeModule) bashText(ctx context.Context, info agent.TurnInfo, defs
 	return withoutBashAvoidLine(defs)
 }
 
+// bashNamesSearchTools adds `find` and `grep` to the commands
+// bashAvoidLine names when the request offers the Glob and Grep tools.
+// Claude Code 2.1.358 offers them only when asked (--allowedTools naming
+// them; its search is otherwise in Bash) and its Bash text then reads
+// "Avoid using this tool to run `find`, `grep`, `cat`, …" (live, parity
+// runs oddbash, oddedit, oddread, oddsearch, oddtools against oddkinds,
+// 2026-12-29; with one of the two tools alone: not seen, left as is).
+func bashNamesSearchTools(defs []tools.Definition) []tools.Definition {
+	glob, grep, bash := false, false, -1
+	for i, d := range defs {
+		switch d.Name {
+		case "Glob":
+			glob = true
+		case "Grep":
+			grep = true
+		case "Bash":
+			bash = i
+		}
+	}
+	const from, to = "to run `cat`, `head`,", "to run `find`, `grep`, `cat`, `head`,"
+	if !glob || !grep || bash < 0 || !strings.Contains(defs[bash].Description, from) {
+		return defs
+	}
+	out := make([]tools.Definition, len(defs))
+	copy(out, defs)
+	out[bash].Description = strings.Replace(out[bash].Description, from, to, 1)
+	return out
+}
+
 func withoutBashAvoidLine(defs []tools.Definition) []tools.Definition {
 	out := make([]tools.Definition, len(defs))
 	copy(out, defs)
 	for i := range out {
 		if out[i].Name == "Bash" {
 			out[i].Description = strings.Replace(out[i].Description, bashAvoidLine, "", 1)
+			out[i].Description = strings.Replace(out[i].Description, strings.Replace(bashAvoidLine, "`cat`,", "`find`, `grep`, `cat`,", 1), "", 1)
 		}
 	}
 	return out

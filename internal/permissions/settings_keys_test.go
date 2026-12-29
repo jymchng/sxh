@@ -347,8 +347,10 @@ func TestPrintModeRefusalIsTheReason(t *testing.T) {
 	if err != nil || ok || reason != tools.Bare(want) {
 		t.Fatalf("refusal: %v %q %v", ok, reason, err)
 	}
+	// One operation with nothing to name: "This command requires
+	// approval" since Claude Code 2.1.358 (the generic sentence before).
 	req = newReq(map[string]string{configEntrypoint: entrypointPrint})
-	if _, reason, _ := svc.Check(ctx, req); reason != tools.BarePrefix+"sxh requested permissions to use Bash, but you haven't granted it yet." {
+	if _, reason, _ := svc.Check(ctx, req); reason != tools.BarePrefix+"This command requires approval" {
 		t.Fatalf("generic refusal: %q", reason)
 	}
 }
