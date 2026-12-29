@@ -1538,6 +1538,9 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())}
 	if t := ccDeniedReasonType(message); t != "" {
 		line["decision_reason_type"] = t
+		if why := ccDeniedReason(message, t); why != "" {
+			line["decision_reason"] = why
+		}
 	}
 	if p.hookAsk != "" {
 		// A PreToolUse hook's "ask" nobody could answer (live 2.1.358,
@@ -1568,10 +1571,33 @@ func ccDeniedReasonType(message string) string {
 		return "sandboxOverride"
 	case dontAskRefusal(message):
 		return "mode" // refused by dontAsk mode (live, sandbox/dis-dontask)
-	case strings.HasPrefix(message, "A variable ") && strings.HasSuffix(message, "in this command can't be checked before it runs"):
+	case strings.HasSuffix(message, " can't be checked before it runs"), message == "This command requires approval",
+		strings.HasPrefix(message, "Refusing to write ") && strings.Contains(message, " it is a symbolic link."):
+		// 2.1.358 (live, full parity run of 2026-12-29: oddkinds,
+		// oddbash, oddedit): a variable, a brace pattern, a group, quoted
+		// text; the one-operation sentence; a write through a link.
 		return "other"
+	case strings.HasPrefix(message, "This Bash command contains multiple operations. "):
+		return "subcommandResults"
+	case strings.HasPrefix(message, "This command uses `&` to keep running in the background, "),
+		strings.Contains(message, " requested permissions to edit ") && strings.HasSuffix(message, " which is a sensitive file."):
+		return "safetyCheck"
 	}
 	return ""
+}
+
+// ccDeniedReason is the decision_reason beside decision_reason_type t:
+// the message itself for "other" and "safetyCheck" (a write through a
+// link has its own words), none for the other types (Claude Code
+// 2.1.358, same runs).
+func ccDeniedReason(message, t string) string {
+	switch {
+	case t != "other" && t != "safetyCheck":
+		return ""
+	case strings.HasPrefix(message, "Refusing to write "):
+		return "Write target is a symbolic link"
+	}
+	return message
 }
 
 // ccReadReason is the permission_decision reason_type of a read-only

@@ -78,6 +78,25 @@ func TestSandboxPrintShapes(t *testing.T) {
 			t.Errorf("%q: decision_reason_type %q, want %q", msg, got, want)
 		}
 	}
+	// OWN-122, 2.1.358 (full parity run of 2026-12-29): the type and the
+	// reason of the other refusals.
+	for _, c := range []struct{ msg, typ, why string }{
+		{"This command requires approval", "other", "This command requires approval"},
+		{"Quoted text in this command can't be checked before it runs", "other", "Quoted text in this command can't be checked before it runs"},
+		{"A group of commands in parentheses or braces can't be checked before it runs", "other", "A group of commands in parentheses or braces can't be checked before it runs"},
+		{"A variable in this command can't be checked before it runs", "other", "A variable in this command can't be checked before it runs"},
+		{"Refusing to write /w/l: it is a symbolic link. Write to the link's target path instead: /w/t", "other", "Write target is a symbolic link"},
+		{"This Bash command contains multiple operations. The following part requires approval: exit 3", "subcommandResults", ""},
+		{"This command uses `&` to keep running in the background, where it can't be checked. Approve only if you trust it.", "safetyCheck", "This command uses `&` to keep running in the background, where it can't be checked. Approve only if you trust it."},
+		{"sxh requested permissions to edit /w/.git/config which is a sensitive file.", "safetyCheck", "sxh requested permissions to edit /w/.git/config which is a sensitive file."},
+		{"sxh requested permissions to write to /w/new.txt, but you haven't granted it yet.", "", ""},
+		{"Run outside of the sandbox", "sandboxOverride", ""},
+	} {
+		typ := ccDeniedReasonType(c.msg)
+		if why := ccDeniedReason(c.msg, typ); typ != c.typ || why != c.why {
+			t.Errorf("%q: type %q reason %q, want %q %q", c.msg, typ, why, c.typ, c.why)
+		}
+	}
 	// The proxy's refusals are the command's stderr.
 	block := "<sandbox_violations>\ndeny network-outbound example.org:80 (user denied)\n</sandbox_violations>"
 	res := ccToolUseResult("Bash", json.RawMessage(`{"command":"curl http://example.org/"}`), "Connection blocked by network allowlist\n"+block).(map[string]any)
