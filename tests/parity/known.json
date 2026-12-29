@@ -357,23 +357,14 @@
   "location": "internal/permissions, internal/application/automode.go"
  },
  {
-  "id": "a-plan-mode-gateway",
-  "class": "a",
+  "id": "b-plan-mode-gateway",
+  "class": "b",
   "run": "^oddsettings/mode-plan",
   "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\.permission_denials\\[\\d+\\]\\.auto_mode_unchecked)$",
   "title": "oddsettings/mode-plan: a shell command plan mode itself refuses in sxh",
-  "note": "`echo ${FOO:-unset} one` in plan mode: Claude Code hands every command that is not read-only to auto mode's check (behind the stub: \"Auto mode is unavailable: …\", auto_mode_unchecked no_check_in_session). sxh refuses a command it cannot read as harmless with plan mode's own sentence and asks no check (\"plan mode: Bash is not allowed while planning; …\", no auto_mode_unchecked). Not changed: to match, sxh would hand the command to its classifier, which could then allow in plan mode what sxh refuses today; sxh stays the stricter one (knowledge 04).",
+  "note": "`echo ${FOO:-unset} one` in plan mode: Claude Code hands every command that is not read-only to auto mode's check (behind the stub: \"Auto mode is unavailable: …\", auto_mode_unchecked no_check_in_session). sxh refuses a command it cannot read as harmless with plan mode's own sentence and asks no check (\"plan mode: Bash is not allowed while planning; …\", no auto_mode_unchecked). Not changed: to match, sxh would hand the command to its classifier, which could then allow in plan mode what sxh refuses today; sxh stays the stricter one (knowledge 04). Kept by the integration owner: matching would let plan mode run what it refuses now.",
   "location": "internal/permissions, internal/application/automode.go",
   "sxh": "^(denied by permission policy: plan mode: Bash is not allowed while planning|<absent>$)"
- },
- {
-  "id": "a-sdk-message-blocks-sdk",
-  "class": "a",
-  "run": "^(sdk/cron)\\.",
-  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content)$",
-  "title": "sdk/cron: the CronCreate result says where the job lives",
-  "note": "sxh says \"Session-only (not kept across a restart, dies when sxh-daemon exits)\" where Claude Code says \"Session-only (not written to disk, dies when Claude exits)\": sxh's session-only jobs are records in the daemon's store that end when it restarts, so Claude Code's words would be untrue of it (docs/differences-from-cc.md §8, \"Session-only cron jobs\": a recorded difference, without an owner decision of its own). The job's id and the next run's minute are no longer compared (tests/parity/normalize.go).",
-  "location": "internal/tools/builtin/cron.go"
  },
  {
   "id": "c-job-output-race",
@@ -394,13 +385,14 @@
   "location": "internal/application/budget_notice.go"
  },
  {
-  "id": "a-sdk-stream-messages-sdk",
-  "class": "a",
-  "run": "^(sdk/(cron|requeue))\\.",
-  "field": "^(stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.id|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.input|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.name|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.text|stdout\\[stream_event#\\d+\\]\\.event\\.content_block\\.type|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.partial_json|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.stop_reason|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.text|stdout\\[stream_event#\\d+\\]\\.event\\.delta\\.type|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content)$",
-  "title": "SDK runs: partial events of a response that is only a tool call; CronCreate's sentence",
-  "note": "requeue: sxh writes no partial events (stream_event) for a response that is only a tool call, so its first events are those of the text that follows. cron: the sentence the model reads of a session-only task (\"not written to disk, dies when Claude exits\" in Claude Code, \"not kept across a restart, dies when sxh-daemon exits\" in sxh), with the random task id. Fixed in round 6 and gone from here: tool_use_meta on an MCP tool's call and its result as a list of blocks, the tool_use_result of AskUserQuestion and CronCreate, their tool_result_meta (parts, permission_decision), noOutputExpected.",
-  "location": "see the note"
+  "id": "b-cron-session-only",
+  "class": "b",
+  "run": "^sdk/cron\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content)$",
+  "sxh": "Session-only \\(not kept across a restart, dies when",
+  "title": "CronCreate's result says where a session-only job lives",
+  "note": "Claude Code says \"not written to disk, dies when Claude exits\"; sxh's session-only jobs are records in the daemon's store that end when it restarts, so those words would be untrue (docs/differences-from-cc.md, \"Session-only cron jobs\"). Kept by the integration owner.",
+  "location": "internal/tools/builtin/cron.go"
  },
  {
   "id": "b-attribution-shift-mentions",
@@ -1056,15 +1048,6 @@
   "title": "oddorder: which of two calls that run at the same time ends first",
   "note": "As c-parallel-order. Claude Code 2.1.358 gave the results of [Read, Read, Read], [Read, NoSuchTool, Read], [Read, Read, NoSuchTool] and [Bash echo, NoSuchTool, Bash echo] in another order from one run to the next (three harness runs of 2026-12-29: 02,03,01 then 03,02,01 for three Reads; 02,03,01 then 02,01,03 for Read, NoSuchTool, Read). What does not change, and sxh matches: the result of the call that names no tool comes first, before the next call's line (TestImmediateResultsComeBeforeTheNextCall).",
   "location": "internal/runtime/agent/loop.go immediateCalls, nextFinished"
- },
- {
-  "id": "a-stream-messages-oddorder",
-  "class": "a",
-  "run": "^oddorder/",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result(\\.noOutputExpected)?)$",
-  "title": "oddorder: noOutputExpected of `touch`, and the tool_use_result of an input the schema refuses",
-  "note": "Not about order; the same two differences as a-stream-messages-oddkinds (tool_use_result.noOutputExpected is true in Claude Code for `touch x`, false in sxh) and a-stream-messages-oddbash (the validator's issue list behind \"InputValidationError: \" in Claude Code, the model's sentence in sxh), seen in the scenario added for the order of results. Fields inside tool results: outside the order round's area (OWN-122, 2026-12-29).",
-  "location": "cmd/sxh/headless_cc.go ccToolUseResult"
  },
  {
   "id": "c-hook-async-when",

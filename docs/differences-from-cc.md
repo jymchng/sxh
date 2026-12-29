@@ -536,6 +536,10 @@ commit stamp counts as a development build and never updates itself
     with `--dangerously-skip-permissions` or
     `--allow-dangerously-skip-permissions`, or entered bypass mode once.
     Plan mode still denies writes there.
+  - **A command plan mode cannot read as harmless** is refused with plan
+    mode's own sentence. Claude Code 2.1.358 hands it to auto mode's
+    check, which may let it run (kept by the integration owner,
+    2026-12-29; harness `b-plan-mode-gateway`).
 - **The command sandbox** applies the keys of Claude Code's sandbox
   settings ([protocol/sandbox.md](protocol/sandbox.md#configuration)).
   It differs in the following ways:

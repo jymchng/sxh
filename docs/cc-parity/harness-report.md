@@ -860,7 +860,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
 ### oddsettings/mode-plan: a shell command in plan mode behind a gateway
 
-- Id: `a-plan-mode-gateway`
+- Id: `b-plan-mode-gateway`
 - Location: internal/permissions, internal/application/automode.go
 - Claude Code hands a shell command in plan mode to auto mode's check, which the stub (a gateway) does not pass through: "Auto mode is unavailable: its safety check does not run for this session, so Bash was not run. …", permission_denials with auto_mode_unchecked, and the errors of the result. sxh answers with plan mode's own sentence or its own classifier's refusal; its check is two requests of its own (count[unmatched], and their tokens in the usage). Not changed: seen behind a gateway only (knowledge 04, round 5).
 - Runs (1): `oddsettings/mode-plan.json`
