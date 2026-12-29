@@ -306,7 +306,8 @@ reached · /compact or /clear to continue`.
 
 #### Background summary
 
-With `precomputeCompactionEnabled` (default true, only while automatic
+With `precomputeCompactionEnabled` true (not set: none, as Claude Code
+2.1.358 starts none when no feature flag service answers; only while automatic
 compaction is on; feature `precomputed_compaction`), once the context
 reaches 80% of the effective window (or the threshold, when that is
 lower) the daemon writes the summary of the conversation so far in the

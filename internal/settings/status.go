@@ -245,7 +245,7 @@ var statusTable = map[string]keyStatus{
 
 	// Compaction, memory, checkpoints.
 	"autoCompactEnabled":          applied("false turns off automatic compaction (the session's auto_compact wins); /compact still works."),
-	"precomputeCompactionEnabled": applied("From 80% of the effective window the summary is written in the background and used at the threshold (auto-compact on, configured window of at least 200000)."),
+	"precomputeCompactionEnabled": applied("When true, from 80% of the effective window the summary is written in the background and used at the threshold (auto-compact on, configured window of at least 200000). Not set: no background summary, as Claude Code 2.1.358 starts none when no feature flag service answers."),
 	"precomputeArmTokens":         stored(whyHostOnly),
 	"autoCompactRaisedForLoad":    applied("Read and no longer needed (OWN-051; Claude Code 2.1.358, live): the window of a 1M model that nobody configured (400000 tokens) is raised to twice what loads with every request plus the compaction buffer and the answer's room, when that load is over half of its threshold, whatever this key says and in any session; a window set with autoCompactWindow or CLAUDE_CODE_AUTO_COMPACT_WINDOW is never raised. /context shows the raise."),
 	"autoCompactOfferAnswer":      stored(whyHostOnly),

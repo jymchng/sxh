@@ -304,7 +304,14 @@ func (m *Module) policyFor(ctx context.Context, sess *session.Session, provider,
 		p.Source = "auto"
 	}
 	p.Enforced = p.Source != "auto"
-	if p.Enabled && boolSetting(snap, settings.KeyPrecomputeCompaction, true) &&
+	// The background summary is not started unless the settings ask for
+	// it: Claude Code 2.1.358 starts none before the threshold under the
+	// stub, in print mode and in the terminal, at 150000 of 200000
+	// tokens and at 320000 of 400000 (live, probes u1, u2, t1, t8, p1,
+	// q2; its gate tengu_amber_rokovoko is not readable in the binary
+	// and no flag service answers offline). sxh has no such gate:
+	// `precomputeCompactionEnabled: true` stands for it.
+	if p.Enabled && boolSetting(snap, settings.KeyPrecomputeCompaction, false) &&
 		(p.Configured == 0 || window >= precomputeMinWindow) {
 		arm := p.Effective - int64(math.Round(float64(p.Effective)*precomputeFraction))
 		if arm > p.Threshold {

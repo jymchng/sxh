@@ -163,17 +163,18 @@ func summaryCalls(f *fake.Fake) int {
 // precomputeCompactionEnabled: once the context reaches 80% of the
 // effective window the summary is written in the background; the
 // compaction at the threshold uses it (precomputed: true) and keeps
-// what came after it. Off, the summary is written at the threshold and
-// covers everything before the running turn.
+// what came after it. Off, and when the settings do not say (Claude
+// Code 2.1.358 starts none, live; COMPACT-30), the summary is written
+// at the threshold and covers everything before the running turn.
 func TestL3PrecomputedCompaction(t *testing.T) {
-	for _, on := range []bool{true, false} {
-		name := "on"
-		if !on {
-			name = "off"
-		}
+	for _, name := range []string{"on", "off", "unset"} {
+		on := name == "on"
 		t.Run(name, func(t *testing.T) {
 			settings := `{"autoCompactWindow": 250000}`
-			if !on {
+			switch name {
+			case "on":
+				settings = `{"autoCompactWindow": 250000, "precomputeCompactionEnabled": true}`
+			case "off":
 				settings = `{"autoCompactWindow": 250000, "precomputeCompactionEnabled": false}`
 			}
 			e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
