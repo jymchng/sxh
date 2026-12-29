@@ -178,11 +178,28 @@ func (m *Module) roughTokens(cs *agent.CallState) int64 {
 		// The response itself is in the usage (its output tokens).
 		used, msgs = a.last.total, msgs[a.last.messages+1:]
 	}
-	var bytes int64
+	return used + coarseTokens(msgs)
+}
+
+// coarseTokens is Claude Code's coarse count of messages: a token for
+// four bytes of each text, call and result, each rounded on its own, a
+// notice counted as the <system-reminder> text it is
+// (compact_boundary's pre_tokens and post_tokens, live 2.1.358: 159480
+// for a usage of 140010, a 77790-byte result and the 86-byte tokens-left
+// reminder after it; 2704 for six texts of 443, 1880, 6552, 846, 167
+// and 923 bytes).
+func coarseTokens(msgs []providers.Message) int64 {
+	var n int64
 	for _, msg := range msgs {
-		bytes += messageBytes(msg)
+		for _, b := range msg.Blocks {
+			size := messageBytes(providers.Message{Role: msg.Role, Blocks: []providers.ContentBlock{b}})
+			if tb, ok := b.(providers.TextBlock); ok && tb.Text != "" && msg.Role == providers.RoleSystem {
+				size += reminderWrap
+			}
+			n += (size + 2) / 4
+		}
 	}
-	return used + (bytes+3)/4
+	return n
 }
 
 // messageBytes is the size of a message's texts, calls and results; an
@@ -297,7 +314,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 		"tokens": current, "threshold": pol.Threshold, "after_call_id": lastResult(cs),
 	})
 	c := Compaction{
-		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: current, TokensEstimated: !calibrated,
+		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: current, TokensEstimated: !calibrated, PreTokens: m.roughTokens(cs),
 		Automatic: true, Scope: ScopeAll,
 		NoResume: cs.Iteration <= 1, Refill: refills > 0,
 	}

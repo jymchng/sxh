@@ -429,6 +429,20 @@ items: `session.compaction_failed` with the payload of
 `session.compacting {phase: "failed"}` (feature
 `compaction_failed_event`); the live event then has `stored: true`.
 
+Feature `compacted_coarse_tokens` (OWN-122; Claude Code 2.1.358, live):
+`session.compacted` of an automatic compaction made for a model call,
+and its compaction item, carry `pre_tokens` and `post_tokens`, Claude
+Code's own figures of `compact_boundary`: the last response's usage plus
+a token for four bytes of each text, call and result after it (each
+rounded on its own, a notice counted with its `<system-reminder>` tags),
+and the same count of what is left: the summary, the kept messages and
+the notices told again (not the date, not the tokens left).
+`tokens_before` and `tokens_after` stay sxh's estimates. Print mode
+writes them, adds up `cumulative_dropped_tokens` over the run, and names
+the kept messages by the uuid of their lines (`preserved_segment`,
+`preserved_messages`), which it reads off the items between
+`through_seq` and the compaction item.
+
 Feature `context_window_raised` (OWN-122; Claude Code 2.1.358, live):
 the stored event `session.context_window_raised {session_id, turn_id,
 from_window, to_window}` is sent before the first model call that would

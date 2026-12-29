@@ -375,7 +375,10 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	if after, err := m.svc.ConversationList(ctx, sessionID, c.ThroughSeq, 1); err == nil && len(after) > 0 {
 		c.Kept = true
 	}
-	c.TokensAfter = m.estimateAfter(ctx, sessionID, c)
+	c.TokensAfter, c.PostTokens = m.estimateAfter(ctx, sessionID, c)
+	if c.PreTokens == 0 {
+		c.PostTokens = 0 // no coarse count before: none after
+	}
 	item, err := NewCompactionItem(sessionID, turnID, c)
 	if err != nil {
 		return nil, err
@@ -385,6 +388,10 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 		"from_seq": c.FromSeq, "through_seq": c.ThroughSeq,
 		"tokens_before": c.TokensBefore, "tokens_after": c.TokensAfter, "tokens_estimated": c.TokensEstimated,
 		"automatic": c.Automatic, "scope": c.Scope,
+	}
+	if c.PreTokens > 0 {
+		// Claude Code's own figures (feature "compacted_coarse_tokens").
+		compacted["pre_tokens"], compacted["post_tokens"] = c.PreTokens, c.PostTokens
 	}
 	if c.AnchorTurnID != "" {
 		compacted["anchor_turn_id"] = c.AnchorTurnID
@@ -543,14 +550,19 @@ func (m *Module) shapeFork(ctx context.Context, sessionID, provider string, r *p
 // Code 2.1.351's postTokens (captured), the messages after the
 // compaction (the summary and what is announced again after it),
 // without the system prompt and the tools.
-func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compaction) int64 {
+//
+// coarse is the same in Claude Code's coarse count (coarseTokens),
+// without the tokens-left reminder of the first request, which is not
+// told again: compact_boundary's post_tokens of 2.1.358 (live, probes
+// k1 to k4 of 2026-12-29).
+func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compaction) (estimate, coarse int64) {
 	visible, err := m.hist.VisibleTx(ctx, m.svc.DB().SQL(), sessionID)
 	if err != nil {
-		return 0
+		return 0, 0
 	}
 	fakeItem, err := NewCompactionItem(sessionID, "", c)
 	if err != nil {
-		return 0
+		return 0, 0
 	}
 	last := int64(0)
 	if len(visible) > 0 {
@@ -567,7 +579,7 @@ func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compacti
 	// attachments right after the summary and counts them: the deferred
 	// tools, agent and skill listings, the environment and the model;
 	// the date comes with the next prompt).
-	notices := map[string]int64{}
+	notices, bytes := map[string]int64{}, map[string]int64{}
 	for _, it := range visible {
 		if it.Type != conversation.APISystem || kept[it.Seq] {
 			continue
@@ -576,16 +588,27 @@ func (m *Module) estimateAfter(ctx context.Context, sessionID string, c Compacti
 			Kind string `json:"kind"`
 			Text string `json:"text"`
 		}
-		if json.Unmarshal(it.Content, &n) != nil || n.Text == "" || n.Kind == "date" {
+		if json.Unmarshal(it.Content, &n) != nil || n.Text == "" || n.Kind == "" {
+			continue
+		}
+		if n.Kind == "date" {
 			continue
 		}
 		notices[n.Kind] = EstimateText(n.Text) // the latest of each kind
+		if n.Kind != application.ContextSourceTokensReminder {
+			bytes[n.Kind] = (int64(len(n.Text)) + reminderWrap + 2) / 4
+		}
 	}
-	total := EstimateMessages(m.svc.HistoryMessages(view))
+	msgs := m.svc.HistoryMessages(view)
+	total := EstimateMessages(msgs)
 	for _, n := range notices {
 		total += n
 	}
-	return total
+	var again int64
+	for _, n := range bytes {
+		again += n
+	}
+	return total, coarseTokens(msgs) + again
 }
 
 // contextSize returns the best figure for the session's current context:

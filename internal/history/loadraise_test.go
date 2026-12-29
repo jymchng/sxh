@@ -3,6 +3,7 @@ package history
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/providers"
@@ -43,11 +44,14 @@ func TestRaiseForLoad(t *testing.T) {
 	// The load is measured on a model call: prompt minus conversation.
 	msgs := []providers.Message{
 		{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "CLAUDE.md contents"}, providers.TextBlock{Text: "hello"}}},
-		{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "skills listing"}}},
+		{Role: providers.RoleSystem, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "The following skills are available for use with the Skill tool:\n- x"}}},
 	}
 	cs := &agent.CallState{TurnInfo: agent.TurnInfo{SessionID: "s"}, Request: &providers.Request{Model: model, Messages: msgs}, Dynamic: []string{"CLAUDE.md contents"}}
 	m.trackLoad(cs, 200000)
-	conv := EstimateMessage(providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: "hello"}}})
+	// "hello": two quarter-tokens and a third more (Claude Code's count
+	// for the load, TestConversationTokensAsClaudeCode); the listing and
+	// the instructions are load.
+	conv := int64(3)
 	if got := m.loads["s"]; got.minPrompt != 200000 || got.load != 200000-conv {
 		t.Fatalf("track = %+v (conversation %d)", got, conv)
 	}
@@ -119,5 +123,50 @@ func TestRaiseToTell(t *testing.T) {
 	}
 	if m.raiseToTell("s", compactPolicy{Configured: 400000}, 410000) {
 		t.Error("told without a raise")
+	}
+}
+
+// OWN-122, COMPACT-30: the conversation's part of a request, for the
+// load, is counted as Claude Code 2.1.358 counts it (live, probes a1 to
+// e4 of 2026-12-29): a third of a token a character of the prompts, the
+// tool calls, the tool results and the notices that are not listings.
+func TestConversationTokensAsClaudeCode(t *testing.T) {
+	text := func(role providers.Role, parts ...string) providers.Message {
+		m := providers.Message{Role: role}
+		for _, p := range parts {
+			m.Blocks = append(m.Blocks, providers.TextBlock{Text: p})
+		}
+		return m
+	}
+	env := "# Environment\n" + strings.Repeat("e", 795)
+	model := "You are powered by the model named " + strings.Repeat("m", 92)
+	date := "Today's date is 2026-12-29."
+	first := []providers.Message{
+		text(providers.RoleUser, "instructions", "parity a2: go"),
+		text(providers.RoleSystem, env, model,
+			"The following deferred tools are now available via ToolSearch. "+strings.Repeat("d", 300),
+			"Available agent types for the Agent tool:\n"+strings.Repeat("a", 1500),
+			"The following skills are available for use with the Skill tool:\n"+strings.Repeat("s", 6000), date),
+	}
+	// Claude Code: 361 tokens (a raised window of 632.3k after a first
+	// response of 300000 tokens: 2·(300000−361)+33000).
+	got := conversationTokens(first, []string{"instructions"})
+	if got < 355 || got > 368 {
+		t.Errorf("first request: %d tokens, want about 361", got)
+	}
+	if raised := 2*(300000-got) + 33000; raised < 632250 || raised >= 632350 {
+		t.Errorf("raised window %d: not 632.3k", raised)
+	}
+	// A tool call and its result: a third of their characters (6019
+	// and 6001 characters: 624.3k).
+	round := append(append([]providers.Message(nil), first...),
+		providers.Message{Role: providers.RoleAssistant, Blocks: []providers.ContentBlock{providers.ToolUseBlock{Name: "Bash", Input: []byte(`{"command":"echo ` + strings.Repeat("y", 6000) + `"}`)}}},
+		providers.Message{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{Content: strings.Repeat("y", 6000) + "\n"}}})
+	if raised := 2*(300000-conversationTokens(round, []string{"instructions"})) + 33000; raised < 624250 || raised >= 624350 {
+		t.Errorf("raised window with a round %d: not 624.3k", raised)
+	}
+	// The summary of a compaction is load.
+	if n := conversationTokens([]providers.Message{text(providers.RoleUser, summaryPreamble+" x")}, nil); n != 0 {
+		t.Errorf("summary counted: %d", n)
 	}
 }

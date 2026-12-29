@@ -536,6 +536,12 @@
       }
      }
     ]
+   },
+   "settings": {
+    "attribution": {
+     "commit": "",
+     "pr": ""
+    }
    }
   }
  ]

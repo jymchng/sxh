@@ -46,5 +46,8 @@ scenario = {
     "script": {"rules": []},
     "variants": [{"name": n, "prompt": "parity autocompact %s: go" % n, "args": a, "script": script(n, c, s)} for n, a, c, s in V],
 }
+# The raised window is twice the load plus 33000, and Claude Code's attribution reminder,
+# which sxh does not send (owner decision), is 193 tokens of conversation: without it both say 632.3k.
+[v for v in scenario["variants"] if v["name"] == "raised"][0]["settings"] = {"attribution": {"commit": "", "pr": ""}}
 json.dump(scenario, open(sys.argv[1] + "/autocompact.json", "w"), indent=1)
 open(sys.argv[1] + "/autocompact.json", "a").write("\n")

@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/event"
@@ -128,31 +129,69 @@ func (m *Module) raiseToTell(sessionID string, pol compactPolicy, current int64)
 	return true
 }
 
-// conversationTokens estimates the conversation's part of a request's
-// messages: the mid-conversation system messages (the notices), the
-// compaction summary and the user-context blocks are load.
+// conversationTokens counts the conversation's part of a request's
+// messages as Claude Code 2.1.358 counts it for the load (live,
+// 2026-12-29, sixteen probes that read the raised window off its
+// "Raised this conversation's auto-compact window …" line): a third of a
+// token for each character (a quarter, and a third more), of
+//
+//   - the prompts, the tool calls (name and input) and the tool results:
+//     a prompt 30001 characters longer lowers the raised window by
+//     20000, a 13893-character result by 9300;
+//   - the notices that are not listings, each as its <system-reminder>
+//     text: the environment, the model and the date (361 tokens with a
+//     13-character prompt; 21 fewer with CLAUDE_CODE_DISABLE_CURRENT_DATE),
+//     and Claude Code's attribution reminder, which sxh does not send.
+//
+// Not counted: the listings of deferred tools, agent types and skills
+// (a longer agent listing and `--tools Bash,Read` change nothing), the
+// instruction files and the system prompt (dynamic), and a compaction's
+// summary.
 func conversationTokens(msgs []providers.Message, dynamic []string) int64 {
 	dyn := map[string]bool{}
 	for _, d := range dynamic {
 		dyn[d] = true
 	}
-	var n int64
+	var quarters int64
+	add := func(chars int) { quarters += int64(chars+3) / 4 }
 	for _, msg := range msgs {
-		if msg.Role == providers.RoleSystem {
-			continue
-		}
-		kept := providers.Message{Role: msg.Role}
 		for _, b := range msg.Blocks {
-			if tb, ok := b.(providers.TextBlock); ok && (dyn[tb.Text] || strings.HasPrefix(tb.Text, summaryPreamble)) {
-				continue
+			switch v := b.(type) {
+			case providers.TextBlock:
+				switch {
+				case dyn[v.Text] || strings.HasPrefix(v.Text, summaryPreamble):
+				case msg.Role == providers.RoleSystem:
+					if !listingNotice(v.Text) {
+						add(utf8.RuneCountInString(v.Text) + reminderWrap)
+					}
+				default:
+					add(utf8.RuneCountInString(v.Text))
+				}
+			case providers.ToolUseBlock:
+				add(utf8.RuneCountInString(v.Name) + utf8.RuneCount(v.Input))
+			case providers.ToolResultBlock:
+				add(utf8.RuneCountInString(v.Content))
+			default:
+				quarters += EstimateMessage(providers.Message{Role: msg.Role, Blocks: []providers.ContentBlock{b}}) * 3 / 4
 			}
-			kept.Blocks = append(kept.Blocks, b)
-		}
-		if len(kept.Blocks) > 0 {
-			n += EstimateMessage(kept)
 		}
 	}
-	return n
+	return (quarters*4 + 2) / 3
+}
+
+// reminderWrap is the length of "<system-reminder>\n" (18) and
+// "\n</system-reminder>" around a notice.
+const reminderWrap = 37
+
+// listingNotice reports a notice that lists what the session offers
+// (deferred tools, agent types, skills): load, not conversation.
+func listingNotice(text string) bool {
+	for _, p := range []string{"The following deferred tools are now available", "Available agent types for the Agent tool:", "The following skills are available"} {
+		if strings.HasPrefix(text, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // raiseForLoad returns the raised window of a policy (0: none). window
