@@ -818,6 +818,15 @@ func (h *Hub) SetOverview(entries []Entry, err string, at time.Time, fallback bo
 				}
 			}
 		}
+		if old := h.entries[e.SessionID]; old != nil && old.ShellJob {
+			// A job this view started stays a job: an overview read
+			// while the daemon was still starting it (the session
+			// made, the job not yet marked) does not say so, and Enter
+			// on its row then opened the session instead of the job's
+			// output (TestHubJobOutputViewLikeClaudeCode on a busy
+			// machine).
+			e.ShellJob = true
+		}
 		next[e.SessionID] = &e
 	}
 	for id, t := range h.starting {

@@ -225,3 +225,18 @@ func TestEarlierMovedSessionStillAwaits(t *testing.T) {
 		t.Fatalf("a session that went on since its move is not under Completed:\n%s", out)
 	}
 }
+
+// A `!` job started from the view stays a job when an overview read
+// during its start lists its session without the job mark: Enter opens
+// the job's output, not the session.
+func TestDispatchedJobStaysAJob(t *testing.T) {
+	h, e := newHub(Options{Terminal: true})
+	h.Dispatched("job", "read x; echo…", t0, "read x; echo got $x")
+	h.DispatchedJob("job")
+	list := append(entries(), Entry{SessionID: "job", Name: "read x; echo…", Status: StatusRunning, CreatedAt: t0, LastActivityAt: t0})
+	h.SetOverview(list, "", t0, false)
+	h.selectKey("job")
+	if m, ok := find[OpenJobIntent](kx(h, e, "enter")); !ok || m.SessionID != "job" {
+		t.Fatalf("enter on the job's row: %#v", m)
+	}
+}
