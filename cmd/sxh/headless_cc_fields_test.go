@@ -16,7 +16,7 @@ func asJSON(t *testing.T, v any) string {
 	return string(b)
 }
 
-// OUT-64: a Read's tool_use_result as Claude Code 2.1.358 writes it
+// HEAD-44: a Read's tool_use_result as Claude Code 2.1.358 writes it
 // (live, parity runs oddread, oddedit2, readbig).
 func TestCCReadResultFields(t *testing.T) {
 	read := func(out, content string) map[string]any {
@@ -66,7 +66,7 @@ func TestCCReadResultFields(t *testing.T) {
 	}
 }
 
-// OUT-64: Bash and NotebookEdit result fields (parity runs oddbash2,
+// HEAD-44: Bash and NotebookEdit result fields (parity runs oddbash2,
 // oddedit2, sandbox/dis-allowed, oddtools).
 func TestCCBashAndNotebookResultFields(t *testing.T) {
 	bash := func(input, content string) map[string]any {
@@ -96,7 +96,7 @@ func TestCCBashAndNotebookResultFields(t *testing.T) {
 	}
 }
 
-// OUT-64: tool_result_meta of a refused Read and of allowed calls
+// HEAD-44: tool_result_meta of a refused Read and of allowed calls
 // (parity runs readbig, oddread2, oddbg3, oddhooks).
 func TestCCResultMetaFields(t *testing.T) {
 	meta := map[string]any{"id": "t1"}
@@ -141,7 +141,7 @@ func TestCCResultMetaFields(t *testing.T) {
 	}
 }
 
-// OUT-64: tool_use_meta of a call (parity runs sdk/mcp, mcphang/search,
+// HEAD-44: tool_use_meta of a call (parity runs sdk/mcp, mcphang/search,
 // oddtools).
 func TestCCToolUseMeta(t *testing.T) {
 	known := map[string]bool{"Read": true, "Bash": true, "mcp__calc__add": true}
@@ -164,7 +164,7 @@ func TestCCToolUseMeta(t *testing.T) {
 	}
 }
 
-// OUT-64: the results of ToolSearch, SendMessage, CronCreate and
+// HEAD-44: the results of ToolSearch, SendMessage, CronCreate and
 // AskUserQuestion (parity runs oddtools, mcphang/search, sdk/cron,
 // sdk/question, sdk/unanswered).
 func TestCCToolResultObjects(t *testing.T) {

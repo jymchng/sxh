@@ -130,7 +130,7 @@ func TestCoerceWorkflowArgs(t *testing.T) {
 	}
 }
 
-// OUT-12: the validator's own list of issues beside the sentences, as
+// HEAD-44: the validator's own list of issues beside the sentences, as
 // Claude Code 2.1.358's stream-json writes it in tool_use_result (live,
 // parity runs oddread, oddbash and oddsearch): parameters in the
 // schema's order, then the unknown keys in the input's order.

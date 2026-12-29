@@ -214,7 +214,7 @@ func TestExecutorPreviewEventAndDeniedData(t *testing.T) {
 	}
 }
 
-// OUT-64: what a result says of its call for print mode's
+// HEAD-44: what a result says of its call for print mode's
 // tool_result_meta: a command whose parts each have a rule
 // (allowed_by rule_parts: Claude Code's subcommandResults), a call a
 // PreToolUse hook allowed, where a rule allows it too (hook), an input
