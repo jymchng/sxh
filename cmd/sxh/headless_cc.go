@@ -3189,20 +3189,22 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 		} `json:"edit"`
 		// OldNewline: whether the file ended in a newline before (a
 		// Write; an Edit keeps the file's ending).
-		OldNewline *bool `json:"old_newline"`
 		// Unseen, Nearby: an Edit of a file the session had not seen,
 		// and the lines its result lists (absent: none are listed).
-		Unseen bool    `json:"unseen"`
-		Nearby *string `json:"nearby"`
+		Change struct {
+			OldNewline *bool   `json:"old_newline"`
+			Unseen     bool    `json:"unseen"`
+			Nearby     *string `json:"nearby"`
+		} `json:"file_change"`
 	}
 	if json.Unmarshal(content, &c) != nil {
 		return
 	}
-	if c.Unseen {
+	if c.Change.Unseen {
 		// Claude Code 2.1.358 (live, parity runs oddedit, oddedit2).
 		res["contentNotInModelContext"] = true
-		if c.Nearby != nil {
-			res["nearbyLines"] = *c.Nearby
+		if c.Change.Nearby != nil {
+			res["nearbyLines"] = *c.Change.Nearby
 		}
 	}
 	if c.Edit == nil || len(c.Edit.Hunks) == 0 {
@@ -3240,8 +3242,8 @@ func ccEditPatch(res map[string]any, content json.RawMessage) {
 	}
 	original := strings.Join(oldLines, "\n")
 	trailingNow := trailing
-	if c.OldNewline != nil {
-		trailing = *c.OldNewline
+	if c.Change.OldNewline != nil {
+		trailing = *c.Change.OldNewline
 	}
 	// A last line with no newline is marked as diff does (Claude Code
 	// 2.1.358, live, parity run oddedit: a Write over "no newline").
@@ -3608,6 +3610,13 @@ var (
 //
 // The numbers are the tool's own (content); nil without them.
 func ccSearchResult(tool string, input json.RawMessage, out string, content json.RawMessage) map[string]any {
+	var outer struct {
+		Search json.RawMessage `json:"search"`
+	}
+	if json.Unmarshal(content, &outer) != nil || len(outer.Search) == 0 {
+		return nil
+	}
+	content = outer.Search
 	var d struct {
 		Mode       string `json:"mode"`
 		NumLines   int    `json:"num_lines"`

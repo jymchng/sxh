@@ -472,6 +472,17 @@ cell_id, cell_type, language, new_source, old_source?, old_cell_type?}`
 number of tools a loaded skill allows ("Loaded skill · 1 tool allowed"). The tools themselves are
 described in [docs/cc-parity/read-glob-notebook.md](../cc-parity/read-glob-notebook.md).
 
+`search` (feature `tool_result_search`) is what a `Grep` or `Glob` call
+counted: for Grep `{mode, count}` with `num_files` and `total_files`
+(`files_with_matches`), `num_lines` and `total_lines` (`content`), or
+`num_matches` and `num_files` (`count`); for Glob `{count, total,
+truncated, duration_ms}`. `file_change` (feature `tool_result_file_change`)
+is what an `Edit` or `Write` found: `unseen` (the session had not seen
+the file's text) with `nearby`, the lines the result lists for the model
+(absent when it lists none), and for a Write over a file `old_newline`,
+whether the file ended in a newline before. The print client writes
+Claude Code's `tool_use_result` from them.
+
 #### Edit hunks
 
 An `Edit` result that applied, the result of a **denied** `Edit`

@@ -226,7 +226,7 @@ func TestStreamBashNoOutputAndSearchResult(t *testing.T) {
 		item(f, "turn-1", "it-1", state.ItemToolCall, `{"call_id":"b1","name":"Bash","arguments":{"command":"python3 -c 1 &"}}`),
 		item(f, "turn-1", "it-2", state.ItemToolResult, `{"call_id":"b1","output":""}`),
 		item(f, "turn-1", "it-3", state.ItemToolCall, `{"call_id":"g1","name":"Grep","arguments":{"pattern":"alpha"}}`),
-		item(f, "turn-1", "it-4", state.ItemToolResult, `{"call_id":"g1","output":"Found 1 file\na.go","mode":"files_with_matches","num_files":1,"total_files":1,"count":1}`),
+		item(f, "turn-1", "it-4", state.ItemToolResult, `{"call_id":"g1","output":"Found 1 file\na.go","search":{"mode":"files_with_matches","num_files":1,"total_files":1,"count":1}}`),
 		item(f, "turn-1", "it-5", state.ItemAssistant, `{"text":"Done."}`),
 		turnOf(f, "turn-1", "turn.completed", state.TurnCompleted))
 	select {

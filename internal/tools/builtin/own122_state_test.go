@@ -134,11 +134,15 @@ func TestUnseenEditDataAndEndOfFile(t *testing.T) {
 	}
 	putFile(t, root, "notes.txt", []byte("al\npha line\nsecond line\nthird line\n"))
 	res := call("Edit", map[string]any{"file_path": "notes.txt", "old_string": "third line\n", "new_string": ""})
-	if _, listed := data(res)["nearby"]; strings.Contains(res.Output, unseenEditHead) || data(res)["unseen"] != true || listed {
+	change := func(res tools.Result) map[string]any {
+		m, _ := res.Data["file_change"].(map[string]any)
+		return m
+	}
+	if _, listed := change(res)["nearby"]; strings.Contains(res.Output, unseenEditHead) || change(res)["unseen"] != true || listed {
 		t.Errorf("lines taken off the end: %q %v", res.Output, data(res))
 	}
 	res = call("Edit", map[string]any{"file_path": "notes.txt", "old_string": "second line", "new_string": ""})
-	if near, _ := data(res)["nearby"].(string); !strings.HasSuffix(res.Output, near) || !strings.HasPrefix(near, unseenEditHead) || data(res)["unseen"] != true {
+	if near, _ := change(res)["nearby"].(string); !strings.HasSuffix(res.Output, near) || !strings.HasPrefix(near, unseenEditHead) || change(res)["unseen"] != true {
 		t.Errorf("a part of a line taken out: %q %v", res.Output, data(res))
 	}
 	for _, c := range []struct {
@@ -159,7 +163,7 @@ func TestUnseenEditDataAndEndOfFile(t *testing.T) {
 	// A Write over a file.
 	putFile(t, root, "w.txt", []byte("secret\n"))
 	call("Read", map[string]any{"file_path": "w.txt"})
-	if d := data(call("Write", map[string]any{"file_path": "w.txt", "content": "x"})); d["old_newline"] != true || d["edit"] == nil {
+	if d := data(call("Write", map[string]any{"file_path": "w.txt", "content": "x"})); change(tools.Result{Data: d})["old_newline"] != true || d["edit"] == nil {
 		t.Errorf("Write over a file: %v", d)
 	}
 }

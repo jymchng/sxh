@@ -1268,7 +1268,9 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	// Read and NotebookEdit describe what they did for clients
 	// ("Read 12 lines", "Read image (3KB)", "Updated cell <id>"), Skill
 	// how many tools the skill allows.
-	for _, k := range []string{"read", "notebook", "skill_tools"} {
+	// search and file_change: what Grep and Glob counted, and what an
+	// Edit or Write found (docs/protocol/turns.md).
+	for _, k := range []string{"read", "notebook", "skill_tools", "search", "file_change"} {
 		if v, ok := res.Data[k]; ok && v != nil {
 			content[k] = v
 		}

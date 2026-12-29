@@ -249,7 +249,7 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 			data["edit"] = editData(a.Path, hunks, 1)
 			// Whether the file ended in a newline before (the print
 			// stream's originalFile).
-			data["old_newline"] = bytes.HasSuffix(before, []byte("\n"))
+			data["file_change"] = map[string]any{"old_newline": bytes.HasSuffix(before, []byte("\n"))}
 		}
 	}
 	return tools.Result{
@@ -538,17 +538,18 @@ func (t *editFile) Execute(ctx context.Context, input json.RawMessage) (tools.Re
 		msg += noteStateCurrent
 	case p.unseen && a.OldString != "":
 		// The print stream's contentNotInModelContext and nearbyLines.
-		out["unseen"] = true
+		change := map[string]any{"unseen": true}
 		// The old_string as the model wrote it: one that sxh widened
 		// by the line's end ("second line" with an empty new_string)
 		// has its lines listed (live, same run).
 		if !unseenEditAtEnd(p.content, a.OldString, p.repl) {
 			note := unseenEditNote(p.content, p.old, p.repl, a.ReplaceAll)
 			msg += note
-			out["nearby"] = note
+			change["nearby"] = note
 		}
+		out["file_change"] = change
 	case p.unseen:
-		out["unseen"], out["nearby"] = true, ""
+		out["file_change"] = map[string]any{"unseen": true, "nearby": ""}
 	}
 	return tools.Result{Output: msg + ruleNotes, Data: out, Real: loc.Real}, nil
 }

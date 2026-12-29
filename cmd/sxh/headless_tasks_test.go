@@ -438,24 +438,24 @@ func TestWriteUpdateAndUnseenEditResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := map[string]any{"filePath": file}
-	ccEditPatch(res, json.RawMessage(`{"old_newline":true,"edit":{"hunks":[{"old_start":1,"new_start":1,"old_lines":["secret"],"new_lines":["x"]}]}}`))
+	ccEditPatch(res, json.RawMessage(`{"file_change":{"old_newline":true},"edit":{"hunks":[{"old_start":1,"new_start":1,"old_lines":["secret"],"new_lines":["x"]}]}}`))
 	got, _ := json.Marshal(res["structuredPatch"])
 	if res["originalFile"] != "secret\n" || string(got) != `[{"lines":["-secret","+x","\\ No newline at end of file"],"newLines":1,"newStart":1,"oldLines":1,"oldStart":1}]` {
 		t.Errorf("originalFile %q, structuredPatch %s", res["originalFile"], got)
 	}
 	res = map[string]any{"filePath": file}
-	ccEditPatch(res, json.RawMessage(`{"old_newline":false,"edit":{"hunks":[{"old_start":1,"new_start":1,"old_lines":["no newline"],"new_lines":["x"]}]}}`))
+	ccEditPatch(res, json.RawMessage(`{"file_change":{"old_newline":false},"edit":{"hunks":[{"old_start":1,"new_start":1,"old_lines":["no newline"],"new_lines":["x"]}]}}`))
 	got, _ = json.Marshal(res["structuredPatch"])
 	if res["originalFile"] != "no newline" || !strings.Contains(string(got), `["-no newline","\\ No newline at end of file","+x","\\ No newline at end of file"]`) {
 		t.Errorf("originalFile %q, structuredPatch %s", res["originalFile"], got)
 	}
 	res = map[string]any{"filePath": file}
-	ccEditPatch(res, json.RawMessage(`{"unseen":true}`))
+	ccEditPatch(res, json.RawMessage(`{"file_change":{"unseen":true}}`))
 	if _, near := res["nearbyLines"]; res["contentNotInModelContext"] != true || near {
 		t.Errorf("unseen, no lines listed: %v", res)
 	}
 	res = map[string]any{"filePath": file}
-	ccEditPatch(res, json.RawMessage(`{"unseen":true,"nearby":""}`))
+	ccEditPatch(res, json.RawMessage(`{"file_change":{"unseen":true,"nearby":""}}`))
 	if res["contentNotInModelContext"] != true || res["nearbyLines"] != "" {
 		t.Errorf("unseen, an empty list: %v", res)
 	}

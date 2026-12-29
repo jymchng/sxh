@@ -172,7 +172,7 @@ func (t *searchFiles) Execute(ctx context.Context, input json.RawMessage) (tools
 	}
 	data := map[string]any{"count": len(names), "total": total, "truncated": truncated}
 	// The print stream's durationMs.
-	data["duration_ms"] = time.Since(began).Milliseconds()
+	data["search"] = map[string]any{"count": len(names), "total": total, "truncated": truncated, "duration_ms": time.Since(began).Milliseconds()}
 	if stopped && len(names) == 0 {
 		return cutShort(parent, limit, false, "", data), nil
 	}

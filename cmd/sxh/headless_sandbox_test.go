@@ -186,7 +186,7 @@ func TestSearchToolUseResult(t *testing.T) {
 			`{"countIsComplete":true,"durationMs":1,"filenames":[],"numFiles":0,"totalMatches":0,"truncated":false}`},
 		{"Grep", `{"pattern":"("}`, "Search failed", `{}`, `null`},
 	} {
-		got, _ := json.Marshal(ccSearchResult(c.tool, json.RawMessage(c.in), c.out, json.RawMessage(c.data)))
+		got, _ := json.Marshal(ccSearchResult(c.tool, json.RawMessage(c.in), c.out, json.RawMessage(`{"search":`+c.data+`}`)))
 		want := strings.ReplaceAll(c.want, "\n", `\n`)
 		if string(got) != want {
 			t.Errorf("%s %s:\n got %s\nwant %s", c.tool, c.in, got, want)
