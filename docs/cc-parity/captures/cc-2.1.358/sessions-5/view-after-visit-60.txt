@@ -1,0 +1,20 @@
+
+Claude Code v2.1.358
+New sessions: Opus 5.6 · medium effort
+/home/user/scratch/parity-tmp/runs/r/cc/ws
+1 awaiting input · 2 working
+
+  Your session moved to the background · enter to open ·
+  esc to return · ctrl+c twice to exit and keep it running
+
+  Needs input
+  ✻ hello         send a prompt to start                  1m
+
+  Working
+❯ ✻ hello seven   OK.                                    52s
+  ✻ ok.           OK.                                     1m
+
+────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────
+  enter to open · space to reply · ? for shortcuts

@@ -5,16 +5,16 @@
 
   [38;5;248m⌕ Search settings…[m
 
-    Auto-compact                      on
-  [38;5;153m❯[m [38;5;153mAuto-compact window               [m[38;5;153mauto[m[38;5;248m ›[m
-    Idle compaction                   on
-    Show tips                         on
-    Reduce motion                     off
-    Thinking mode                     on
-    Session recap                     on
-    Rewind code (checkpoints)         on
-    Dynamic workflows                 on
-    Ultracode keyword trigger         on
+    Auto-compact                      [38;5;248mon[m
+  [38;5;153m❯[m [38;5;153mAuto-compact window               [m[38;5;248mauto ›[m
+    Idle compaction                   [38;5;248mon[m
+    Show tips                         [38;5;248mon[m
+    Reduce motion                     [38;5;248moff[m
+    Thinking mode                     [38;5;248mon[m
+    Session recap                     [38;5;248mon[m
+    Rewind code (checkpoints)         [38;5;248mon[m
+    Dynamic workflows                 [38;5;248mon[m
+    Ultracode keyword trigger         [38;5;248mon[m
     [38;5;248m↓ 33 more[m
 
   [38;5;248m/ to search · enter to open · esc to close[m

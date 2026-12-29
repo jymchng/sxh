@@ -1,0 +1,24 @@
+Claude Code 2.1.358, 120 columns. One reply started two background
+agents; the stub answered the first at once and the second after 9 s.
+
+❯ zbgtwo
+
+● 2 background agents launched (↓ to manage)
+   ├ Look around
+   └ Count files
+
+● Done.
+
+✻ Waiting for 2 background agents to finish
+
+● Agent "Look around" finished · 0s
+
+● Done.
+
+✻ Waiting for 1 background agent to finish
+
+● Agent "Count files" finished · 9s
+
+● Done.
+
+✻ Worked for 10s · done 10:05 PM

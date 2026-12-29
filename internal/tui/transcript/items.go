@@ -1519,7 +1519,13 @@ func bgAtTurnEnd(s *state.Session, t *state.Turn) int {
 	}
 	n := 0
 	for _, a := range s.Agents().All() {
-		if a.TurnID == t.ID && a.Background && !a.Teammate && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
+		// The turn a finished agent started waits for the agents of
+		// the turns before it too (Claude Code 2.1.358, live: two
+		// agents, the first one's wake-up turn ends with `Waiting for 1
+		// background agent to finish`).
+		mine := a.TurnID == t.ID ||
+			(t.Metadata["trigger"] == wakeTrigger && !a.StartedAt.IsZero() && a.StartedAt.Before(*t.CompletedAt))
+		if mine && a.Background && !a.Teammate && (a.EndedAt.IsZero() || a.EndedAt.After(*t.CompletedAt)) {
 			n++
 		}
 	}

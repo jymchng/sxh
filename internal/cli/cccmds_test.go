@@ -377,7 +377,7 @@ func TestPurgeLinkedAndUnreadableFolders(t *testing.T) {
 	out.Reset()
 	p, _ = run(t, purgeCommand(), proj, "-y")
 	err = purge(context.Background(), p, strings.NewReader(""), &out)
-	if err == nil || err.Error() != "Couldn't delete 1 item:\n  project transcripts (.jsonl)\n    "+why {
+	if err == nil || err.Error() != "Couldn't delete 1 item:\n  project transcripts (.jsonl) and memory/\n    "+why {
 		t.Fatalf("unreadable folder: %v", err)
 	}
 	if !strings.Contains(out.String(), "Deleted:\n  1 prompt(s) typed in this project\n") {

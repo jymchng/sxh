@@ -137,8 +137,10 @@ func TestHubHeaderCollapseAndAltDigit(t *testing.T) {
 
 // HUB-12: Ctrl+X on a header arms every row of the group (Claude Code:
 // each reads "ctrl+x again to remove", the footer "ctrl+x to confirm");
-// a second press within 2 s removes them all; the session the user came
-// from is left out; the arm lapses after 2 s.
+// a second press within 2 s removes them all, the session the user came
+// from included (Claude Code 2.1.358, live: `ctrl+x to remove all` on a
+// group that holds only that session, whose row is armed and removed;
+// sxh left it out before); the arm lapses after 2 s.
 func TestHubRemoveGroupTwice(t *testing.T) {
 	h, e := newHub(Options{CameFrom: "c"})
 	kx(h, e, "home")
@@ -147,17 +149,24 @@ func TestHubRemoveGroupTwice(t *testing.T) {
 		t.Fatalf("ctrl+x on a header acted at once: %#v", m)
 	}
 	out := plain(h.View(e, 100, 30))
-	if strings.Count(out, "ctrl+x again to remove") != 1 || !strings.Contains(out, "ctrl+x to confirm") {
-		t.Fatalf("the group is not armed (one row, the came-from one excluded):\n%s", out)
-	}
-	for _, l := range strings.Split(out, "\n") {
-		if strings.Contains(l, "busy") && strings.Contains(l, "again to remove") {
-			t.Fatalf("the came-from row is armed:\n%s", out)
-		}
+	if strings.Count(out, "ctrl+x again to remove") != 2 || !strings.Contains(out, "ctrl+x to confirm") {
+		t.Fatalf("the group is not armed (two rows, the came-from one too):\n%s", out)
 	}
 	m, ok := kx(h, e, "ctrl+x").(DeleteManyIntent)
-	if !ok || len(m.SessionIDs) != 1 || m.SessionIDs[0] != "e" || m.Label != "Working" {
+	if !ok || len(m.SessionIDs) != 2 || m.SessionIDs[0] != "c" || m.SessionIDs[1] != "e" || m.Label != "Working" {
 		t.Fatalf("second ctrl+x: %#v", m)
+	}
+	// A group that holds only the session the view was opened from
+	// offers the key too.
+	own, e2 := newHub(Options{CameFrom: "b", Attached: "b"})
+	kx(own, e2, "home")
+	kx(own, e2, "up")
+	if out := plain(own.View(e2, 100, 30)); !strings.Contains(out, "ctrl+x to remove all") {
+		t.Fatalf("no remove all on a group of the own session:\n%s", out)
+	}
+	kx(own, e2, "ctrl+x")
+	if m, ok := kx(own, e2, "ctrl+x").(DeleteManyIntent); !ok || len(m.SessionIDs) != 1 || m.SessionIDs[0] != "b" {
+		t.Fatalf("remove all on the own session's group: %#v", m)
 	}
 	// The arm lapses after 2 s: a late second press arms again.
 	kx(h, e, "ctrl+x")

@@ -30,10 +30,10 @@
 
 
   [38;5;153m❯ [m[38;5;153m/[m[1;38;5;153mc[m[38;5;153md[m[38;5;153m               [m[38;5;153mMove this session to a new working dire[m[1;38;5;153mc[m[38;5;153mtory[m
-  [38;5;248m  [m[38;5;248m/[m[1;38;5;248mc[m[38;5;248mopy[m[38;5;248m             [m[1;38;5;248mC[m[38;5;248mopy the last response to clipboard (/copy 2 for the one before)[m
-  [38;5;248m  [m[38;5;248m/[m[1;38;5;248mc[m[38;5;248mlear[m[38;5;248m            [m[38;5;248mStart a new session with empty [m[1;38;5;248mc[m[38;5;248montext; loops carry over, and the old one stays in /resume[m
-  [38;5;248m  [m[38;5;248m/[m[1;38;5;248mc[m[38;5;248molor[m[38;5;248m            [m[38;5;248mSet the prompt bar [m[1;38;5;248mc[m[38;5;248molor for this session[m
-  [38;5;248m  [m[38;5;248m/[m[1;38;5;248mc[m[38;5;248monfig[m[38;5;248m           [m[38;5;248mOpen settings[m
+  [38;5;248m  [m[38;5;248m/[m[1mc[m[38;5;248mopy[m[38;5;248m             [m[1mC[m[38;5;248mopy the last response to clipboard (/copy 2 for the one before)[m
+  [38;5;248m  [m[38;5;248m/[m[1mc[m[38;5;248mlear[m[38;5;248m            [m[38;5;248mStart a new session with empty [m[1mc[m[38;5;248montext; loops carry over, and the old one stays in /resume[m
+  [38;5;248m  [m[38;5;248m/[m[1mc[m[38;5;248molor[m[38;5;248m            [m[38;5;248mSet the prompt bar [m[1mc[m[38;5;248molor for this session[m
+  [38;5;248m  [m[38;5;248m/[m[1mc[m[38;5;248monfig[m[38;5;248m           [m[38;5;248mOpen settings[m
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m
 ❯ /c[7m [m
 [38;5;244m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[m

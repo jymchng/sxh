@@ -79,8 +79,12 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 		jobs = append(jobs, j)
 		return j
 	}
+	// Claude Code's baseline. After a response 2.1.358 sends it for the
+	// SDK's get_context_usage (parity run sdk/context.sdk) and not for a
+	// terminal's /context; sxh asks it once in both, and keeps it.
+	add(countPlaceholder, nil)
 	// Once a response has come (and until the next compaction) the
-	// conversation and the baseline are not counted: its size follows that response's
+	// conversation is not counted: its size follows that response's
 	// usage (below; 2.1.358 sends no count for it then).
 	m.mu.Lock()
 	_, answered := m.calib[sessionID]
@@ -88,9 +92,6 @@ func (m *Module) ContextCounted(ctx context.Context, sessionID string) (*Context
 	var usage int64
 	if answered {
 		usage, _, answered = m.lastRealInput(ctx, sessionID)
-	}
-	if !answered {
-		add(countPlaceholder, nil) // Claude Code's baseline
 	}
 	var loaded []providers.ToolDef
 	var skill *providers.ToolDef

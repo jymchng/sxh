@@ -2750,3 +2750,13 @@ Third round (terminal, OWN-122, 2026-12-28). Captures: [captures/cc-2.1.358/term
 |---|---|---|
 | `/context` | an MCP tool the conversation called is under `Loaded` with its tokens and counted in `MCP tools`; the MCP tools are counted in one request and each gets its share; `MCP server instructions` is a count of the servers' `## <server>` blocks; count requests are sent for the first `/context` of a session only, and `Messages` grows by what came after the last response | done (internal/history; the figure of an MCP tool is a few tokens larger: sxh's definition begins `[MCP server <name>] `) |
 | `/status` | `Setting sources:` stays, empty, when no settings file is loaded | done. `Peer address`, `Features`, `Managed settings (remote)` and `Organization policy` stay out (owner decision); `Auto mode server` reads `Enabled` where Claude Code reads `Disabled` against the stub: not changed |
+
+Fourth round (terminal, OWN-122, 2026-12-28). Captures: [captures/cc-2.1.358/terminal-4/](captures/cc-2.1.358/terminal-4/NOTES.md). The facts, with their tests: knowledge/14-tui.md, "Fourth round, terminal (OWN-122)".
+
+| Command | Claude Code 2.1.358 | sxh |
+|---|---|---|
+| `/status` | `Auto mode server` is `Enabled` only while the session is in auto mode | done |
+| `/config` | every value in the secondary grey, under the cursor too | done. The name column narrows from 44 to 34 cells when a value does not fit beside it: not changed |
+| the command menu | matched letters bold in the text colour, in the suggestion colour on the row under the cursor | done |
+| `/status`, `/config`, every tabbed dialog | the selected tab's label in the theme's inverse text (palette black or white in the ANSI themes, RGB at 24 bits) | done |
+

@@ -1,0 +1,14 @@
+Claude Code 2.1.358 against the local stub: the `Auto mode server` row of
+/status and the footer's mode, in one session after each step.
+
+started with --permission-mode default        Disabled   ⏸ manual mode on
+shift+tab three times                         Enabled    ⏵⏵ auto mode on
+shift+tab                                     Disabled   ⏸ manual mode on
+shift+tab                                     Disabled   ⏵⏵ accept edits on
+
+started with --permission-mode auto           Enabled    ⏵⏵ auto mode on
+shift+tab                                     Disabled   ⏸ manual mode on
+shift+tab                                     Disabled   ⏵⏵ accept edits on
+
+The row read the same with and without
+CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC (Disabled in manual mode).

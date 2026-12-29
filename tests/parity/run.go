@@ -182,6 +182,18 @@ func (p Program) ownArgs(r Run) []string {
 	return r.CCArgs
 }
 
+// runZone is the time zone of a run that starts at now: UTC, or six
+// hours behind it for a run that midnight could fall into. A program
+// tells its model when the date changes under a session, which the
+// recorded run does not have (ci of 2026-12-29: permtool.text at
+// midnight UTC).
+func runZone(now time.Time) string {
+	if u := now.UTC(); u.Add(15*time.Minute).Day() != u.Day() {
+		return "Etc/GMT+6"
+	}
+	return "UTC"
+}
+
 // Env is the complete environment of a program run: nothing of the
 // caller's environment is passed on.
 func Env(p Program, r Run, home, short, stubURL, caPath string) []string {
@@ -193,7 +205,7 @@ func Env(p Program, r Run, home, short, stubURL, caPath string) []string {
 		"SHELL":   "/bin/bash",
 		"USER":    "parity",
 		"LOGNAME": "parity",
-		"TZ":      "UTC",
+		"TZ":      runZone(time.Now()),
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
 		"ANTHROPIC_API_KEY":                        DummyKey,
 	}

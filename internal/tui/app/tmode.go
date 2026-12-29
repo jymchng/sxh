@@ -386,7 +386,10 @@ func (t *transcriptMode) View(env dialogs.Env, w, h int) []string {
 	default:
 		bottom = []string{t.footer(w)}
 	}
-	rule := m.th.Render(theme.Rule, layout.Rule(w, m.g.Rule))
+	// Claude Code 2.1.358 (captures cc-2.1.358/colours, `tools-detail`
+	// in every theme and depth): the rule is dim (SGR 2) and has no
+	// colour.
+	rule := theme.Spec{Faint: true}.Render(layout.Rule(w, m.g.Rule))
 	// Rows under the transcript (the sandbox's violations).
 	var tail []string
 	for _, fn := range tmodeTails {

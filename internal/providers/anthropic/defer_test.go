@@ -114,6 +114,8 @@ Not found: nope`
 	// OWN-106: without ToolSearch too, for the main conversation of a
 	// model that takes tool changes (an agent with `tools: Read, Grep`,
 	// captures/cc-2.1.354/print/agent-tools.txt), not for a subagent.
+	// The beta goes with the ToolSearch tool itself: none of these lists
+	// has it (2.1.358, live, parity run oddcli/tools-list).
 	short := req
 	short.Tools = []providers.ToolDef{{Name: "Read"}, {Name: "Grep"}}
 	short.Messages = req.Messages[:1]
@@ -127,7 +129,7 @@ Not found: nope`
 		if err := drain(t, New(Options{BaseURL: srv.URL, Model: "claude-opus-5-5", Client: srv.Client()}), r); err != nil {
 			t.Fatal(err)
 		}
-		if g := strings.Join(names(got[0].body), ","); g != want || strings.Contains(g, placeholderName) != strings.Contains(got[0].beta, betaAdvancedToolUse) {
+		if g := strings.Join(names(got[0].body), ","); g != want || strings.Contains(got[0].beta, betaAdvancedToolUse) {
 			t.Errorf("tools %s, want %s (beta %s)", g, want, got[0].beta)
 		}
 	}

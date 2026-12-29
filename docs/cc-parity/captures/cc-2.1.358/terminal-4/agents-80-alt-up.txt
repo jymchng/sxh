@@ -1,0 +1,20 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  New sessions: Opus 5.6 · medium effort · ~/ws/proj
+ ▝▝   ▝▝   1 awaiting input · 3 working
+
+  Your session moved to the background · enter to open · esc to return ·
+  ctrl+c twice to exit and keep it running
+
+  Needs input
+  ✻ hello         send a prompt to start                                      5m
+
+❯ Working
+  ✻ done.         Done.                                                       4m
+  ✻ zwait two     zwait two                                                   4m
+  ✻ zwait one     zwait one                                                   4m
+
+────────────────────────────────────────────────────────────────────────────────
+❯ describe a task for a new session
+────────────────────────────────────────────────────────────────────────────────
+  enter to collapse · ctrl+x to remove all · ? for shortcuts

@@ -59,3 +59,76 @@ func TestExitPlanModeOutsidePlanMode(t *testing.T) {
 		t.Fatalf("rows:\n%s", s)
 	}
 }
+
+// TestStatusAutoModeServerFollowsTheMode: "Auto mode server:" reads
+// Enabled while the session is in auto mode and Disabled in any other
+// mode, a daemon that offers auto mode or not (Claude Code 2.1.358,
+// live: Disabled in manual mode, Enabled after shift+tab to auto,
+// Disabled again one step further).
+func TestStatusAutoModeServerFollowsTheMode(t *testing.T) {
+	f := newTUI4Fixture(t, func(l *daemonlink.FakeLink) { scriptContext(l) },
+		"instructions", "memory", "mcp", "model_list", "effort", "settings", "workspace_roots", "auto_mode")
+	f.send(tea.WindowSizeMsg{Width: 120, Height: 50})
+	row := func() string {
+		t.Helper()
+		f.command("/status")
+		f.mustContain("Auto mode server:")
+		var got string
+		for _, line := range strings.Split(f.screen(), "\n") {
+			if strings.Contains(line, "Auto mode server:") {
+				got = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "Auto mode server:"))
+			}
+		}
+		f.key("esc")
+		return got
+	}
+	if got := row(); got != "Disabled" {
+		t.Fatalf("in manual mode: %q", got)
+	}
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"permission_mode": "auto"}, "by": "test"}))
+	if got := row(); got != "Enabled" {
+		t.Fatalf("in auto mode: %q", got)
+	}
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"permission_mode": "acceptEdits"}, "by": "test"}))
+	if got := row(); got != "Disabled" {
+		t.Fatalf("after leaving auto mode: %q", got)
+	}
+}
+
+// TestDetailedTranscriptRuleIsDim: the rule over the detailed
+// transcript's footer is dim with no colour (Claude Code 2.1.358,
+// captures cc-2.1.358/colours `tools-detail`: SGR 2 in every theme and
+// depth).
+func TestDetailedTranscriptRuleIsDim(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	conversation(f, 2)
+	f.key("ctrl+o")
+	lines, _ := f.m.Render(f.m.w, f.m.h)
+	rule := lines[len(lines)-2]
+	if !strings.HasPrefix(rule, "\x1b[2m─") || strings.Contains(rule, "38;") {
+		t.Fatalf("the rule: %q", rule)
+	}
+}
+
+// TestBackgroundSessionRuleNamesIt: the rule over the prompt of a
+// background session carries the session's name, a generated one too
+// (Claude Code 2.1.358, live: `──── done. ─` in a session the agents
+// view started); another session shows only a name the user gave.
+func TestBackgroundSessionRuleNamesIt(t *testing.T) {
+	f := newFixture(t, daemonlink.RoleApprover)
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "name": "fix-parser", "metadata": map[string]any{"name_source": "auto"}}))
+	if scr := f.screen(); strings.Contains(scr, " fix-parser ─") {
+		t.Fatalf("a generated name on the rule of a plain session:\n%s", scr)
+	}
+	f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"background": "true"}, "by": "test"}))
+	if scr := f.screen(); !strings.Contains(scr, "─ fix-parser ─") {
+		t.Fatalf("the rule of a background session:\n%s", scr)
+	}
+	// The name a session is created with (its prompt) is no name: the
+	// rule of a `--bg` job nobody labelled is plain (Claude Code 2.1.358,
+	// live: `hello five` opened from the agents view).
+	f.emit(f.ev("session.updated", map[string]any{"session_id": "ses-1", "name": "hello five", "metadata": map[string]any{"name_source": ""}}))
+	if scr := f.screen(); strings.Contains(scr, "─ hello five ─") {
+		t.Fatalf("the prompt of an unlabelled background session on the rule:\n%s", scr)
+	}
+}
