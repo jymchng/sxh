@@ -79,6 +79,9 @@ type Module struct {
 	// loads is what loads with every request of each session since its
 	// last compaction (loadraise.go).
 	loads map[string]loadTrack
+	// raiseTold is the raised window last told to each session
+	// (session.context_window_raised), until its next compaction.
+	raiseTold map[string]int64
 	// push is the pushed context level (context_push.go).
 	push *contextPusher
 }
@@ -87,8 +90,6 @@ type pendingSnap struct {
 	id, rel string
 }
 
-// calibration is the real input size of a session's last model call and
-// the estimate of the request that produced it.
 // responseAnchor is what a response's usage says of the context: its
 // prompt and output tokens, and how many messages its request had.
 type responseAnchor struct {
@@ -104,6 +105,8 @@ type anchorPair struct {
 	hasLast, hasPrev bool
 }
 
+// calibration is the real input size of a session's last model call and
+// the estimate of the request that produced it.
 type calibration struct {
 	real     int64
 	estimate int64

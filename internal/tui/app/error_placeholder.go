@@ -39,7 +39,7 @@ var (
 		"provider_credentials": placeholderFixed, "api_key_auth_disabled": placeholderFixed, "org_disabled_credential": placeholderFixed,
 		"invalid_credential_header": placeholderFixed, "no_credential": placeholderFixed, "token_revoked": placeholderFixed,
 		"model_requires_usage_credits": placeholderFixed, "long_context_credits_required": placeholderFixed, "no_allowed_fallback": placeholderFixed,
-		"autocompact_thrashing": placeholderFixed, "prompt_too_long": placeholderFixed,
+		"autocompact_thrashing": placeholderFixed, "prompt_too_long": placeholderFixed, "blocking_limit": placeholderFixed,
 		"tool_history_mismatch": placeholderRewind, "message_over_context_limit": placeholderRewind,
 		"usage_limit_reached": "", "hook_denied": "", "dlp_request_denied": "", "safety_monitor_blocked": "",
 	}

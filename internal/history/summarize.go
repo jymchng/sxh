@@ -172,6 +172,12 @@ type SummaryRequest struct {
 	// Scope is the compaction's scope: ScopeFrom and ScopeUpTo use
 	// Claude Code's partial compaction prompts.
 	Scope string
+	// PromptLast puts the prompt of a request that forks the conversation
+	// after the system messages that end the conversation, for a model
+	// that gets them as <system-reminder> text: Claude Code 2.1.358 has
+	// the tokens-left reminder in the last tool result there and the
+	// prompt behind it (live, parity run autocompact, claude-sonnet-4-6).
+	PromptLast bool
 	// FromText is, for ScopeFrom, the text of the message the recent
 	// portion starts at (the prompt quotes its start).
 	FromText  string
@@ -228,7 +234,7 @@ func BuildForkSummaryRequest(req SummaryRequest, system string, blocks []provide
 	for at > 0 && msgs[at-1].Role == providers.RoleSystem {
 		at--
 	}
-	if at == 0 {
+	if at == 0 || req.PromptLast {
 		at = len(msgs)
 	}
 	msgs = slices.Insert(slices.Clone(msgs), at, providers.Message{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: b.String()}}})

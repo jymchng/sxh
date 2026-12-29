@@ -748,6 +748,9 @@ type compactionContent struct {
 	ToolsUsed      []string `json:"tools_used"`
 	Kept           bool     `json:"kept"`
 	TranscriptPath string   `json:"transcript_path"`
+	Automatic      bool     `json:"automatic"`
+	NoResume       bool     `json:"no_resume"`
+	Trigger        string   `json:"trigger"`
 }
 
 // text is the continuation message the model reads after the
@@ -771,6 +774,11 @@ func (c compactionContent) text() string {
 	// Code 2.1.351 writes ends with the transcript line (captured); the
 	// newline the daemon's text has after it is the one every text block
 	// gets in a request when another block follows it.
+	if c.Automatic && !c.NoResume && c.Trigger != "idle" {
+		// A compaction in the middle of a turn (history.Compaction.Resumes;
+		// Claude Code 2.1.358, live, parity run autocompact).
+		t += "\nContinue the conversation from where it left off without asking the user any further questions. Resume directly \u2014 do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened."
+	}
 	if c.Kept {
 		// One blank line before it (Claude Code 2.1.358, live:
 		// auto-compact-kept; history.SummaryText).

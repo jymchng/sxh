@@ -21,7 +21,7 @@ Capability strings (`runtime.capabilities.features`):
 | `session_fork_briefing` | `session.fork {briefing}`: a note the fork's model reads after the copy |
 | `fork_subagents` | `session.fork` copies the finished subagents of the copied turns under the fork (session metadata `forked_from_agent`); `SendMessage` from the fork to an earlier agent's id reaches the fork's copy |
 | `context_auto_window` | `session.context` reports `auto_compact_auto_window` and `context_window_model_default` |
-| `context_load_raise` | `session.context` reports `load_raise {from_window, to_window}` while the auto-compact window is raised for load (`autoCompactRaisedForLoad`) |
+| `context_load_raise` | `session.context` reports `load_raise {from_window, to_window}` while the auto-compact window is raised for load |
 | `checkpoint_permission_mode` | `session.checkpoints` rows carry `permission_mode` |
 | `session_rewind` | `session.rewind`, `session.unrewind`, `session.checkpoints`, `conversation.list {include_rewound}` |
 | `file_snapshots` | pre-image snapshots of write tools; `mode: code\|both` rewinds |
@@ -30,6 +30,7 @@ Capability strings (`runtime.capabilities.features`):
 | `side_query` | `session.side_query`, `session.side_query.cancel` |
 | `side_query_purpose` | `session.side_query` accepts `purpose` (`prompt_suggestion`, `away_summary`) |
 | `side_query_retry` | a side query retries retryable failures; ephemeral `side_query.retrying` |
+| `compacting_error_code` | `session.compacting {phase: "failed"}` of a compaction at the threshold carries `error_code`, Claude Code's word for the failure; a request not sent at the blocking limit fails its turn with `error_api: "blocking_limit"` (§1, "Threshold compaction") |
 | `compaction_memories` | `session.compacted` and the compaction record carry `memories_changed` |
 | `compaction_replaced` | a `compaction` item a mod's `session.compact` hook answered carries `replaced` and `messages` (the transcript the range becomes) |
 | `side_query_synthetic` | a side question whose request failed, or whose reply was a tool call, answers with Claude Code's bracketed text and `synthetic: true` instead of an error |
@@ -232,8 +233,27 @@ inline, inside the running turn, at most once per model call:
 - ephemeral `session.compacting {session_id, turn_id, automatic: true, phase: "started"}`,
   then the `compaction` item and `session.compacted {automatic: true}`;
 - the turn's next model call is built from the compacted history;
-- on failure `session.compacting {phase: "failed", error}` and the turn
-  continues uncompacted.
+- on failure `session.compacting {phase: "failed", error, error_code}`
+  and the turn continues uncompacted: the request is sent as it is.
+  `error_code` is Claude Code's word for the failure (feature
+  `compacting_error_code`): `too_few_groups` (one round only: nothing
+  is asked of the model), `summarization produced empty
+  response`, `exhausted` (the summary request was refused as too
+  long), or the API error's message. Three failures in a row stop the
+  attempts of the turn;
+- at the blocking limit (`session.context` `blocking_limit`) a failed
+  compaction ends the turn instead: `turn.failed` with `error_message`
+  `Prompt is too long · automatic compaction failed: <error_code>`,
+  `error_class` `invalid_request` and `error_api` `blocking_limit`
+  (`Prompt is too long` alone when automatic compaction is off). The
+  limit is measured as Claude Code measures it: what the last response's
+  usage said plus one token for four bytes of the messages after it. With
+  one round only at the limit, everything is summarized, the round
+  included.
+
+The size the threshold is compared with is the last response's usage
+plus the estimate of what came after it; a usage below the daemon's own
+estimate of the request is trusted.
 
 When the provider refuses a request as too long (reactive compaction,
 Claude Code 2.1.353, capture `cc-2.1.353/long-message`):
@@ -339,7 +359,7 @@ Durable `session.compacted {session_id, turn_id, item_id, from_seq, through_seq,
 files the compacted part wrote with Write or Edit, `"saved <path>"` or
 `"updated <path>"`, also kept in the compaction item).
 Ephemeral `session.compacting {session_id, turn_id, automatic, phase: started|failed, error?, reactive?, error_code?}`
-(`error_code`: `too_few_groups` or `exhausted`, after a too long request).
+(`error_code`: `too_few_groups` or `exhausted` after a too long request; of a compaction at the threshold, see "Threshold compaction").
 
 ## 2. Context accounting
 
@@ -400,24 +420,30 @@ and `/autocompact` measure against it while no window is configured);
 `context_window_model_default` is set for a model whose window Claude
 Code words as "default for this model" (Sonnet 4.6, Opus 4.6).
 
+Feature `context_window_raised` (OWN-122; Claude Code 2.1.358, live):
+the ephemeral event `session.context_window_raised {session_id, turn_id,
+from_window, to_window}` is sent before the first model call that would
+have been compacted without the raise for load (below), once for each
+new value until the next compaction. Print mode writes Claude Code's line for it:
+`{"type":"system","subtype":"informational","level":"notice","tag":"auto_compact_window","content":"Raised this conversation's auto-compact window from 400k to 631.9k tokens · /context to see why"}`.
+
 Feature `context_load_raise` (OWN-051, Claude Code 2.1.337 `zXs`,
-`IAt`): with the flag setting `autoCompactRaisedForLoad: true` (a
-session's `--settings` or profile, or `sxh-daemon --settings`; true and
-nothing else), in a session nobody watches (OWN-056: print mode or the
-SDK, entrypoint `sdk-cli` or non-interactive, and their subagents; an
-interactive session never raises), a window configured in the user settings
-(`autoCompactWindow` or `modelSettings.<model>.autoCompactWindow`) of at
-least 300000 tokens and under the model's window (at most 1000000) is
-raised when what loads with every request (system prompt, tools,
-instruction files, notices, the compaction summary: the smallest
-reported prompt since the last compaction minus its conversation
-messages) exceeds half of the threshold: the window becomes twice that
-load plus 13000 and the answer's room, capped at the model's window.
-Automatic compaction runs at the raised window's threshold;
-`auto_compact_window` is the raised window and `load_raise` gives
-`from_window` (the window before) and `to_window`. Not with
-`CLAUDE_CODE_REMOTE`, with auto-compact off, or with a window from the
-environment, an agent, or project, local, flag or managed settings.
+`IAt`; the conditions are 2.1.358's, live): the window Claude Code tunes
+for a 1M model when nobody configured one (400000 tokens: at least
+300000 and under the model's window, at most 1000000) is raised when
+what loads with every request (system prompt, tools, instruction files,
+notices, the compaction summary: the smallest reported prompt since the
+last compaction minus its conversation messages) exceeds half of the
+threshold: the window becomes twice that load plus 13000 and the
+answer's room, capped at the model's window. Automatic compaction runs
+at the raised window's threshold; `auto_compact_window` is the raised
+window and `load_raise` gives `from_window` (the window before) and
+`to_window`. In any session, print mode and the terminal alike. Not with
+`CLAUDE_CODE_REMOTE`, with auto-compact off, with `auto_compact_ratio`,
+or with a configured window (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`,
+`autoCompactWindow`, an agent's). The setting `autoCompactRaisedForLoad`,
+which up to 2.1.354 turned the raise on for a window of the user
+settings in print mode, changes nothing.
 
 `estimated_tokens` and every `breakdown` figure are estimates of the next
 request (the same estimate) and are labelled so (`estimated: true`).

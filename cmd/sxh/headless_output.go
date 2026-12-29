@@ -216,6 +216,13 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 			// end-conversation.txt) sends no request and exits 1.
 			res.Terminal, res.Errors = "conversation_ended", nil
 		}
+		if res.APIErrorKind == "blocking_limit" {
+			// The request was not sent: the context is at the blocking
+			// limit and no compaction made room (Claude Code 2.1.358,
+			// live: terminal_reason blocking_limit).
+			res.Terminal, res.APIErrorKind, res.Errors = "blocking_limit", "", nil
+			res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
+		}
 		if res.APIErrorKind == "prompt_too_long" {
 			// Claude Code 2.1.353 (capture cc-2.1.353/long-message):
 			// terminal_reason prompt_too_long; api_error is on the
@@ -255,6 +262,12 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	if hookDeferred {
 		// A call a PreToolUse hook deferred ends the run: Claude Code
 		// 2.1.358 writes no timing (live, parity run oddhooks/pre-defer).
+		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
+	}
+	if res.Terminal == "blocking_limit" {
+		// A request that was not sent (Claude Code 2.1.358, live): no
+		// errors list beside the message, no timing.
+		res.Errors = nil
 		res.TTFTMS, res.TTFTStreamMS, res.TimeToRequestMS, res.FirstContentFrameMS = nil, nil, nil, nil
 	}
 	if res.Terminal == "api_error" || res.Terminal == "conversation_ended" || ref != nil {
@@ -312,7 +325,8 @@ func (r headlessRun) result(ctx context.Context, s *state.Session, turnID, subty
 	// Claude Code counts one turn and one more per tool result, whether
 	// or not a request succeeded.
 	if r.cc != nil {
-		res.NumTurns = 1 + r.cc.toolResults + r.cc.goalTurns
+		res.Usage = usageLess(res.Usage, r.cc.compactUsage)
+		res.NumTurns = 1 + r.cc.toolResults + r.cc.goalTurns + r.cc.compactions
 		if r.sdk != nil && subtype == "error_interrupted" {
 			res.NumTurns++ // the SDK host's interrupt counts as a turn (probe3)
 		}
@@ -340,6 +354,15 @@ func turnsUsage(byTurn []client.TurnUsage, sid string, turns []string) (int64, h
 		tot.Requests += bt.Requests
 	}
 	return tot.Requests, usageOf(tot)
+}
+
+// usageLess is u without what the turn's summary requests used.
+func usageLess(u headlessUsage, less client.UsageTotals) headlessUsage {
+	u.InputTokens = max(u.InputTokens-less.Input, 0)
+	u.OutputTokens = max(u.OutputTokens-less.Output, 0)
+	u.CacheReadInputTokens = max(u.CacheReadInputTokens-less.CacheRead, 0)
+	u.CacheCreationInputTokens = max(u.CacheCreationInputTokens-less.CacheWrite, 0)
+	return u
 }
 
 // fastModeState is Claude Code's fast_mode_state of a session and its
@@ -656,6 +679,16 @@ func (r headlessRun) apiErrorMessage(t *state.Turn, text string, status json.Raw
 	}
 	if ref := refusalOf(t); ref != nil {
 		ccRefusalMessage(msg, ref, text)
+	}
+	if t.Metadata["error_api"] == "blocking_limit" {
+		// Claude Code 2.1.358 (live): a request not sent at the blocking
+		// limit is api_error prompt_too_long; after a failed automatic
+		// compaction it says which failure instead.
+		if _, failure, ok := strings.Cut(text, " · automatic compaction failed: "); ok {
+			msg["api_error_params"] = map[string]any{"context_full": "compaction_failed", "compaction_error": failure}
+		} else {
+			msg["api_error"] = "prompt_too_long"
+		}
 	}
 	if t.Metadata["error_api"] == "prompt_too_long" {
 		// Claude Code 2.1.353 (capture cc-2.1.353/long-message): a

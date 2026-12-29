@@ -136,6 +136,13 @@ func TestForkSummaryPromptBeforeTrailingSystemMessages(t *testing.T) {
 	if len(msgs) != 4 {
 		t.Fatal("the conversation was changed")
 	}
+	// A model that gets the system messages as reminders: they join the
+	// last tool result, the prompt is last (live, claude-sonnet-4-6,
+	// parity run autocompact; OWN-122).
+	r = BuildForkSummaryRequest(SummaryRequest{Model: "m", Messages: msgs, PromptLast: true}, "sys", nil, nil, "", providers.PromptCache{})
+	if n := len(r.Messages); n != 5 || r.Messages[3].Role != providers.RoleSystem || !strings.HasPrefix(r.Messages[4].Text(), ForkSummaryMarker) {
+		t.Fatalf("prompt last: %+v", r.Messages)
+	}
 	// Nothing but the prompt after a conversation that ends with the
 	// model's or the user's words.
 	r = BuildForkSummaryRequest(SummaryRequest{Model: "m", Messages: msgs[:2]}, "sys", nil, nil, "", providers.PromptCache{})

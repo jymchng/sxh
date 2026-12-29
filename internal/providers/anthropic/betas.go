@@ -39,7 +39,9 @@ import (
 // claude-code, interleaved-thinking and effort are left.
 //
 // A compaction (summary) request adds fallback-credit-2026-06-01 before
-// thinking-display-updates (parity harness, 2026-12-10), except to
+// thinking-display-updates (parity harness, 2026-12-10) for the
+// per-turn-control models (providers.PerTurnModel; 2.1.358, live,
+// 2026-12-29), except to
 // Anthropic's own API host, where sxh sends nothing of Claude Code's
 // billing (docs/differences-from-cc.md).
 //
@@ -283,7 +285,7 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 			// too (probe 2026-12-17).
 			tail = append(tail, betaDangerousToolUse)
 		}
-		if req.Compaction && !req.Fork && !f.anthropicHost {
+		if req.Compaction && !req.Fork && !f.anthropicHost && providers.PerTurnModel(f.model) {
 			tail = append(tail, betaFallbackCredit)
 		}
 		if f.updates {

@@ -3,7 +3,6 @@ package history
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -28,7 +27,11 @@ import (
 //     three compactions in a row each within three model calls of the
 //     previous one trip the thrash breaker;
 //   - a request at the blocking limit is not sent when no compaction
-//     made room: auto-compact is off, or it failed.
+//     made room: auto-compact is off, or it failed. The blocking limit
+//     is measured with Claude Code's coarse count (roughTokens), the
+//     threshold with the estimate (currentTokens): live 2.1.358, a
+//     failed compaction of a context the estimate puts over the limit
+//     and the coarse count under it is followed by the request.
 
 const (
 	// maxAutoFailures is Claude Code's G6r: consecutive failed automatic
@@ -58,8 +61,58 @@ const (
 )
 
 // ErrBlockingLimit is the error of a model call that is not made: the
-// context is at the blocking limit and no compaction made room.
+// context is at the blocking limit and no compaction made room
+// (errors.Is of a blockedError).
 var ErrBlockingLimit = errors.New(PromptTooLongText)
+
+// APIErrorBlockingLimit is the turn's error_api of a request that was
+// not sent at the blocking limit (Claude Code's terminal_reason).
+const APIErrorBlockingLimit = "blocking_limit"
+
+// CompactionFailedSep joins "Prompt is too long" and why the automatic
+// compaction failed.
+const CompactionFailedSep = " · automatic compaction failed: "
+
+// blockedError is ErrBlockingLimit with why the compaction that should
+// have made room failed ("" when none ran). It ends the turn with
+// Claude Code's message, as a failed model call does
+// (providers.Described).
+type blockedError struct{ failure string }
+
+func (e *blockedError) Error() string {
+	if e.failure != "" {
+		return PromptTooLongText + CompactionFailedSep + e.failure
+	}
+	return PromptTooLongText
+}
+
+func (e *blockedError) Is(target error) bool { return target == ErrBlockingLimit }
+
+// APIErrorMessage implements providers.Described.
+func (e *blockedError) APIErrorMessage() providers.APIErrorMessage {
+	return providers.APIErrorMessage{Text: e.Error(), Error: "invalid_request", APIError: APIErrorBlockingLimit}
+}
+
+// CompactErrorEmpty is Claude Code's compact_error of a summary request
+// answered without text.
+const CompactErrorEmpty = "summarization produced empty response"
+
+// compactErrorText is Claude Code's compact_error of a failed automatic
+// compaction (live 2.1.358): its own words for a reply without text and
+// for a summary request refused as too long, the API error message for
+// a failed request.
+func compactErrorText(err error) string {
+	if errors.Is(err, ErrEmptySummary) {
+		return CompactErrorEmpty
+	}
+	if _, tooLong := providers.PromptTooLong(err); tooLong {
+		return CompactErrorExhausted
+	}
+	if m, ok := providers.DescribeAPIError(err); ok && m.Text != "" {
+		return m.Text
+	}
+	return err.Error()
+}
 
 // autoTrack is the automatic compaction state of one turn (Claude
 // Code's compactTracking).
@@ -88,17 +141,69 @@ func (m *Module) trackFor(turnID string) *autoTrack {
 // currentTokens is the context of the call about to be made: the
 // provider-reported size of the session's last call plus the estimated
 // growth since, or the estimate of the request when no call was seen.
+// What the provider reported is trusted, as Claude Code trusts it (live
+// 2.1.358): a count below sxh's own estimate of the request stands.
 func (m *Module) currentTokens(cs *agent.CallState) (int64, bool) {
 	est := requestEstimate(cs.Request)
 	m.mu.Lock()
 	cal, ok := m.calib[cs.SessionID]
 	m.mu.Unlock()
 	if ok {
-		if v := cal.real + (est - cal.estimate); v > est {
+		if v := cal.real + (est - cal.estimate); v > 0 {
 			return v, true
 		}
 	}
 	return est, ok
+}
+
+// roughTokens is Claude Code's coarse count of the call about to be
+// made, which decides the blocking limit: what the last response's usage
+// said, plus one token for four bytes of the messages after that
+// response; with no response seen, the messages alone (live 2.1.358: a
+// 391794-byte result after a usage of 110 is 98081 tokens in
+// compact_boundary's pre_tokens, and a context of usage plus bytes/4
+// over the limit is blocked where one whose estimate alone is over it
+// is not).
+func (m *Module) roughTokens(cs *agent.CallState) int64 {
+	if cs == nil || cs.Request == nil {
+		return 0
+	}
+	m.mu.Lock()
+	a := m.anchors[cs.SessionID]
+	m.mu.Unlock()
+	msgs := cs.Request.Messages
+	var used int64
+	if a.hasLast && a.last.messages < len(msgs) && msgs[a.last.messages].Role == providers.RoleAssistant {
+		// The response itself is in the usage (its output tokens).
+		used, msgs = a.last.total, msgs[a.last.messages+1:]
+	}
+	var bytes int64
+	for _, msg := range msgs {
+		bytes += messageBytes(msg)
+	}
+	return used + (bytes+3)/4
+}
+
+// messageBytes is the size of a message's texts, calls and results; an
+// image counts as its token estimate.
+func messageBytes(m providers.Message) int64 {
+	var n int64
+	for _, b := range m.Blocks {
+		switch v := b.(type) {
+		case providers.TextBlock:
+			n += int64(len(v.Text))
+		case providers.ToolUseBlock:
+			n += int64(len(v.Name) + len(v.Input))
+		case providers.ToolResultBlock:
+			n += int64(len(v.Content))
+			for _, p := range v.Parts {
+				if p.Type == "image" {
+					n += 4 * imageTokens
+				}
+			}
+		}
+	}
+	return n
 }
 
 // autoCompact is the BeforeModelCall hook of automatic compaction. It
@@ -112,14 +217,12 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	pol := m.policyFor(ctx, sess, cs.ProviderName, cs.Request.Model)
 	tr := m.trackFor(cs.TurnID)
 	current, calibrated := m.currentTokens(cs)
-	level, _ := pol.Level(current)
+	m.tellRaise(ctx, cs, pol, current)
+	blocked := pol.Blocking > 0 && m.roughTokens(cs) >= pol.Blocking
 	if !pol.Enabled {
 		// Nothing makes room: a request at the blocking limit is not
 		// sent (Claude Code: "Context limit reached").
-		if level == LevelBlocked {
-			return ErrBlockingLimit
-		}
-		return nil
+		return blockedIf(blocked, "")
 	}
 	if pol.ArmAt > 0 && current >= pol.ArmAt && (current < pol.Threshold || !pol.Enforced) {
 		m.armPrecompute(ctx, cs, current, calibrated)
@@ -143,7 +246,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 			"session", cs.SessionID, "overhead", overhead, "threshold", pol.Threshold)
 	}
 	if tr.failures >= maxAutoFailures {
-		return m.blockedIf(level, "")
+		return blockedIf(blocked, "")
 	}
 	refills := 0
 	if tr.compacted && tr.calls < rapidRefillCalls {
@@ -151,7 +254,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	}
 	if refills >= maxRapidRefills {
 		m.svc.Logger().Warn("auto-compaction: rapid-refill breaker tripped", "session", cs.SessionID, "turn", cs.TurnID)
-		if level == LevelBlocked {
+		if blocked {
 			return errors.New(thrashingText)
 		}
 		return nil
@@ -166,8 +269,26 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	var plan compactPlan
 	if pre != nil {
 		plan = compactPlan{from: pre.from, through: pre.through, items: pre.items}
-	} else if plan, err = m.thresholdPlan(ctx, cs.SessionID); err != nil || !substantive(plan.items) {
-		return m.blockedIf(level, "")
+	} else {
+		plan, err = m.thresholdPlan(ctx, cs.SessionID)
+		if err == nil && !substantive(plan.items) && blocked {
+			// At the blocking limit with one round only, everything is
+			// summarized, the round included (live 2.1.358: a usage
+			// over the limit after the first response; the request
+			// that follows is the summary alone).
+			plan, err = m.wholePlan(ctx, cs.SessionID)
+		}
+		if err != nil {
+			return blockedIf(blocked, "")
+		}
+		if !substantive(plan.items) {
+			// One round is too little to summarize: Claude Code 2.1.358
+			// says so (compact_error too_few_groups, live) and counts
+			// it as a failed compaction.
+			tr.failures++
+			reactiveFailed(ctx, m.svc.Events(), cs, CompactErrorTooFewGroups, false)
+			return blockedIf(blocked, CompactErrorTooFewGroups)
+		}
 	}
 	ev := m.svc.Events()
 	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
@@ -184,11 +305,16 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 			return ctx.Err()
 		}
 		tr.failures++
+		// Claude Code 2.1.358 (live): the failure is told, with its own
+		// words for it, and the request is sent all the same unless the
+		// context is at the blocking limit.
+		code := compactErrorText(err)
 		ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
 			"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "failed", "error": err.Error(),
+			"error_code": code,
 		})
 		m.svc.Logger().Warn("auto-compaction failed", "session", cs.SessionID, "turn", cs.TurnID, "err", err)
-		return m.blockedIf(level, err.Error())
+		return blockedIf(blocked, code)
 	}
 	tr.compacted, tr.calls, tr.failures, tr.refills = true, 0, 0, refills
 	cs.ReloadHistory = true
@@ -196,15 +322,22 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 }
 
 // blockedIf is the error of a call at the blocking limit that no
-// compaction made room for (nil below the limit).
-func (m *Module) blockedIf(level, failure string) error {
-	if level != LevelBlocked {
+// compaction made room for (nil below the limit); failure is Claude
+// Code's word for why the compaction failed.
+func blockedIf(blocked bool, failure string) error {
+	if !blocked {
 		return nil
 	}
-	if failure != "" {
-		return fmt.Errorf("%s · automatic compaction failed: %s", PromptTooLongText, failure)
+	return &blockedError{failure: failure}
+}
+
+// wholePlan plans a compaction of every round, the last included.
+func (m *Module) wholePlan(ctx context.Context, sessionID string) (compactPlan, error) {
+	rounds, err := m.viewRounds(ctx, sessionID)
+	if err != nil || len(rounds) == 0 {
+		return compactPlan{}, err
 	}
-	return ErrBlockingLimit
+	return compactPlan{from: 1, through: lastSeq(rounds[len(rounds)-1]), items: flatten(rounds)}, nil
 }
 
 // compactPlan is what one compaction replaces: the first and last
@@ -325,7 +458,7 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 		// Two prompts and no answer: Claude Code tries to compact and
 		// fails with too_few_groups; the turn ends "Prompt is too long"
 		// (2.1.353, capture cc-2.1.353/long-message).
-		reactiveFailed(ctx, ev, cs, CompactErrorTooFewGroups)
+		reactiveFailed(ctx, ev, cs, CompactErrorTooFewGroups, true)
 		return false
 	default:
 		// More prompts and no answer: all but the last are summarized.
@@ -376,9 +509,13 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 // reactiveFailed reports a reactive compaction that could not start:
 // the started and failed phases of session.compacting, the failed one
 // with Claude Code's error code (code).
-func reactiveFailed(ctx context.Context, ev *application.EventService, cs *agent.CallState, code string) {
+func reactiveFailed(ctx context.Context, ev *application.EventService, cs *agent.CallState, code string, reactive bool) {
 	base := func(phase string) map[string]any {
-		return map[string]any{"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": phase, "reactive": true}
+		p := map[string]any{"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": phase}
+		if reactive {
+			p["reactive"] = true
+		}
+		return p
 	}
 	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, base("started"))
 	failed := base("failed")

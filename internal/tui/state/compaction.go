@@ -16,6 +16,7 @@ type Compacting struct {
 	Automatic bool
 	TurnID    string
 	Error     string    // last failure (phase "failed")
+	Worded    bool      // Error is Claude Code's own word for the failure (error_code)
 	At        time.Time // when the phase was received
 }
 
@@ -57,6 +58,7 @@ func reduceCompacting(s *Session, e Event) Change {
 		Automatic bool   `json:"automatic"`
 		Phase     string `json:"phase"`
 		Error     string `json:"error"`
+		ErrorCode string `json:"error_code"`
 	}
 	if err := e.Decode(&p); err != nil {
 		return Change{}
@@ -67,6 +69,11 @@ func reduceCompacting(s *Session, e Event) Change {
 		c.Active = true
 	case "failed":
 		c.Error = p.Error
+		if p.Automatic && p.ErrorCode != "" {
+			// Claude Code's own words for the failure (feature
+			// compacting_error_code).
+			c.Error, c.Worded = p.ErrorCode, true
+		}
 		if c.Error == "" {
 			c.Error = "compaction failed"
 		}

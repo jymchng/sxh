@@ -74,6 +74,9 @@ type compactPolicy struct {
 	// (autoCompactRaisedForLoad; 0: not raised); Configured is then the
 	// raised window.
 	RaisedFrom int64
+	// RaisedOver is the compaction threshold of that window: a context
+	// of this size is where the raise first changes anything.
+	RaisedOver int64
 	// AutoWindow is the window "auto" stands for when Claude Code tunes
 	// one below the model's window (400k for its 1M models; 0: the
 	// whole window), and ModelDefault reports a window Claude Code
@@ -262,11 +265,10 @@ func (m *Module) policyFor(ctx context.Context, sess *session.Session, provider,
 	p.Effective, p.Threshold = thresholdOf(window)
 	// autoCompactRaisedForLoad (OWN-051, loadraise.go): the window may
 	// be raised to fit what loads with every request.
-	// Only a session nobody watches (-p, the SDK: OWN-056, Claude
-	// Code's pe()) raises; an interactive one never does.
-	gate := raiseGate{remote: envTruthy(env("CLAUDE_CODE_REMOTE")), headless: m.headless(ctx, sess.ID)}
+	gate := raiseGate{remote: envTruthy(env("CLAUDE_CODE_REMOTE"))}
 	if raised := m.raiseForLoad(&p, snap, sess.ID, model, window, p.Threshold, reserve, gate); raised > 0 {
 		p.RaisedFrom, window = window, raised
+		p.RaisedOver = p.Threshold
 		p.Configured = raised
 		p.Effective, p.Threshold = thresholdOf(window)
 	}

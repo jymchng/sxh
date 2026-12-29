@@ -262,6 +262,12 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 			}
 			s, u, covered, err := m.summarizeRange(ctx, sessionID, prov, model, c, its, sn)
 			if err != nil {
+				// A summary request that was answered and cannot be used
+				// (no text) was paid for all the same: its usage counts
+				// (Claude Code 2.1.358, live: the result's modelUsage
+				// after "summarization produced empty response").
+				m.recordDropped(sessionID, &precomputed{usage: u, turnID: turnID, iteration: iteration,
+					provider: provName, model: model, elapsed: time.Since(start)})
 				return "", err
 			}
 			if !rewritten && len(covered) < len(items) {
@@ -421,6 +427,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 	delete(m.calib, sessionID)
 	delete(m.anchors, sessionID)
 	delete(m.loads, sessionID)
+	delete(m.raiseTold, sessionID)
 	m.mu.Unlock()
 	if hooks != nil {
 		hooks.RunPostCompact(context.WithoutCancel(ctx), sessionID, turnID, trigger, summary)
@@ -470,6 +477,7 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 		if p, err := m.svc.PreviewRequest(ctx, sessionID); err == nil && p.Model == model && startsWith(p.Messages, sreq.Messages, p.UserContext) {
 			fork := sreq
 			fork.Messages = p.Messages[:len(sreq.Messages)]
+			fork.PromptLast = !providers.DescribesSystemTurns(ctx, prov, model)
 			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
 			m.shapeFork(ctx, sessionID, p.ProviderName, &r)
 			sreq.Request = &r

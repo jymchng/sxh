@@ -26,6 +26,15 @@
   "location": "internal/application (prompt blocks)"
  },
  {
+  "id": "b-attribution-shift-autocompact",
+  "class": "b",
+  "run": "^autocompact/(kept|failed|blocked|whole)\\.stream-json$",
+  "field": "^body\\.messages\\[\\d+\\]\\.(content\\[\\d+\\]\\.cache_control|content\\(len\\)|content\\[[0-8]\\]\\.text)$",
+  "title": "Block positions shifted by Claude Code's attribution reminder (owner decision, see b-attribution)",
+  "note": "Claude Code's first message has one more block, the attribution <system-reminder>, so the prompt block that carries cache_control is content[8] there and content[7] in sxh; the comparer then pairs neighbouring blocks (content(len), text). Same cause as b-attribution.",
+  "location": "internal/application (prompt blocks)"
+ },
+ {
   "id": "c-retry-timing",
   "field": "^stdout\\[system/api_retry#\\d+\\]\\.(retry_delay_ms|written_at)$",
   "class": "c",
@@ -487,7 +496,7 @@
  },
  {
   "id": "b-init-agents-md",
-  "field": "^body\\.(messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.text)?|system\\[\\d+\\]\\.text)$",
+  "field": "^body\\.(messages\\[\\d+\\]\\.content(\\[\\d+\\]\\.(text|content))?|system\\[\\d+\\]\\.text)$",
   "class": "b",
   "title": "The init skill writes AGENTS.md (owner decision)",
   "note": "The skill listing (and the claude-code-guide agent's list of the user's skills) says \"- init: Initialize a new AGENTS.md file with codebase documentation\" where Claude Code says CLAUDE.md: /init writes AGENTS.md (owner decision, docs/differences-from-cc.md \"Bundled skills\": init). The entry takes a text only when that line is all that differs (cc_only/sxh_only), so any other change in the same text stays unclassified.",
@@ -1104,9 +1113,9 @@
   "run": "^mcphang[/.]",
   "field": "^stdout\\[system/init#1\\]\\.mcp_servers\\[hang\\]\\.status$",
   "cc": "^(pending|failed)$",
-  "sxh": "^failed$",
+  "sxh": "^(pending|failed)$",
   "title": "init's status of an MCP server that never answers: Claude Code's wait and the server's start limit end together",
-  "note": "A print run of Claude Code 2.1.358 waits for its MCP servers as long as the start limit (MCP_TIMEOUT, 30 s by default), which is also when the connection attempt gives up: the init line is written at that moment and says \"pending\" or \"failed\" by which of the two ended first. Seven runs of the same binary on 2026-12-29, same scenario files: mcphang/search (MCP_TIMEOUT=5000) pending, failed, pending, failed; mcphang/t5 (the same limit and arguments) failed, pending, failed, failed; mcphang/t60 failed, then pending. sxh writes init after the attempt ended, so it says \"failed\" every time. The request that follows is the same in both (the \"still connecting\" notice).",
+  "note": "A print run of Claude Code 2.1.358 waits for its MCP servers as long as the start limit (MCP_TIMEOUT, 30 s by default), which is also when the connection attempt gives up: the init line is written at that moment and says \"pending\" or \"failed\" by which of the two ended first. Seven runs of the same binary on 2026-12-29, same scenario files: mcphang/search (MCP_TIMEOUT=5000) pending, failed, pending, failed; mcphang/t5 (the same limit and arguments) failed, pending, failed, failed; mcphang/t60 failed, then pending. sxh writes init after the attempt ended: \"failed\", or \"pending\" when the pool is already trying the server again (a loaded machine). The request that follows is the same in both (the \"still connecting\" notice).",
   "location": "cmd/sxh/headless_cc.go ccInitServers"
  },
  {
@@ -1119,5 +1128,23 @@
   "title": "oddbg: which of two commands the shell runs at once writes first",
   "note": "`for i in 1 2; do echo $i & done; wait` and an `echo a` beside an `echo b` in the background: the order is the kernel's, not the client's. Of three runs of 2026-12-29 one had both in Claude Code's order.",
   "location": "none"
+ },
+ {
+  "id": "a-autocompact-boundary-figures",
+  "class": "a",
+  "run": "^autocompact/(kept|whole)\\.stream-json$",
+  "field": "^stdout\\[system/compact_boundary#\\d+\\]\\.compact_metadata\\.(pre_tokens|post_tokens|cumulative_dropped_tokens|preserved_messages|preserved_segment)$",
+  "title": "compact_boundary of an automatic compaction: token figures and preserved messages",
+  "note": "Claude Code 2.1.358 writes pre_tokens as the last response's usage plus a quarter of the bytes that came after it, post_tokens as its count of what is left, and names the kept messages (preserved_segment, preserved_messages, by uuid). sxh writes its own estimates (the compaction item's tokens_before and tokens_after) and does not name the kept messages. To do: the daemon has to report the coarse counts and the kept items with session.compacted. Found in the compaction round, OWN-122."
+ },
+ {
+  "id": "a-autocompact-raised-figure",
+  "class": "a",
+  "run": "^autocompact/raised\\.stream-json$",
+  "field": "^stdout\\[system/informational#\\d+\\]\\.content$",
+  "cc": "^Raised this conversation's auto-compact window from 400k to ",
+  "sxh": "^Raised this conversation's auto-compact window from 400k to ",
+  "title": "The raised auto-compact window differs by about 1000 tokens",
+  "note": "Claude Code 2.1.358 says 631.9k, sxh 633k for a first response of 300000 tokens: the raised window is twice the load plus 33000, and Claude Code takes about 550 tokens of the first request as conversation where sxh takes almost none (the prompt alone). What Claude Code counts there is not established. Found in the compaction round, OWN-122."
  }
 ]

@@ -760,11 +760,14 @@ func (r headlessRun) limitHit(ctx context.Context, e state.Event, turnID string,
 		TurnID       string  `json:"turn_id"`
 		StopReason   string  `json:"stop_reason"`
 		CostMicroUSD float64 `json:"cost_micro_usd"`
+		Purpose      string  `json:"purpose"`
 	}
 	if e.Decode(&u) != nil || u.TurnID != turnID {
 		return "", "", ""
 	}
-	*calls++
+	if u.Purpose != "compaction" {
+		*calls++ // a summary request is no turn of --max-turns
+	}
 	*cost += u.CostMicroUSD / 1e6
 	if r.maxBudget > 0 {
 		r.warnUnpricedBudget(ctx, before)
@@ -991,7 +994,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if reason != "" && res.Terminal != "api_error" && res.StopReason != nil && *res.StopReason == "refusal" {
 				reason = "" // said by the result
 			}
-			if reason != "" && res.Terminal != "api_error" && res.Terminal != "conversation_ended" {
+			if reason != "" && res.Terminal != "api_error" && res.Terminal != "conversation_ended" && res.Terminal != "blocking_limit" {
 				res.Errors = []string{reason}
 			}
 			if unchecked != "" {

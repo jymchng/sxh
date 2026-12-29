@@ -55,6 +55,7 @@ func HistoryToMessages(items []conversation.Item) []providers.Message {
 //     one. Calls at the very end of the history are left alone (their
 //     turn may still be running).
 func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.ItemType]ItemMapper) []providers.Message {
+	items = dateAfterCompaction(items)
 	m := newHistoryMapper(mappers, len(items))
 	for _, it := range items {
 		m.add(it)
@@ -62,6 +63,58 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 	// Pictures and documents the API refused stay out (mediastrip.go).
 	return applyRemovals(m.removed, m.out)
 }
+
+// dateAfterCompaction puts the date told again after a compaction made
+// in the middle of a turn right behind the summary: Claude Code 2.1.358
+// has "Today's date is …" as a system message of its own there, before
+// the model's messages that follow the summary, and tells the listings
+// (tools, agents, skills, the environment) after the last tool result
+// (live, 2026-12-29: claude-opus-5-6, probes r3 and r7; on
+// claude-sonnet-4-6, which reads it as a reminder, it opens the summary's
+// message, parity run autocompact/kept). When a prompt follows the
+// summary the date is told with the listings, after the prompt, and
+// nothing moves. items is not modified.
+func dateAfterCompaction(items []conversation.Item) []conversation.Item {
+	comp := -1
+	for i := range items {
+		if items[i].Type == conversation.Compaction {
+			comp = i
+		}
+	}
+	if comp < 0 {
+		return items
+	}
+	between := false
+	for i := comp + 1; i < len(items); i++ {
+		switch items[i].Type {
+		case conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult:
+			between = true
+		case conversation.System, conversation.Reasoning:
+		case conversation.APISystem:
+			var c struct {
+				Kind string `json:"kind"`
+				Text string `json:"text"`
+			}
+			if items[i].Decode(&c) != nil || c.Kind != dateNoticeKind || !strings.HasPrefix(c.Text, "Today's date is ") {
+				continue
+			}
+			if !between {
+				return items
+			}
+			out := make([]conversation.Item, 0, len(items))
+			out = append(out, items[:comp+1]...)
+			out = append(out, items[i])
+			out = append(out, items[comp+1:i]...)
+			return append(out, items[i+1:]...)
+		default:
+			return items // a prompt, or what a module adds: told with it
+		}
+	}
+	return items
+}
+
+// dateNoticeKind is the kind of the date's notice (application.NoticeDate).
+const dateNoticeKind = "date"
 
 // joiningTypes are the item types whose mapped user message joins the
 // user message that follows it (RegisterJoiningType).

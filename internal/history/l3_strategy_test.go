@@ -128,13 +128,16 @@ func TestL3DefaultWindowCompactsAtThreshold(t *testing.T) {
 	}
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 366000}},
+		// The first prompt is under half of the threshold: the window
+		// is not raised for load (loadraise.go; live 2.1.358, a usage
+		// of 180000 then 380000 compacts, 200000 then 380000 does not).
+		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 180000}},
 		fake.TextStep{Chunks: []string{"second answer"}, Usage: providers.Usage{InputTokens: 368000}},
 		fake.TextStep{Chunks: []string{"<summary>DEFAULT-SUMMARY</summary>"}},
 		fake.TextStep{Chunks: []string{"third answer"}},
 	)
 	e.run(t, "first question")
-	// 366000 and the new prompt: under 367000, nothing is compacted.
+	// 180000 and the new prompt: under 367000, nothing is compacted.
 	e.run(t, "second question")
 	if c := e.compacted(t); len(c) != 0 {
 		t.Fatalf("compacted under the threshold: %v", c)
