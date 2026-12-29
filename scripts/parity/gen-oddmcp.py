@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-# Generates tests/parity/scenarios/oddmcp.json and oddnames.json (OWN-122).
+# Generates tests/parity/scenarios/oddmcp.json, oddnames.json and oddsend.json (OWN-122).
 #   oddmcp: one MCP server whose tools answer in every shape (several blocks, images, audio,
 #     resources, links, structured content, _meta, failures), one call a step, so that what the
 #     model reads, the stream's content, tool_use_result, tool_result_meta and tool_use_meta of
 #     each can be compared; and calls by names no tool has.
 #   oddnames: calls by other spellings of the built-in tools' names (the API's own names of the
 #     web tools, other cases), with tool search on and off.
+#   oddsend: SendMessage with every form of input (a name nobody has, a broadcast, an object as
+#     the message, no recipient, no message, "main", an agent's id), allowed by a rule: the
+#     input the stream echoes and each result.
 #   python3 scripts/parity/gen-oddmcp.py tests/parity/scenarios
 import json, sys
 out = sys.argv[1]
@@ -85,9 +88,10 @@ for line in sys.stdin:
 
 def scen(name, desc, calls, files=None, args=None, variants=None):
     rules = []
-    for i, tool in enumerate(calls):
+    for i, call in enumerate(calls):
+        tool, inp = call if isinstance(call, tuple) else (call, {})
         rules.append({"name": "s%02d-%s" % (i, tool), "match": {"prompt": "parity " + name, "step": i, "tools": True},
-                      "reply": {"content": [{"type": "tool_use", "name": tool, "input": {}}]}})
+                      "reply": {"content": [{"type": "tool_use", "name": tool, "input": inp}]}})
     rules.append({"name": "final", "match": {"prompt": "parity " + name, "step": len(calls), "tools": True},
                   "reply": {"content": [{"type": "text", "text": "Done."}]}})
     s = {"name": name, "description": desc, "prompt": "parity %s: go" % name, "modes": ["stream-json"], "timeout": 240, "script": {"rules": rules}}
@@ -116,3 +120,10 @@ NAMES = ["web_fetch", "web_search", "notebook_edit", "todo_write", "tool_search"
          "notebookedit", "NOTEBOOKEDIT", "Notebookedit", "askuserquestion", "exitplanmode", "taskstop", "Taskstop", "croncreate", "toolsearch"]
 scen("oddnames", "Calls by other spellings of the tools' names: which get a hint (another case of a tool that is never deferred, the API's own names of the web tools), with tool search on, off, and the web tools taken away.",
      NAMES, variants=[{"name": "search-on"}, {"name": "search-off", "env": {"ENABLE_TOOL_SEARCH": "false"}}, {"name": "no-web", "args": ["--disallowedTools", "WebFetch,WebSearch"]}])
+
+S = lambda **k: ("SendMessage", k)
+scen("oddsend", "SendMessage with every form of input, allowed by a rule: the input the stream echoes (type, recipient, recipient_kind, content), the refusals and the results.",
+     [S(to="nobody", message="hi", summary="greet"), S(to="*", message="all"), S(to="nobody", message={"type": "shutdown_request"}), S(to="", message="x"),
+      S(to="nobody"), S(to="main", message="to main"), S(to="a1234567890abcdef", message="by id"), S(to="team-lead", message="lead"),
+      S(to="nobody", message="hi", notify_when_idle=True), S(to="nobody", message={"type": "plan_approval_response", "request_id": "r1", "approve": True})],
+     args=["--allowedTools", "SendMessage"])

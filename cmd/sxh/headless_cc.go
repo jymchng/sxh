@@ -1789,7 +1789,7 @@ func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMe
 	if readOnlyTool(name) && decision["source"] != "hook" {
 		decision["reason_type"] = ccReadReason(mode, content)
 	}
-	if name == "ToolSearch" || name == "SendMessage" {
+	if (name == "ToolSearch" || name == "SendMessage") && !ccAllowedByRule(content) {
 		delete(decision, "reason_type")
 	}
 	meta["permission_decision"] = decision
@@ -1821,6 +1821,16 @@ func ccAcceptDecision(mode string, content json.RawMessage) map[string]any {
 		reason = "subcommandResults"
 	}
 	return map[string]any{"decision": "accept", "source": "config", "reason_type": reason}
+}
+
+// ccAllowedByRule reports whether an allow rule let the call of a
+// result item run (feature tool_allowed_rule).
+func ccAllowedByRule(content json.RawMessage) bool {
+	var c struct {
+		Rule string `json:"allowed_rule"`
+	}
+	_ = json.Unmarshal(content, &c)
+	return c.Rule != ""
 }
 
 // ccBashDecision is ccAcceptDecision for a Bash call: a line of several
@@ -2156,10 +2166,12 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if readOnlyTool(call.name) && decision["source"] != "hook" {
 				decision["reason_type"] = ccReadReason(c.mode, it.Content)
 			}
-			if call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" || call.name == "MarkChapter" {
+			if (call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" || call.name == "MarkChapter") && !ccAllowedByRule(it.Content) {
 				// Allowed by the tool itself, no rule or mode (ToolSearch
 				// and SendMessage: live 2.1.358, parity run oddtools;
-				// MarkChapter: oddcli2/chapters-on).
+				// MarkChapter: oddcli2/chapters-on). With an allow rule
+				// that names the tool the reason is the rule (live,
+				// probe sm of round 7: --allowedTools SendMessage).
 				delete(decision, "reason_type")
 			}
 			if call.name == "CronCreate" {
@@ -3276,26 +3288,54 @@ func ccSendResult(input json.RawMessage, result any, out string) any {
 }
 
 // ccSendInput is a SendMessage call's input as Claude Code 2.1.358
-// echoes it (live, parity run oddtools): a text for a name also has
-// type "message", recipient, recipient_kind "name" and content. Other
-// inputs are echoed as they are.
+// echoes it (live, parity run oddtools and probe sm of round 7). A text
+// also has type "message", recipient (the "to" given, empty or "*"
+// too), recipient_kind and content. An object as the message (which the
+// tool refuses) has its type as type, recipient, recipient_kind and its
+// other fields beside them (request_id, approve). recipient_kind is
+// "main" for "main", "agent" for an agent's id (a and sixteen
+// hexadecimal digits) and "name" for any other. An input without a
+// message, or one that has such a field already, is echoed as it is.
 func ccSendInput(args json.RawMessage) json.RawMessage {
 	var in map[string]json.RawMessage
-	var to, message string
-	if json.Unmarshal(args, &in) != nil || json.Unmarshal(in["to"], &to) != nil || json.Unmarshal(in["message"], &message) != nil {
+	var to string
+	if json.Unmarshal(args, &in) != nil || json.Unmarshal(in["to"], &to) != nil || in["message"] == nil {
 		return args
 	}
-	if to == "" || to == "*" || in["type"] != nil || in["recipient"] != nil || in["content"] != nil {
+	if in["type"] != nil || in["recipient"] != nil || in["content"] != nil {
 		return args
 	}
-	in["type"], in["recipient_kind"] = json.RawMessage(`"message"`), json.RawMessage(`"name"`)
-	in["recipient"], in["content"] = in["to"], in["message"]
+	var text string
+	var fields map[string]json.RawMessage
+	switch {
+	case json.Unmarshal(in["message"], &text) == nil:
+		in["type"], in["content"] = json.RawMessage(`"message"`), in["message"]
+	case json.Unmarshal(in["message"], &fields) == nil && fields["type"] != nil:
+		for k, v := range fields {
+			if _, taken := in[k]; !taken {
+				in[k] = v
+			}
+		}
+	default:
+		return args
+	}
+	kind := "name"
+	switch {
+	case to == "main":
+		kind = "main"
+	case ccAgentID.MatchString(to):
+		kind = "agent"
+	}
+	in["recipient"], in["recipient_kind"] = in["to"], json.RawMessage(strconv.Quote(kind))
 	out, err := json.Marshal(in)
 	if err != nil {
 		return args
 	}
 	return out
 }
+
+// ccAgentID is the form of Claude Code's agent ids.
+var ccAgentID = regexp.MustCompile(`^a[0-9a-f]{16}$`)
 
 // exitMeanings are Claude Code's exitMeaning of an exit code 1 that is
 // no failure, by its returnCodeInterpretation (2.1.358, live, parity

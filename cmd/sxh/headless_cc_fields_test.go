@@ -211,10 +211,25 @@ func TestCCToolResultObjects(t *testing.T) {
 	if !reflect.DeepEqual(in, map[string]any{"to": "nobody", "message": "hi", "type": "message", "recipient": "nobody", "recipient_kind": "name", "content": "hi"}) {
 		t.Errorf("send input: %v", in)
 	}
-	for _, same := range []string{`{}`, `{"to":"*","message":"hi"}`, `{"to":"a","message":{"type":"shutdown_request"}}`} {
-		if got := string(ccSendInput(json.RawMessage(same))); got != same {
-			t.Errorf("send input %s: %s", same, got)
+	// Live, probe sm of round 7: every form of the input.
+	for given, want := range map[string]string{
+		`{}`:                          `{}`,
+		`{"to":"nobody"}`:             `{"to":"nobody"}`,
+		`{"to":"*","message":"all"}`:  `{"content":"all","message":"all","recipient":"*","recipient_kind":"name","to":"*","type":"message"}`,
+		`{"to":"","message":"x"}`:     `{"content":"x","message":"x","recipient":"","recipient_kind":"name","to":"","type":"message"}`,
+		`{"to":"main","message":"m"}`: `{"content":"m","message":"m","recipient":"main","recipient_kind":"main","to":"main","type":"message"}`,
+		`{"to":"a1234567890abcdef","message":"m"}`:                                                `{"content":"m","message":"m","recipient":"a1234567890abcdef","recipient_kind":"agent","to":"a1234567890abcdef","type":"message"}`,
+		`{"to":"team-lead","message":"m"}`:                                                        `{"content":"m","message":"m","recipient":"team-lead","recipient_kind":"name","to":"team-lead","type":"message"}`,
+		`{"to":"a","message":{"type":"shutdown_request"}}`:                                        `{"message":{"type":"shutdown_request"},"recipient":"a","recipient_kind":"name","to":"a","type":"shutdown_request"}`,
+		`{"to":"a","message":{"type":"plan_approval_response","request_id":"r1","approve":true}}`: `{"approve":true,"message":{"type":"plan_approval_response","request_id":"r1","approve":true},"recipient":"a","recipient_kind":"name","request_id":"r1","to":"a","type":"plan_approval_response"}`,
+		`{"to":"a","message":"m","type":"message"}`:                                               `{"to":"a","message":"m","type":"message"}`,
+	} {
+		if got := string(ccSendInput(json.RawMessage(given))); got != want {
+			t.Errorf("send input %s:\n got %s\nwant %s", given, got, want)
 		}
+	}
+	if !ccAllowedByRule(json.RawMessage(`{"allowed_rule":"SendMessage"}`)) || ccAllowedByRule(json.RawMessage(`{}`)) {
+		t.Error("allowed_rule is not read")
 	}
 	cron := ccCronResult(json.RawMessage(`{"data":{"id":"a0ce7d0b","human_schedule":"* * * * *","recurring":false,"durable":false,"next_run_at":"2026-12-29T10:14:00Z"}}`))
 	if got := asJSON(t, cron); got != `{"durable":false,"humanSchedule":"* * * * *","id":"a0ce7d0b","nextFireAt":1798539240000,"recurring":false}` {
