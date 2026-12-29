@@ -34,3 +34,12 @@ The private directory is written `<t>`.
   the stub's script one `Write` of `<t>/ws/w.txt`; "the file was
   written" says whether the managed allow rule was in effect. N2 has no
   Write (an empty script).
+- `print-refusals.txt`: taken from the full harness run of this round
+  (`scripts/parity`, the scenarios of `tests/parity/scenarios`): the
+  refused calls whose result text differed, which the generic known
+  entries had covered.
+- `auto-gateway.txt`: auto mode with the stub as the base URL. Claude
+  Code's safety check runs on the server, the stub does not pass it
+  through, so every action that needs it is refused, the Agent call
+  included: what a subagent on an older model does in auto mode, and
+  the other provider kinds, could not be seen this way.
