@@ -1,0 +1,240 @@
+{
+  "name": "oddsend",
+  "description": "SendMessage with every form of input, allowed by a rule: the input the stream echoes (type, recipient, recipient_kind, content), the refusals and the results.",
+  "prompt": "parity oddsend: go",
+  "modes": [
+    "stream-json"
+  ],
+  "timeout": 240,
+  "script": {
+    "rules": [
+      {
+        "name": "s00-SendMessage",
+        "match": {
+          "prompt": "parity oddsend",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "SendMessage",
+              "input": {
+                "to": "nobody",
+                "message": "hi",
+                "summary": "greet"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s01-SendMessage",
+        "match": {
+          "prompt": "parity oddsend",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "SendMessage",
+              "input": {
+                "to": "*",
+                "message": "all"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s02-SendMessage",
+        "match": {
+          "prompt": "parity oddsend",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "SendMessage",
+              "input": {
+                "to": "nobody",
+                "message": {
+                  "type": "shutdown_request"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s03-SendMessage",
+        "match": {
+          "prompt": "parity oddsend",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "SendMessage",
+              "input": {
+                "to": "",
+                "message": "x"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s04-SendMessage",
+        "match": {
+          "prompt": "parity oddsend",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "SendMessage",
+              "input": {
+                "to": "nobody"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s05-SendMessage",
+        "match": {
+          "prompt": "parity oddsend",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "SendMessage",
+              "input": {
+                "to": "main",
+                "message": "to main"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s06-SendMessage",
+        "match": {
+          "prompt": "parity oddsend",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "SendMessage",
+              "input": {
+                "to": "a1234567890abcdef",
+                "message": "by id"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s07-SendMessage",
+        "match": {
+          "prompt": "parity oddsend",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "SendMessage",
+              "input": {
+                "to": "team-lead",
+                "message": "lead"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s08-SendMessage",
+        "match": {
+          "prompt": "parity oddsend",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "SendMessage",
+              "input": {
+                "to": "nobody",
+                "message": "hi",
+                "notify_when_idle": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "s09-SendMessage",
+        "match": {
+          "prompt": "parity oddsend",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "SendMessage",
+              "input": {
+                "to": "nobody",
+                "message": {
+                  "type": "plan_approval_response",
+                  "request_id": "r1",
+                  "approve": true
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddsend",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "args": [
+    "--allowedTools",
+    "SendMessage"
+  ]
+}

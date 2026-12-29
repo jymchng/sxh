@@ -119,18 +119,49 @@ func TestCCResultMetaFields(t *testing.T) {
 			t.Errorf("%s: %s", by, got)
 		}
 	}
-	// A rule on a command lets a line of several commands run command
-	// by command; a rule on the whole tool, or one command, does not.
-	for _, tc := range []struct{ rule, command, want string }{
-		{"Bash(echo *)", "echo a; echo b", "subcommandResults"},
-		{"Bash(echo *)", "echo a", "rule"},
-		{"Bash", "rm t.txt; echo x", "rule"},
-		{"Bash(*)", "rm t.txt; echo x", "rule"},
+	// Claude Code 2.1.358 (live, parity runs oddguard, oddbg3 and a
+	// probe under exact, prefix and whole-tool rules in the default,
+	// acceptEdits and dontAsk modes): "rule" for a rule on the whole
+	// tool or the command itself, "subcommandResults" for whatever else
+	// ran; bypass mode keeps "mode", the sandbox "other", a hook "hook".
+	for _, tc := range []struct{ mode, by, rule, command, want string }{
+		{"default", "rule", "Bash(echo *)", "echo a; echo b", "subcommandResults"},
+		{"default", "rule", "Bash(echo *)", "echo a", "subcommandResults"},
+		{"default", "rule", "Bash(echo:*)", "echo a", "subcommandResults"},
+		{"default", "rule", "Bash(rm:*)", "rm -rf build", "subcommandResults"},
+		{"default", "rule", "Bash(echo a)", "echo a", "rule"},
+		{"default", "rule", "Bash(echo a)", "echo a; echo b", "subcommandResults"},
+		{"default", "rule", "Bash", "rm t.txt; echo x", "rule"},
+		{"default", "rule", "Bash(*)", "rm t.txt; echo x", "rule"},
+		{"default", "rule", "", "echo a", "rule"},
+		{"default", "rule_parts", "", "echo a; ls", "subcommandResults"},
+		{"default", "read_only", "", "ls sub", "subcommandResults"},
+		{"acceptEdits", "", "", "rm -rf build", "subcommandResults"},
+		{"acceptEdits", "read_only", "", "ls sub", "subcommandResults"},
+		{"acceptEdits", "rule", "Bash", "rm -rf build", "rule"},
+		{"acceptEdits", "rule", "Bash(echo:*)", "echo a", "subcommandResults"},
+		{"dontAsk", "rule", "Bash", "ls sub", "rule"},
+		{"dontAsk", "rule", "Bash(rm:*)", "rm -rf build", "subcommandResults"},
+		{"dontAsk", "read_only", "", "ls sub", "subcommandResults"},
+		{"plan", "read_only", "", "ls sub", "subcommandResults"},
+		{"plan", "rule", "Bash", "ls sub", "subcommandResults"},
+		{"bypassPermissions", "", "", "rm -rf build", "mode"},
+		{"bypassPermissions", "rule", "Bash", "rm -rf build", "mode"},
+		{"default", "sandbox", "", "ls", "other"},
+		{"dontAsk", "sandbox", "", "ls", "other"},
+		{"dontAsk", "hook", "", "ls", "hook"},
 	} {
-		c, _ := json.Marshal(map[string]any{"allowed_by": "rule", "allowed_rule": tc.rule})
+		m := map[string]any{}
+		if tc.by != "" {
+			m["allowed_by"] = tc.by
+		}
+		if tc.rule != "" {
+			m["allowed_rule"] = tc.rule
+		}
+		c, _ := json.Marshal(m)
 		in, _ := json.Marshal(map[string]any{"command": tc.command})
-		if got := ccBashDecision("default", c, in)["reason_type"]; got != tc.want {
-			t.Errorf("%s, %q: %v, want %s", tc.rule, tc.command, got, tc.want)
+		if got := ccBashDecision(tc.mode, c, in)["reason_type"]; got != tc.want {
+			t.Errorf("%s, %s %s, %q: %v, want %s", tc.mode, tc.by, tc.rule, tc.command, got, tc.want)
 		}
 	}
 	if !ccInputChanged(json.RawMessage(`{"input_changed":true}`)) || ccInputChanged(json.RawMessage(`{}`)) {
@@ -141,25 +172,47 @@ func TestCCResultMetaFields(t *testing.T) {
 	}
 }
 
-// HEAD-44: tool_use_meta of a call (parity runs sdk/mcp, mcphang/search,
-// oddtools).
+// HEAD-44, HEAD-45: tool_use_meta of a call (parity runs sdk/mcp,
+// mcphang/search, oddtools, oddmcp).
 func TestCCToolUseMeta(t *testing.T) {
-	known := map[string]bool{"Read": true, "Bash": true, "mcp__calc__add": true}
+	known := map[string]bool{"Read": true, "Bash": true, "mcp__calc__add": true, "mcp__odd__get_file_info": true, "mcp__odd__get__x": true,
+		"mcp__odd__annot": true, "mcp__odd__dot_name": true}
+	listed := map[string]ccListedTool{
+		"mcp__calc__add":          {Name: "add", ToolName: "mcp__calc__add", server: "calc"},
+		"mcp__odd__get_file_info": {Name: "get_file_info", ToolName: "mcp__odd__get_file_info", server: "odd"},
+		"mcp__odd__annot":         {Name: "annot", ToolName: "mcp__odd__annot", AnnotationTitle: "read only one", server: "odd"},
+		"mcp__odd__dot_name":      {Name: "dot.name", ToolName: "mcp__odd__dot_name", server: "odd"},
+	}
 	cases := []struct{ name, want string }{
 		{"Read", `null`},
 		{"read", `{"display_name":"Read","id":"t1"}`},
 		{"bash", `{"display_name":"Bash","id":"t1"}`},
+		{"web_fetch", `{"display_name":"Web Fetch","id":"t1"}`},
+		{"notebookedit", `{"display_name":"Notebookedit","id":"t1"}`},
+		{"readFile", `{"display_name":"ReadFile","id":"t1"}`},
 		{"Nope", `null`},
 		{"mcp__calc__add", `{"display_name":"Add","id":"t1","server_display_name":"calc","tool_name":"add"}`},
+		{"mcp__odd__get_file_info", `{"display_name":"Get File Info","id":"t1","server_display_name":"odd","tool_name":"get_file_info"}`},
+		{"mcp__odd__get__x", `{"display_name":"X","id":"t1","server_display_name":"odd","tool_name":"get__x"}`},
+		{"mcp__odd__annot", `{"display_name":"read only one","id":"t1","server_display_name":"odd","tool_name":"annot"}`},
+		{"mcp__odd__dot_name", `{"display_name":"Dot Name","id":"t1","server_display_name":"odd","tool_name":"dot.name"}`},
+		{"mcp__odd__dot.name", `{"display_name":"Dot.Name","id":"t1"}`},
 		{"mcp__hang__anything", `{"display_name":"Anything","id":"t1"}`},
+		{"mcp__nosrv__get_thing", `{"display_name":"Get Thing","id":"t1"}`},
 		{"mcp__broken", `null`},
 	}
 	for _, c := range cases {
-		if got := asJSON(t, ccToolUseMeta("t1", c.name, known)); got != c.want {
+		if got := asJSON(t, ccToolUseMeta("t1", c.name, known, listed)); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
-	if m := ccToolUseMeta("t1", "read", nil); m != nil {
+	for name, want := range map[string]string{"list-items": "List-Items", "UPPER": "UPPER", "x": "X", "snake_Case_MIX": "Snake Case MIX",
+		"a1_b2": "A1 B2", "x-y_z": "X-Y Z", "_lead": " Lead", "trail_": "Trail ", "CamelCaseTool": "CamelCaseTool"} {
+		if got := ccShownName(name); got != want {
+			t.Errorf("shown name of %q = %q, want %q", name, got, want)
+		}
+	}
+	if m := ccToolUseMeta("t1", "read", nil, nil); m != nil {
 		t.Errorf("tools not known: %v", m)
 	}
 }
@@ -189,10 +242,25 @@ func TestCCToolResultObjects(t *testing.T) {
 	if !reflect.DeepEqual(in, map[string]any{"to": "nobody", "message": "hi", "type": "message", "recipient": "nobody", "recipient_kind": "name", "content": "hi"}) {
 		t.Errorf("send input: %v", in)
 	}
-	for _, same := range []string{`{}`, `{"to":"*","message":"hi"}`, `{"to":"a","message":{"type":"shutdown_request"}}`} {
-		if got := string(ccSendInput(json.RawMessage(same))); got != same {
-			t.Errorf("send input %s: %s", same, got)
+	// Live, probe sm of round 7: every form of the input.
+	for given, want := range map[string]string{
+		`{}`:                          `{}`,
+		`{"to":"nobody"}`:             `{"to":"nobody"}`,
+		`{"to":"*","message":"all"}`:  `{"content":"all","message":"all","recipient":"*","recipient_kind":"name","to":"*","type":"message"}`,
+		`{"to":"","message":"x"}`:     `{"content":"x","message":"x","recipient":"","recipient_kind":"name","to":"","type":"message"}`,
+		`{"to":"main","message":"m"}`: `{"content":"m","message":"m","recipient":"main","recipient_kind":"main","to":"main","type":"message"}`,
+		`{"to":"a1234567890abcdef","message":"m"}`:                                                `{"content":"m","message":"m","recipient":"a1234567890abcdef","recipient_kind":"agent","to":"a1234567890abcdef","type":"message"}`,
+		`{"to":"team-lead","message":"m"}`:                                                        `{"content":"m","message":"m","recipient":"team-lead","recipient_kind":"name","to":"team-lead","type":"message"}`,
+		`{"to":"a","message":{"type":"shutdown_request"}}`:                                        `{"message":{"type":"shutdown_request"},"recipient":"a","recipient_kind":"name","to":"a","type":"shutdown_request"}`,
+		`{"to":"a","message":{"type":"plan_approval_response","request_id":"r1","approve":true}}`: `{"approve":true,"message":{"type":"plan_approval_response","request_id":"r1","approve":true},"recipient":"a","recipient_kind":"name","request_id":"r1","to":"a","type":"plan_approval_response"}`,
+		`{"to":"a","message":"m","type":"message"}`:                                               `{"to":"a","message":"m","type":"message"}`,
+	} {
+		if got := string(ccSendInput(json.RawMessage(given))); got != want {
+			t.Errorf("send input %s:\n got %s\nwant %s", given, got, want)
 		}
+	}
+	if !ccAllowedByRule(json.RawMessage(`{"allowed_rule":"SendMessage"}`)) || ccAllowedByRule(json.RawMessage(`{}`)) {
+		t.Error("allowed_rule is not read")
 	}
 	cron := ccCronResult(json.RawMessage(`{"data":{"id":"a0ce7d0b","human_schedule":"* * * * *","recurring":false,"durable":false,"next_run_at":"2026-12-29T10:14:00Z"}}`))
 	if got := asJSON(t, cron); got != `{"durable":false,"humanSchedule":"* * * * *","id":"a0ce7d0b","nextFireAt":1798539240000,"recurring":false}` {
@@ -212,5 +280,53 @@ func TestCCToolResultObjects(t *testing.T) {
 	}
 	if p := ccQuestionParts(`The user answered: "Which color?"="Blue" notes: x.`, q); p != nil {
 		t.Errorf("another sentence: %v", p)
+	}
+}
+
+// HEAD-45: an MCP tool's result in the stream (Claude Code 2.1.358,
+// live, probes mc, md and me of round 7; parity run oddmcp).
+func TestCCMCPResult(t *testing.T) {
+	for _, c := range []struct{ name, out, item, content, result string }{
+		{"blocks", "first\nsecond", `{"parts":[{"type":"text","text":"first"},{"type":"text","text":"second"}]}`,
+			`[{"text":"first","type":"text"},{"text":"second","type":"text"}]`, `[{"text":"first","type":"text"},{"text":"second","type":"text"}]`},
+		{"image", "x", `{"parts":[{"type":"image","media_type":"image/png","data":"AAAA"},{"type":"text","text":"[Image: source: /p.png]"}]}`,
+			`[{"source":{"data":"AAAA","media_type":"image/png","type":"base64"},"type":"image"},{"text":"[Image: source: /p.png]","type":"text"}]`,
+			`[{"source":{"data":"AAAA","media_type":"image/png","type":"base64"},"type":"image"},{"text":"[Image: source: /p.png]","type":"text"}]`},
+		{"no parts", "cut text", `{}`, `[{"text":"cut text","type":"text"}]`, `[{"text":"cut text","type":"text"}]`},
+		{"structured", `{"n":7}`, `{"structured_content":{"n":7}}`, `"{\"n\":7}"`, `{"content":"{\"n\":7}","structuredContent":{"n":7}}`},
+		{"structured with meta", `{"n":1}`, `{"structured_content":{"n":1},"mcp_meta":{"k":"v"}}`, `"{\"n\":1}"`, `{"_meta":{"k":"v"},"content":"{\"n\":1}","structuredContent":{"n":1}}`},
+		{"empty", "", `{}`, `"(mcp__odd__t completed with no output)"`, `[]`},
+		{"empty with meta", "", `{"mcp_meta":{"k":"v"}}`, `"(mcp__odd__t completed with no output)"`, `{"_meta":{"k":"v"},"content":[]}`},
+		{"links", "l", `{"parts":[{"type":"text","text":"l"}],"resource_links":[{"uri":"file:///y.txt","name":"y.txt"}],"mcp_meta":{"k":"v"}}`,
+			`[{"text":"l","type":"text"}]`, `{"_meta":{"k":"v"},"content":[{"text":"l","type":"text"}],"resourceLinks":[{"name":"y.txt","uri":"file:///y.txt"}]}`},
+	} {
+		content, result := ccMCPResult("mcp__odd__t", c.out, json.RawMessage(c.item))
+		if got := asJSON(t, content); got != c.content {
+			t.Errorf("%s: content %s, want %s", c.name, got, c.content)
+		}
+		if got := asJSON(t, result); got != c.result {
+			t.Errorf("%s: tool_use_result %s, want %s", c.name, got, c.result)
+		}
+	}
+	// A failure: where it points, the error without the note, and its
+	// blocks when it has pictures.
+	block, meta := map[string]any{"content": "bad\n\nnote"}, map[string]any{}
+	var result any = "Error: bad\n\nThis tool's input schema was not in your prompt when you called it. The input schema is: {}"
+	ccMCPError(block, meta, &result, json.RawMessage(`{"mcp_error_source":"downstream_error","parts":[{"type":"text","text":"bad\n\nnote"},{"type":"image","media_type":"image/png","data":"AAAA"}]}`))
+	if result != "Error: bad" || meta["mcp_error_source"] != "downstream_error" {
+		t.Errorf("failure: result %q, meta %v", result, meta)
+	}
+	if got, want := asJSON(t, block["content"]), `[{"text":"bad\n\nnote","type":"text"},{"source":{"data":"AAAA","media_type":"image/png","type":"base64"},"type":"image"}]`; got != want {
+		t.Errorf("failure blocks: %s, want %s", got, want)
+	}
+	block, meta, result = map[string]any{"content": "rpc went wrong"}, map[string]any{}, "Error: rpc went wrong"
+	ccMCPError(block, meta, &result, json.RawMessage(`{"mcp_error_source":"downstream_error"}`))
+	if block["content"] != "rpc went wrong" || result != "Error: rpc went wrong" {
+		t.Errorf("plain failure: %v, %v", block, result)
+	}
+	// The MCP tools of init: their names without regard to case.
+	got := ccToolNames([]string{"mcp__odd__UPPER", "mcp__odd___lead", "Read", "mcp__odd__x", "mcp__odd__titled", "mcp__odd__CamelCaseTool", "mcp__odd__blobres", "Bash"})
+	if want := "Bash,Read,mcp__odd___lead,mcp__odd__blobres,mcp__odd__CamelCaseTool,mcp__odd__titled,mcp__odd__UPPER,mcp__odd__x"; strings.Join(got, ",") != want {
+		t.Errorf("init tools: %v, want %s", got, want)
 	}
 }

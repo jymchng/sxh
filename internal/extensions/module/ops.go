@@ -924,6 +924,7 @@ func (m *Module) serverInfo(ws string, e serverEntry) dto.MCPServerInfo {
 		if t.Annotations != nil {
 			ti.ReadOnlyHint = t.Annotations.ReadOnlyHint
 			ti.DestructiveHint, ti.OpenWorldHint = t.Annotations.DestructiveHint, t.Annotations.OpenWorldHint
+			ti.AnnotationTitle = t.Annotations.Title
 			if ti.Title == "" {
 				ti.Title = t.Annotations.Title
 			}

@@ -1,0 +1,1008 @@
+{
+  "name": "oddmcp",
+  "description": "An MCP server whose tools answer in every shape: what the model reads and the stream's fields of each result, the names the tools are shown under, and calls by names no tool has.",
+  "prompt": "parity oddmcp: go",
+  "modes": [
+    "stream-json"
+  ],
+  "timeout": 240,
+  "script": {
+    "rules": [
+      {
+        "name": "s00-mcp__odd__multi",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__multi",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s01-mcp__odd__img",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__img",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s02-mcp__odd__structured",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__structured",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s03-mcp__odd__both",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__both",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s04-mcp__odd__fail",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__fail",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s05-mcp__odd__empty",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__empty",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s06-mcp__odd__get_file_info",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__get_file_info",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s07-mcp__odd__readFile",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__readFile",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s08-mcp__odd__list-items",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__list-items",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s09-mcp__odd__res",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__res",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s10-mcp__odd__link",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__link",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s11-mcp__odd__UPPER",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 11,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__UPPER",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s12-mcp__odd__x",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 12,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__x",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s13-mcp__odd__titled",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 13,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__titled",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s14-mcp__odd__annot",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 14,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__annot",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s15-mcp__odd__rpcerr",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 15,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__rpcerr",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s16-mcp__odd__failimg",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 16,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__failimg",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s17-mcp__odd__failstruct",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 17,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__failstruct",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s18-mcp__odd__imgonly",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 18,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__imgonly",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s19-mcp__odd__twoimg",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 19,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__twoimg",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s20-mcp__odd__linkonly",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 20,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__linkonly",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s21-mcp__odd__blobres",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 21,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__blobres",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s22-mcp__odd__audio",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 22,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__audio",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s23-mcp__odd__structnull",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 23,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__structnull",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s24-mcp__odd__structarr",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 24,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__structarr",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s25-mcp__odd__midempty",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 25,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__midempty",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s26-mcp__odd__get__x",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 26,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__get__x",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s27-mcp__odd__CamelCaseTool",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 27,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__CamelCaseTool",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s28-mcp__odd__snake_Case_MIX",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 28,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__snake_Case_MIX",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s29-mcp__odd__a1_b2",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 29,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__a1_b2",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s30-mcp__odd__x-y_z",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 30,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__x-y_z",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s31-mcp__odd___lead",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 31,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd___lead",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s32-mcp__odd__trail_",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 32,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__trail_",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s33-mcp__odd__dot.name",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 33,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__dot.name",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s34-mcp__odd__meta",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 34,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__meta",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s35-mcp__odd__allempty",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 35,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__allempty",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s36-mcp__odd__ws",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 36,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__ws",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s37-mcp__odd__annot_empty",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 37,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__annot_empty",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s38-mcp__odd__annot_ro",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 38,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__annot_ro",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s39-mcp__odd__f1",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 39,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__f1",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s40-mcp__odd__f1",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 40,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__f1",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s41-mcp__odd__f2",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 41,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__f2",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s42-mcp__odd__f1",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 42,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__f1",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s43-mcp__odd__dot_name",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 43,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__dot_name",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s44-mcp__odd__blobimg",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 44,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__blobimg",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s45-mcp__odd__failempty",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 45,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__failempty",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s46-mcp__odd__structmeta",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 46,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__structmeta",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s47-mcp__odd__linkmeta",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 47,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__linkmeta",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s48-mcp__odd__emptymeta",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 48,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__emptymeta",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s49-mcp__odd__textres",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 49,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__textres",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s50-mcp__odd__both_titles",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 50,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__both_titles",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s51-mcp__odd__f2",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 51,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__f2",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s52-mcp__odd__nosuch",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 52,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__nosuch",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s53-mcp__odd__Multi",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 53,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__odd__Multi",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s54-mcp__nosrv__get_thing",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 54,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__nosrv__get_thing",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s55-readFile",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 55,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "readFile",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "s56-notebookedit",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 56,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "notebookedit",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "final",
+        "match": {
+          "prompt": "parity oddmcp",
+          "step": 57,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "args": [
+    "--mcp-config",
+    "odd.json",
+    "--allowedTools",
+    "mcp__odd"
+  ],
+  "files": {
+    "odd.py": "import sys, json\nPLAIN = [\"get_file_info\", \"readFile\", \"list-items\", \"UPPER\", \"x\", \"get__x\", \"CamelCaseTool\", \"snake_Case_MIX\", \"a1_b2\", \"x-y_z\", \"_lead\", \"trail_\", \"dot.name\"]\nSHAPED = [\"multi\", \"img\", \"structured\", \"both\", \"fail\", \"empty\", \"res\", \"link\", \"rpcerr\", \"failimg\", \"failstruct\", \"imgonly\", \"twoimg\", \"linkonly\", \"blobres\",\n          \"audio\", \"structnull\", \"structarr\", \"midempty\", \"meta\", \"allempty\", \"ws\", \"f1\", \"f2\", \"blobimg\", \"failempty\", \"structmeta\", \"linkmeta\", \"emptymeta\", \"textres\"]\nSCHEMA = {\"type\": \"object\", \"properties\": {}}\nPNG = \"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\"\ndef text(s):\n    return {\"type\": \"text\", \"text\": s}\ndef image():\n    return {\"type\": \"image\", \"data\": PNG, \"mimeType\": \"image/png\"}\ndef call(n):\n    return {\n        \"multi\": {\"content\": [text(\"first\"), text(\"second\\nline\"), text(\"\")]},\n        \"img\": {\"content\": [text(\"before\"), image(), text(\"after\")]},\n        \"structured\": {\"content\": [], \"structuredContent\": {\"n\": 7, \"s\": \"x\"}},\n        \"both\": {\"content\": [text(\"txt\")], \"structuredContent\": {\"n\": 7}},\n        \"fail\": {\"content\": [text(\"bad one\"), text(\"bad two\")], \"isError\": True},\n        \"empty\": {\"content\": []},\n        \"res\": {\"content\": [{\"type\": \"resource\", \"resource\": {\"uri\": \"file:///x.txt\", \"mimeType\": \"text/plain\", \"text\": \"embedded text\"}}, text(\"tail\")]},\n        \"link\": {\"content\": [{\"type\": \"resource_link\", \"uri\": \"file:///y.txt\", \"name\": \"y.txt\", \"description\": \"a link\"}, text(\"tail\")]},\n        \"failimg\": {\"content\": [text(\"bad\"), image()], \"isError\": True},\n        \"failstruct\": {\"content\": [text(\"bad\")], \"structuredContent\": {\"e\": 1}, \"isError\": True},\n        \"imgonly\": {\"content\": [image()]},\n        \"twoimg\": {\"content\": [image(), image()]},\n        \"linkonly\": {\"content\": [{\"type\": \"resource_link\", \"uri\": \"file:///y.txt\", \"name\": \"y.txt\"},\n                                 {\"type\": \"resource_link\", \"uri\": \"https://example.com/z\", \"name\": \"z\", \"title\": \"Zed\", \"mimeType\": \"text/html\", \"description\": \"d\"}]},\n        \"blobres\": {\"content\": [{\"type\": \"resource\", \"resource\": {\"uri\": \"file:///b.bin\", \"mimeType\": \"application/octet-stream\", \"blob\": \"AAEC\"}}]},\n        \"audio\": {\"content\": [{\"type\": \"audio\", \"data\": \"AAEC\", \"mimeType\": \"audio/wav\"}]},\n        \"structnull\": {\"content\": [text(\"txt\")], \"structuredContent\": None},\n        \"structarr\": {\"content\": [text(\"txt\")], \"structuredContent\": {\"list\": [1, 2, {\"a\": \"b c\"}], \"t\": \"\\u00e9\"}},\n        \"midempty\": {\"content\": [text(\"\"), text(\"after empty\")]},\n        \"meta\": {\"content\": [text(\"with meta\")], \"_meta\": {\"k\": \"v\"}},\n        \"allempty\": {\"content\": [text(\"\")]},\n        \"ws\": {\"content\": [text(\"  \\n \"), text(\" padded \")]},\n        \"f1\": {\"content\": [text(\"failed f1\")], \"isError\": True},\n        \"f2\": {\"content\": [text(\"failed f2\")], \"isError\": True},\n        \"blobimg\": {\"content\": [{\"type\": \"resource\", \"resource\": {\"uri\": \"file:///p.png\", \"mimeType\": \"image/png\", \"blob\": PNG}}]},\n        \"failempty\": {\"content\": [], \"isError\": True},\n        \"structmeta\": {\"content\": [], \"structuredContent\": {\"n\": 1}, \"_meta\": {\"k\": \"v\"}},\n        \"linkmeta\": {\"content\": [{\"type\": \"resource_link\", \"uri\": \"file:///y.txt\", \"name\": \"y.txt\"}], \"_meta\": {\"k\": \"v\"}},\n        \"emptymeta\": {\"content\": [], \"_meta\": {\"k\": \"v\"}},\n        \"textres\": {\"content\": [{\"type\": \"resource\", \"resource\": {\"uri\": \"file:///t.txt\", \"text\": \"no mime\"}}]},\n    }.get(n, {\"content\": [text(\"one \" + n)]})\nfor line in sys.stdin:\n    try:\n        m = json.loads(line)\n    except Exception:\n        continue\n    mid, meth = m.get(\"id\"), m.get(\"method\")\n    if meth == \"initialize\":\n        r = {\"protocolVersion\": m[\"params\"].get(\"protocolVersion\", \"2025-06-18\"), \"capabilities\": {\"tools\": {}}, \"serverInfo\": {\"name\": \"odd\", \"version\": \"1\"}}\n    elif meth == \"tools/list\":\n        r = {\"tools\": [{\"name\": n, \"description\": \"Tool \" + n, \"inputSchema\": SCHEMA} for n in PLAIN + SHAPED] + [\n            {\"name\": \"titled\", \"title\": \"A Titled Tool\", \"description\": \"t\", \"inputSchema\": SCHEMA},\n            {\"name\": \"annot\", \"annotations\": {\"title\": \"Annotated Title\"}, \"description\": \"t\", \"inputSchema\": SCHEMA},\n            {\"name\": \"annot_empty\", \"annotations\": {\"title\": \"\"}, \"description\": \"t\", \"inputSchema\": SCHEMA},\n            {\"name\": \"annot_ro\", \"annotations\": {\"title\": \"read only one\", \"readOnlyHint\": True}, \"description\": \"t\", \"inputSchema\": SCHEMA},\n            {\"name\": \"both_titles\", \"title\": \"Tool Title\", \"annotations\": {\"title\": \"Ann Title\"}, \"description\": \"t\", \"inputSchema\": SCHEMA}]}\n    elif meth == \"tools/call\":\n        n = m[\"params\"][\"name\"]\n        if n == \"rpcerr\":\n            sys.stdout.write(json.dumps({\"jsonrpc\": \"2.0\", \"id\": mid, \"error\": {\"code\": -32000, \"message\": \"rpc went wrong\"}}) + \"\\n\")\n            sys.stdout.flush()\n            continue\n        r = call(n)\n    elif mid is None:\n        continue\n    else:\n        r = {}\n    sys.stdout.write(json.dumps({\"jsonrpc\": \"2.0\", \"id\": mid, \"result\": r}) + \"\\n\")\n    sys.stdout.flush()\n",
+    "odd.json": "{\"mcpServers\": {\"odd\": {\"command\": \"python3\", \"args\": [\"odd.py\"]}}}"
+  }
+}

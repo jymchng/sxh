@@ -302,3 +302,49 @@ scen("oddread2", "Read on files over the limits: which refusal the result's meta
     R("huge.txt"), R("huge.txt", offset=1, limit=20000), R("huge.txt", offset=10, limit=5), R("oneline.txt"), R("oneline.txt", limit=1),
     R("many.txt", offset=2), R("many.txt", limit=30000), R("many.txt"), R("many.txt", offset=20000),
 ], args=["--allowedTools", "Bash,Read"])
+
+# oddprompt: the prompt screens of the commands that ask whatever rule
+# names them. One command a variant; the prompt is captured and refused.
+def prompts(name, desc, cmds):
+    rules, variants = [], []
+    for v, c in cmds:
+        p = "parity %s %s:" % (name, v)
+        rules.append({"name": v + "-call", "match": {"prompt": p, "step": 0, "tools": True},
+                      "reply": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": c}}]}})
+        rules.append({"name": v + "-final", "match": {"prompt": p, "step": 1, "tools": True},
+                      "reply": {"content": [{"type": "text", "text": "All done here."}]}})
+        variants.append({"name": v, "prompt": p + " go"})
+    s = {"name": name, "description": desc, "prompt": variants[0]["prompt"], "modes": ["tui"],
+         "args": ["--permission-mode", "manual"], "timeout": 150,
+         "files": {"notes.txt": "alpha\n", "sub/inner.txt": "x\n"},
+         "tui": [{"preset": "start"}, {"preset": "ask"}, {"wait": "Do you want to proceed", "timeout": 60},
+                 {"settle": 1500}, {"capture": "permission"}, {"key": "Escape"},
+                 {"settle": 2500, "timeout": 20}, {"capture": "refused"}],
+         "script": {"rules": rules}, "variants": variants}
+    json.dump(s, open("%s/%s.json" % (out, name), "w"), indent=2); open("%s/%s.json" % (out, name), "a").write("\n")
+
+prompts("oddprompt", "The permission prompt of Bash commands that ask whatever rule names them: a command that cannot be parsed (an open quote, a backslash at the end), a find that deletes, a removal whose target is a command substitution, and commands that end inside $(. Each prompt is captured and refused with Esc.", [
+    ("default", 'echo "unterminated'),
+    ("backslash", "echo hi \\"),
+    ("find", "find . -name '*.nosuch' -delete"),
+    ("subst", "rm -rf $(echo x)"),
+    ("unread", "echo $(date"),
+    ("unreadrm", "rm -rf sub $(date"),
+])
+
+# allow_large lifts the limits to the room of the response: 70% of what
+# is left before the conversation is compacted, measured from the usage
+# of the response before and the results since. A file within the room
+# comes whole; the next one, with that result in the context, as its
+# first page ("allow_large had room for N tokens this turn"); a range
+# over the room is refused with the room as the limit; the size limit is
+# 9 bytes a token of room. The reads that print the room follow results
+# without a path in them, so both programs count the same context, and
+# the results together stay under the size at which a summary is
+# prepared in the background.
+AL = dict(allow_large=True)
+scen("oddread3", "Read with allow_large: what the room of the response lifts, and what it does not.", [
+    B("seq 1 30000 > many.txt; seq 1 60000 > huge.txt; seq 1 500000 > big.txt; wc -c many.txt huge.txt big.txt"),
+    R("many.txt", **AL), R("huge.txt", **AL), B("echo room"), R("big.txt", offset=1, limit=90000, **AL), R("big.txt", **AL),
+    R("big.txt", offset=1, limit=499999, **AL), R("huge.txt", offset=1, limit=5000, **AL), R("huge.txt", offset=1, limit=40000), R("huge.txt"),
+], args=["--allowedTools", "Bash,Read"])

@@ -742,6 +742,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 		// The tools count tokens with the provider and model of this
 		// call (Read sizes a large file with count_tokens).
 		toolCtx := tools.WithTokenCounter(ctx, tokenCounter(cs.Provider, cs.Request.Model))
+		toolCtx = tools.WithReadRoom(toolCtx, hooks.readRoom(ctx, cs))
 		toolCtx = tools.WithResponse(toolCtx, &tools.ResponseFlags{Calls: len(uses)})
 		toolCtx = tools.WithToolPool(toolCtx, asm.pool)
 		var batch []ToolBatchCall
@@ -1177,7 +1178,7 @@ func (l *Loop) runToolChanged(ctx context.Context, hooks *Hooks, info TurnInfo, 
 	var res tools.Result
 	switch {
 	case !ok:
-		res = tools.Result{Output: withCaseHint(hooks.unavailableText(ctx, info, use.Name, use.Input), use.Name, allowed), IsError: true, NotRun: true,
+		res = tools.Result{Output: withCaseHint(hooks.unavailableText(ctx, info, use.Name, use.Input), use.Name, allowed, hooks.noCaseHint()), IsError: true, NotRun: true,
 			Data: hooks.unavailableData(ctx, info, use.Name, use.Input)}
 	default:
 		// mods: the call runs beneath the hooks modules' tool.call hooks.
@@ -1355,7 +1356,11 @@ func toolResultItem(tr TurnRequest, callID, output string, res tools.Result, art
 	// whether nothing set it ("· medium size (/config)" on its row).
 	// search and file_change: what Grep and Glob counted, and what an
 	// Edit or Write found (docs/protocol/turns.md).
-	for _, k := range []string{"read", "notebook", "skill_tools", "skill_command", "size_guideline", "size_default", "search", "file_change"} {
+	// mcp_error_source, structured_content, resource_links, mcp_meta:
+	// what an MCP tool's result held beside its blocks (feature
+	// tool_result_mcp).
+	for _, k := range []string{"read", "notebook", "skill_tools", "skill_command", "size_guideline", "size_default", "search", "file_change",
+		"mcp_error_source", "structured_content", "resource_links", "mcp_meta"} {
 		if v, ok := res.Data[k]; ok && v != nil {
 			content[k] = v
 		}

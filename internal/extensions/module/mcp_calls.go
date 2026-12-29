@@ -377,8 +377,53 @@ func (m *Module) backgroundTimeout() time.Duration {
 
 // ---- tool execution ----
 
-// callResult turns a tools/call outcome into the tool result.
+// callResult turns a tools/call outcome into the tool result, with no
+// folder for the binary blocks of the result (callResultIn).
 func callResult(server, tool string, res mcp.CallResult, err error) tools.Result {
+	return callResultIn(server, tool, "", res, err)
+}
+
+// Where a failed MCP call points (Result.Data "mcp_error_source";
+// Claude Code 2.1.358's tool_result_meta.mcp_error_source, whose own
+// description says: downstream_error when the server answered with an
+// error, downstream_unreachable when no usable answer came (a time
+// limit, a connection that failed: the call may have run), user_auth
+// for the credential, other for the rest, the client's own refusals
+// among them).
+const (
+	DataMCPErrorSource     = "mcp_error_source"
+	mcpErrDownstream       = "downstream_error"
+	mcpErrUnreachable      = "downstream_unreachable"
+	mcpErrUserAuth         = "user_auth"
+	mcpErrOther            = "other"
+	DataMCPStructured      = "structured_content"
+	DataMCPResourceLinks   = "resource_links"
+	DataMCPMeta            = "mcp_meta"
+	mcpMalformedStructured = "MCP server %q returned a malformed result that failed schema validation: Invalid result for tools/call: [\n  {\n    \"expected\": \"record\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"structuredContent\"\n    ],\n    \"message\": \"Invalid input: expected record, received %s\"\n  }\n]"
+)
+
+// jsonKind names a JSON value as Claude Code's validator does.
+func jsonKind(raw json.RawMessage) string {
+	s := strings.TrimSpace(string(raw))
+	switch {
+	case s == "null":
+		return "null"
+	case s == "true" || s == "false":
+		return "boolean"
+	case strings.HasPrefix(s, "["):
+		return "array"
+	case strings.HasPrefix(s, `"`):
+		return "string"
+	case strings.HasPrefix(s, "{"):
+		return "object"
+	}
+	return "number"
+}
+
+// callResultIn turns a tools/call outcome into the tool result. dir is
+// the session's tool-results folder, where the binary blocks of the
+// result are saved ("": they are described and not kept).
+func callResultIn(server, tool, dir string, res mcp.CallResult, err error) tools.Result {
 	data := map[string]any{"server": server, "tool": tool}
 	if err != nil {
 		// Claude Code's texts (captured): the server's own message for
@@ -414,32 +459,112 @@ func callResult(server, tool string, res mcp.CallResult, err error) tools.Result
 		// Not the tool's own failure: the server or the connection
 		// answered (notLoadedFailed).
 		data["call_failed"] = true
+		source := mcpErrOther
+		switch {
+		case errors.As(err, &rpc):
+			source = mcpErrDownstream
+		case needsSignIn(err):
+			source = mcpErrUserAuth
+		case errors.As(err, &idle), errors.As(err, &late), errors.Is(err, mcp.ErrNotConnected), errors.Is(err, mcp.ErrSessionEnded), errors.Is(err, mcp.ErrClosed):
+			source = mcpErrUnreachable
+		}
+		data[DataMCPErrorSource] = source
 		return tools.Result{Output: out, IsError: true, Data: data}
 	}
-	out := mcp.ResultTexts(server, res.Content)
-	if out == "" && len(res.StructuredContent) > 0 {
-		// Without spaces, whatever the server's own (Claude Code
-		// 2.1.358, live: {"n":7} for {"n": 7}).
-		out = string(res.StructuredContent)
+	if kind := jsonKind(res.StructuredContent); len(res.StructuredContent) > 0 && kind != "object" {
+		// Claude Code 2.1.358 (live, probe md of round 7, a
+		// structuredContent of null): its validator's text, an error.
+		data["call_failed"], data[DataMCPErrorSource] = true, mcpErrDownstream
+		return tools.Result{Output: fmt.Sprintf(mcpMalformedStructured, server, kind), IsError: true, Data: data}
+	}
+	if len(res.Meta) > 0 {
+		data[DataMCPMeta] = res.Meta
+	}
+	if links := resourceLinks(res.Content); len(links) > 0 && !res.IsError {
+		data[DataMCPResourceLinks] = links
+	}
+	if res.IsError {
+		// The tool's own failure: its texts, one a line, and its
+		// pictures after them (Claude Code 2.1.358, live, probes mc
+		// and md of round 7: "bad one\nbad two"; [text, image, where
+		// the image was saved]).
+		data[DataMCPErrorSource] = mcpErrDownstream
+		var texts []mcp.Content
+		var parts []tools.Part
+		for _, c := range res.Content {
+			if c.Type == "image" {
+				parts = append(parts, tools.Part{Type: tools.PartImage, MediaType: c.MimeType, Data: c.Data})
+				continue
+			}
+			texts = append(texts, c)
+		}
+		result := tools.Result{Output: blockTexts(server, dir, texts), IsError: true, Data: data}
+		if strings.TrimSpace(result.Output) == "" {
+			result.Output = "Unknown error" // live, probe me: isError with no content
+		}
+		if len(parts) > 0 {
+			result.Parts = append([]tools.Part{{Type: tools.PartText, Text: result.Output}}, parts...)
+		}
+		return result
+	}
+	if len(res.StructuredContent) > 0 {
+		// The structured content is what the model reads, in place of
+		// the blocks, without spaces whatever the server's own (Claude
+		// Code 2.1.358, live, probes mc and md of round 7: {"n":7} for
+		// {"n": 7} beside a text block "txt").
+		out := string(res.StructuredContent)
 		var compact bytes.Buffer
 		if json.Compact(&compact, res.StructuredContent) == nil {
 			out = compact.String()
 		}
+		data[DataMCPStructured] = json.RawMessage(out)
+		return tools.Result{Output: out, Data: data}
 	}
-	result := tools.Result{Output: out, IsError: res.IsError, Data: data}
-	if !res.IsError {
-		result.Parts = contentParts(server, res.Content)
+	parts := contentParts(server, dir, res.Content)
+	var texts []string
+	for _, p := range parts {
+		if p.Type == tools.PartImage {
+			texts = append(texts, fmt.Sprintf("[image %s, %d base64 bytes omitted]", p.MediaType, len(p.Data)))
+			continue
+		}
+		texts = append(texts, p.Text)
 	}
-	return result
+	return tools.Result{Output: strings.Join(texts, "\n"), Data: data, Parts: parts}
+}
+
+// resourceLinks are the links to resources among a result's blocks, as
+// Claude Code 2.1.358's tool_use_result lists them (resourceLinks:
+// uri, name, and title, description, mimeType when given; live, probes
+// mc and md of round 7).
+func resourceLinks(content []mcp.Content) []map[string]any {
+	var links []map[string]any
+	for _, c := range content {
+		if c.Type != "resource_link" {
+			continue
+		}
+		l := map[string]any{"uri": c.URI, "name": c.Name}
+		for k, v := range map[string]string{"title": c.Title, "description": c.Description, "mimeType": c.MimeType} {
+			if v != "" {
+				l[k] = v
+			}
+		}
+		links = append(links, l)
+	}
+	return links
+}
+
+// resultsDir is the session's tool-results folder ("" without one).
+func (t *mcpTool) resultsDir(cc tools.CallContext) string {
+	if cc.SessionID == "" {
+		return ""
+	}
+	return t.m.app.ToolResultsDir(cc.SessionID)
 }
 
 // limited applies the MCP output limit (mcp_output.go) to a call's
 // result; a large output is saved in the session's tool-results folder.
 func (t *mcpTool) limited(cc tools.CallContext, res tools.Result) tools.Result {
-	dir := ""
-	if cc.SessionID != "" {
-		dir = t.m.app.ToolResultsDir(cc.SessionID)
-	}
+	dir := t.resultsDir(cc)
 	out := withMCPImages(limitMCPOutput(res, t.tool, t.server, dir, cc.CallID), res.Output, t.server, dir)
 	if !res.IsError {
 		// Clients show "Large MCP response (~Nk tokens)" over 10,000
@@ -485,7 +610,7 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 		if err != nil && ctx.Err() != nil {
 			return tools.Result{}, ctx.Err()
 		}
-		return t.limited(cc, callResult(t.server, t.tool.Name, res, err)), nil
+		return t.limited(cc, callResultIn(t.server, t.tool.Name, t.resultsDir(cc), res, err)), nil
 	}
 
 	// The call runs detached from the turn so it can outlive it; the turn
@@ -518,7 +643,7 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 			}
 			cancel()
 			go func() { <-done; m.calls.end(ref) }()
-			return t.limited(cc, callResult(t.server, t.tool.Name, mcp.CallResult{}, &mcp.CallTimeoutError{Server: t.server, Tool: t.tool.Name, After: limit})), nil
+			return t.limited(cc, callResultIn(t.server, t.tool.Name, t.resultsDir(cc), mcp.CallResult{}, &mcp.CallTimeoutError{Server: t.server, Tool: t.tool.Name, After: limit})), nil
 		case <-ref.move:
 			if m.calls.held(ref) {
 				continue
@@ -528,7 +653,7 @@ func (t *mcpTool) execute(ctx context.Context, input json.RawMessage) (tools.Res
 		case r := <-done:
 			cancel()
 			m.calls.end(ref)
-			return t.limited(cc, callResult(t.server, t.tool.Name, r.res, r.err)), nil
+			return t.limited(cc, callResultIn(t.server, t.tool.Name, t.resultsDir(cc), r.res, r.err)), nil
 		case <-ctx.Done():
 			cancel()
 			go func() { <-done; m.calls.end(ref) }()

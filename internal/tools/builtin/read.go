@@ -35,12 +35,17 @@ const (
 	// readSelectedBytesPerToken bounds the bytes of a line range
 	// (Claude Code: maxTokens*128).
 	readSelectedBytesPerToken = 128
-	// readLargeTokens and readLargeBytes are the limits of a read with
-	// allow_large: Claude Code lifts them to what fits in the context
-	// left this turn; sxh, which does not know that room in a tool, to a
-	// fixed 100000 tokens (and 3 bytes per token of room per token).
+	// readLargeTokens is the room of a read with allow_large when the
+	// call carries none (tools.ReadRoom: a call outside a model's
+	// response, a model whose window is unknown). Claude Code lifts the
+	// limits to the room its response has: 70% of the tokens left
+	// before the conversation is compacted.
 	readLargeTokens = 100000
-	readLargeBytes  = readLargeTokens * 4 * 3
+	// readLargeBytesPerToken is the size limit of a whole-file read
+	// with allow_large per token of room (Claude Code 2.1.358, live: a
+	// room of 256818 tokens reads "maximum allowed size (2.2MB)", 98436
+	// "864.8KB", 32894 "296.1KB").
+	readLargeBytesPerToken = 9
 	// readBinaryProbe is the head of a file searched for NUL bytes.
 	readBinaryProbe = 8192
 	// readDefaultLines is the "Reads up to N lines by default" of
@@ -410,25 +415,53 @@ func (r *reader) undoIfStopped() {
 	})
 }
 
-// limits are the text limits of the call (raised by allow_large).
-func (r *reader) limits() (maxBytes int64, maxTokens int) {
-	if r.a.AllowLarge {
-		return readLargeBytes, readLargeTokens
-	}
+// tokenCap is the token limit of a read without allow_large.
+func (r *reader) tokenCap() int {
 	// CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS (SXH_FILE_READ_MAX_OUTPUT_TOKENS)
 	// of the session's environment replaces the 25000 tokens.
 	if v, ok := netx.LookupFor(r.ctx)("CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS"); ok {
 		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
-			return readMaxSizeBytes, n
+			return n
 		}
 	}
-	return readMaxSizeBytes, readMaxTokens
+	return readMaxTokens
+}
+
+// room is the room a read with allow_large has now, in tokens
+// (tools.ReadRoom; readLargeTokens without one).
+func (r *reader) room() int {
+	if rr := tools.ReadRoomFrom(r.ctx); rr != nil {
+		return rr.Tokens()
+	}
+	return readLargeTokens
+}
+
+// largeBytes is the size limit of a whole-file read with a room of
+// tokens: never under the usual limit.
+func largeBytes(room int) int64 {
+	return max(readMaxSizeBytes, int64(room)*readLargeBytesPerToken)
+}
+
+// limits are the text limits of the call. large: allow_large lifts
+// them, to the room the response has; it does not when that room is
+// no more than the usual token limit (Claude Code 2.1.358, live: such
+// a read comes as its usual first page, "cap 25000").
+func (r *reader) limits() (maxBytes int64, maxTokens int, large bool) {
+	maxTokens = r.tokenCap()
+	if r.a.AllowLarge {
+		if room := r.room(); room > maxTokens {
+			return largeBytes(room), room, true
+		}
+	}
+	return readMaxSizeBytes, maxTokens, false
 }
 
 // largeHint is the end of a too-large refusal (Claude Code's y7e): how
-// allow_large would help.
+// allow_large would help. It would when the text fits the room the
+// response has.
 func (r *reader) largeHint(bytes int64, tokens int) string {
-	fits := (bytes == 0 || bytes <= readLargeBytes) && (tokens == 0 || tokens <= readLargeTokens)
+	room := r.room()
+	fits := room > r.tokenCap() && (bytes == 0 || bytes <= largeBytes(room)) && (tokens == 0 || tokens <= room)
 	if r.a.AllowLarge || !fits {
 		return " Even with allow_large, this is more than fits in the context you have left this turn (other large reads in the same turn share that room)."
 	}
@@ -454,16 +487,25 @@ func estimateTokens(s, ext string) int {
 // (Claude Code falls back to it when the count fails; an
 // OpenAI-compatible provider has nothing to count with).
 func (r *reader) tokensOf(content, ext string, maxTokens int) int {
+	return r.tokensAs(content, content, ext, maxTokens)
+}
+
+// tokensAs is tokensOf for a text that is counted in another form
+// (counted: with its line numbers, for a read with allow_large): the
+// estimate of the text itself decides whether it is counted at all
+// (Claude Code 2.1.358, live, parity run oddread3: 5000 short lines
+// read with allow_large are not sent to count_tokens, 20000 are).
+func (r *reader) tokensAs(content, counted, ext string, maxTokens int) int {
 	est := estimateTokens(content, ext)
 	if float64(est) <= float64(maxTokens)/4 {
 		return est
 	}
 	if count := tools.TokenCounterFrom(r.ctx); count != nil {
-		if n, ok := count(r.ctx, content); ok {
+		if n, ok := count(r.ctx, counted); ok {
 			return n
 		}
 	}
-	return est
+	return estimateTokens(counted, ext)
 }
 
 // textFile is what a text read saw.
@@ -483,7 +525,8 @@ func (e errRangeTooLarge) Error() string {
 
 // text reads a text file (Claude Code's text path of Read).
 func (r *reader) text(st os.FileInfo) (tools.Result, error) {
-	maxBytes, maxTokens := r.limits()
+	maxBytes, maxTokens, large := r.limits()
+	tokenCap := r.tokenCap()
 	start := 0
 	if r.a.Offset > 0 {
 		start = r.a.Offset - 1
@@ -493,7 +536,7 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 		return r.tooLarge(st.Size(), fmt.Sprintf("File content (%s) exceeds maximum allowed size (%s). Use offset and limit parameters to read specific portions of the file, or search for specific content instead of reading the whole file.%s",
 			humanBytes(st.Size()), humanBytes(maxBytes), r.largeHint(st.Size(), 0)))
 	}
-	maxSelected := int64(maxTokens) * readSelectedBytesPerToken
+	maxSelected := int64(tokenCap) * readSelectedBytesPerToken
 	if maxSelected < maxBytes {
 		maxSelected = maxBytes
 	}
@@ -528,9 +571,29 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 	banner := ""
 	limit := r.a.Limit
 	partial := false
-	if tokens := r.tokensOf(content, ext, maxTokens); tokens > maxTokens {
+	// With allow_large the text is counted as it is returned, with its
+	// line numbers, and charged to the room of the response (Claude
+	// Code 2.1.358, live: count_tokens is sent the numbered text, and
+	// two reads of one response share the room).
+	counted, paged, fitLines := content, content, tf.lines
+	if large && content != "" {
+		counted = numberLines(content, tf.startLine)
+		paged, fitLines = counted, strings.Split(counted, "\n")
+	}
+	tokens := r.tokensAs(content, counted, ext, tokenCap)
+	over := tokens > maxTokens
+	roomWas := maxTokens
+	if large {
+		if rr := tools.ReadRoomFrom(r.ctx); rr != nil {
+			var ok bool
+			roomWas, ok = rr.Take(tokens)
+			over = !ok
+		}
+	}
+	if over {
 		if !(r.a.Offset <= 1 && r.a.Limit == 0) {
-			if fit := linesWithin(tf.lines, tokens, maxTokens); fit > 0 {
+			maxTokens = roomWas
+			if fit := linesWithin(fitLines, tokens, tokenCap); fit > 0 {
 				return r.fail(fmt.Sprintf("File content (%d tokens) exceeds maximum allowed tokens (%d). That count is for the range asked for. With this offset, set limit to %d or less, or search for specific content.%s",
 					tokens, maxTokens, fit, r.largeHint(0, tokens)))
 			}
@@ -538,8 +601,13 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 				tokens, maxTokens, r.largeHint(0, tokens)))
 		}
 		// A whole-file read over the token cap shows its first page,
-		// marked partial (Claude Code's PARTIAL view).
-		content, numLines, banner = r.firstPage(tf, content, tokens, maxTokens)
+		// marked partial (Claude Code's PARTIAL view): the page of the
+		// usual cap, also when the room of allow_large was the limit.
+		capText := fmt.Sprintf("cap %d", tokenCap)
+		if large {
+			capText = fmt.Sprintf("allow_large had room for %d tokens this turn", roomWas)
+		}
+		content, numLines, banner = r.firstPage(tf, content, paged, tokens, tokenCap, capText)
 		limit, partial = numLines, true
 	}
 	// What the session saw (filestate.go): the whole file, a range of
@@ -592,9 +660,11 @@ func (r *reader) text(st os.FileInfo) (tools.Result, error) {
 
 // firstPage cuts a whole-file read over the token cap to its first page
 // and writes Claude Code's banner for it.
-func (r *reader) firstPage(tf textFile, content string, tokens, maxTokens int) (string, int, string) {
+func (r *reader) firstPage(tf textFile, content, counted string, tokens, maxTokens int, capText string) (string, int, string) {
 	// Claude Code measures in UTF-16 code units (JavaScript's length).
-	charsPerToken := float64(utf16Len(content)) / float64(max(1, tokens))
+	// counted is the text the tokens were counted on (the numbered text
+	// for a read with allow_large).
+	charsPerToken := float64(utf16Len(counted)) / float64(max(1, tokens))
 	if charsPerToken < 0.5 {
 		charsPerToken = 0.5
 	}
@@ -626,7 +696,6 @@ func (r *reader) firstPage(tf textFile, content string, tokens, maxTokens int) (
 		byChars = true
 		n = strings.Count(page, "\n") + 1
 	}
-	capText := fmt.Sprintf("cap %d", maxTokens)
 	hint := r.largeHint(0, tokens)
 	var banner string
 	if !byChars && n < tf.totalLines {

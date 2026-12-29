@@ -122,6 +122,10 @@ func (t *sendMessageTool) Execute(ctx context.Context, input json.RawMessage) (t
 	if strings.TrimSpace(in.To) == "" {
 		return tools.Result{Output: tools.ToolUseError("to must not be empty"), IsError: true}, nil
 	}
+	if strings.TrimSpace(in.To) == "*" {
+		// Claude Code 2.1.358 (live, probe sm of round 7).
+		return tools.Result{Output: tools.ToolUseError(`broadcast (to: "*") is no longer supported — send a message per recipient`), IsError: true}, nil
+	}
 	var structured json.RawMessage
 	if m := strings.TrimSpace(string(in.Message)); strings.HasPrefix(m, "{") {
 		structured = json.RawMessage(m)

@@ -620,6 +620,14 @@ func (a *Adapter) CreateResponse(ctx context.Context, req providers.Request) (pr
 					// cc-2.1.358/extensions-runtime, case mc1).
 					len(tb.Parts) > 0 && !tb.IsError && strings.HasPrefix(toolNames[tb.CallID], "mcp__") && tb.PartsText() == rb.Content:
 					rb.Blocks = resultBlocks(tb.Parts)
+					if tb.IsError && tb.HasMedia() && strings.HasPrefix(toolNames[tb.CallID], "mcp__") {
+						// An MCP tool's failure with pictures (Claude Code
+						// 2.1.358, live, probe md of round 7): the result
+						// is not marked as an error, which could hold no
+						// picture, and says so in a block of its own.
+						rb.IsError, rb.ErrorSet = false, true
+						rb.Blocks = append([]block{{Type: "text", Text: "This tool call failed.\n"}}, rb.Blocks...)
+					}
 				case toolNames[tb.CallID] == "Read" && !tb.IsError && strings.HasPrefix(rb.Content, "<cell id="),
 					// A notebook (2.1.354, live, yfiles/read).
 					shape.textBlocks && !tb.IsError && strings.TrimSpace(rb.Content) != "":

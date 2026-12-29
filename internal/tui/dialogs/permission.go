@@ -871,7 +871,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 			}
 		}
 		extra = append(extra, "")
-	} else if strings.HasPrefix(a.Reason, gitTopUntrustedPrefix) && !sp.ownReason {
+	} else if (strings.HasPrefix(a.Reason, gitTopUntrustedPrefix) || findActionReason(a.Reason)) && !sp.ownReason {
 		// The note of a git command below an untrusted repository top
 		// (Claude Code 2.1.352, D352-09; live, captures
 		// cc-2.1.353/git-home-repo/02): behind the dim bar, in the text
@@ -910,6 +910,12 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 		extra = append(extra, "")
 	} else if reason != "" || autoBlock != "" {
+		if a.Reason == parseErrorReason && !sp.ownReason {
+			// Claude Code 2.1.358 (live at 120 columns, parity runs
+			// oddprompt/default and backslash): a blank row between the
+			// command's box and "Parse error".
+			extra = append(extra, "")
+		}
 		if reason != "" {
 			extra = append(extra, Indent(reason, w, 1)...)
 		}
@@ -1347,6 +1353,19 @@ const (
 	worktreeTrustTool   = state.WorktreeTrustTool
 	sandboxNetworkTitle = "Network request outside of sandbox"
 )
+
+// parseErrorReason is the daemon's reason for a shell command that
+// cannot be parsed (internal/permissions ParseErrorText).
+const parseErrorReason = "Parse error"
+
+// findActionReason reports the daemon's reason for a find that runs
+// commands or deletes (internal/permissions findActionText). Claude
+// Code 2.1.358 draws it behind the dim bar, a blank row above and
+// below (live, prompt screen of `find . -name '*.nosuch' -delete`).
+func findActionReason(reason string) bool {
+	return strings.HasPrefix(reason, "find with '") &&
+		strings.HasSuffix(reason, " so a general rule for find doesn't cover it")
+}
 
 // gitTopUntrustedPrefix starts the daemon's reason for a git command
 // below a repository top that is not trusted (internal/permissions

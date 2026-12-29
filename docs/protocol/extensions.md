@@ -76,6 +76,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_tasks` | MCP calls running past `mcp.auto_background` move to the background: `mcp.tasks`, `mcp.task_stop`, `mcp.task_started`, `mcp.task_ended`, the `TaskStop` tool |
 | `mcp_channels` | channel messages of the servers listed in `mcp.channels` (or, with feature `session_channels`, in the session key `mcp_channels`) |
 | `mcp_events` | Claude Code 2.1.346's MCP events: the `McpEvents` tool (deferred) lists the event types of the servers that declare the events extension (`io.modelcontextprotocol/events`, SEP-3415) and subscribes to one after a person approves it; events start turns and `ReadNotifications` reads them; subscriptions are MCP tasks (`MCPTask.kind` `event_subscription`, `event`, `delivery`, `deadline_at`); the managed setting `disableMcpEvents` (see [MCP events](#mcp-events)) |
+| `mcp_tool_annotation_title` | `MCPToolInfo.annotation_title`: the title in a tool's annotations alone (`title` is the tool's own title, or else that one); `sxh -p --output-format stream-json` shows a tool under it (`tool_use_meta.display_name`) |
 | `mcp_skill_versions` | a skill an MCP server serves is approved per version: approvals carry `about.mcp_skill`, the grant scope `user` saves `Skill(<name>@<version>)` to the user settings, and the channel relay carries `mcp_skill.version` (see [MCP skill versions](#mcp-skill-versions)) |
 | `mcp_event_headers` | an MCP event subscription sends the arguments its event type's `inputSchema` marks with `x-mcp-header` as `Mcp-Param-<Name>` HTTP headers (see [MCP events](#mcp-events)) |
 | `mcp_event_cursor_file` | the resume positions of MCP event subscriptions are kept in `mcp-event-cursors.json` across daemon restarts (see [MCP events](#mcp-events)) |
@@ -1137,7 +1138,7 @@ Result: `{workspace, trusted, off, servers: [MCPServerInfo], problems}`.
   "transport": "stdio", "summary": "./tools/mcp --stdio",
   "status": "connected", "enabled": true, "approval": "approved", "error": "",
   "server_name": "test-server", "server_version": "1.0", "instructions": "",
-  "tools": [{"name": "echo", "tool_name": "mcp__test__echo", "title": "", "description": "Echo text", "read_only_hint": false}],
+  "tools": [{"name": "echo", "tool_name": "mcp__test__echo", "title": "", "annotation_title": "", "description": "Echo text", "read_only_hint": false}],
   "prompts": [{"name": "greet", "command": "mcp__test__greet", "description": "...", "arguments": [{"name": "who", "required": true}]}],
   "resources": [{"server": "test", "uri": "test://hello", "name": "hello", "mime_type": "text/plain", "mention": "@test:test://hello"}],
   "restarts": 0, "next_retry_at": "",

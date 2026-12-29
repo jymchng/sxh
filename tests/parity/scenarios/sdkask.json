@@ -1,0 +1,1115 @@
+{
+ "name": "sdkask",
+ "description": "AskUserQuestion answered by the SDK host through can_use_tool: all the questions, one, a text of its own with a note, none (an empty answers, and no answers at all), a preview and a note without an answer, questions marked skipped and dismissed, an empty answer, [No preference]. The text the model reads, tool_use_result and the parts of tool_result_meta.",
+ "modes": [
+  "sdk"
+ ],
+ "args": [
+  "--permission-prompt-tool",
+  "stdio"
+ ],
+ "timeout": 120,
+ "ci": true,
+ "sdk": [
+  {
+   "answer": "can_use_tool",
+   "response": {
+    "behavior": "allow",
+    "updatedInput": {
+     "questions": [
+      {
+       "question": "Which color?",
+       "header": "Color",
+       "options": [
+        {
+         "label": "Red",
+         "description": "Warm",
+         "preview": "RED PREVIEW"
+        },
+        {
+         "label": "Blue",
+         "description": "Cool"
+        }
+       ],
+       "multiSelect": false
+      },
+      {
+       "question": "Which sizes?",
+       "header": "Size",
+       "options": [
+        {
+         "label": "S",
+         "description": "small"
+        },
+        {
+         "label": "L",
+         "description": "large"
+        }
+       ],
+       "multiSelect": true
+      },
+      {
+       "question": "Which shape?",
+       "header": "Shape",
+       "options": [
+        {
+         "label": "Round",
+         "description": "r"
+        },
+        {
+         "label": "Square",
+         "description": "s"
+        }
+       ],
+       "multiSelect": false
+      }
+     ],
+     "answers": {
+      "Which color?": "Blue",
+      "Which sizes?": "S, L",
+      "Which shape?": "Round"
+     }
+    }
+   }
+  },
+  {
+   "send": {
+    "type": "control_request",
+    "request_id": "init",
+    "request": {
+     "subtype": "initialize"
+    }
+   }
+  },
+  {
+   "wait": "\"request_id\":\"init\""
+  },
+  {
+   "send": {
+    "type": "user",
+    "message": {
+     "role": "user",
+     "content": "parity sdkask: ask me"
+    },
+    "parent_tool_use_id": null,
+    "session_id": "",
+    "uuid": "55555555-5555-4555-8555-555555555555"
+   }
+  },
+  {
+   "wait": "\"type\":\"result\"",
+   "timeout": 60
+  },
+  {
+   "wait": "\"state\":\"completed\"",
+   "timeout": 10
+  },
+  {
+   "close": true
+  }
+ ],
+ "script": {
+  "rules": [
+   {
+    "name": "ask",
+    "match": {
+     "prompt": "parity sdkask",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "AskUserQuestion",
+       "input": {
+        "questions": [
+         {
+          "question": "Which color?",
+          "header": "Color",
+          "options": [
+           {
+            "label": "Red",
+            "description": "Warm",
+            "preview": "RED PREVIEW"
+           },
+           {
+            "label": "Blue",
+            "description": "Cool"
+           }
+          ],
+          "multiSelect": false
+         },
+         {
+          "question": "Which sizes?",
+          "header": "Size",
+          "options": [
+           {
+            "label": "S",
+            "description": "small"
+           },
+           {
+            "label": "L",
+            "description": "large"
+           }
+          ],
+          "multiSelect": true
+         },
+         {
+          "question": "Which shape?",
+          "header": "Shape",
+          "options": [
+           {
+            "label": "Round",
+            "description": "r"
+           },
+           {
+            "label": "Square",
+            "description": "s"
+           }
+          ],
+          "multiSelect": false
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "after",
+    "match": {
+     "prompt": "parity sdkask",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "ok."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "all",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": {
+       "questions": [
+        {
+         "question": "Which color?",
+         "header": "Color",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Warm",
+           "preview": "RED PREVIEW"
+          },
+          {
+           "label": "Blue",
+           "description": "Cool"
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which sizes?",
+         "header": "Size",
+         "options": [
+          {
+           "label": "S",
+           "description": "small"
+          },
+          {
+           "label": "L",
+           "description": "large"
+          }
+         ],
+         "multiSelect": true
+        },
+        {
+         "question": "Which shape?",
+         "header": "Shape",
+         "options": [
+          {
+           "label": "Round",
+           "description": "r"
+          },
+          {
+           "label": "Square",
+           "description": "s"
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which color?": "Blue",
+        "Which sizes?": "S, L",
+        "Which shape?": "Round"
+       }
+      }
+     }
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdkask: ask me"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "55555555-5555-4555-8555-555555555555"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "one",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": {
+       "questions": [
+        {
+         "question": "Which color?",
+         "header": "Color",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Warm",
+           "preview": "RED PREVIEW"
+          },
+          {
+           "label": "Blue",
+           "description": "Cool"
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which sizes?",
+         "header": "Size",
+         "options": [
+          {
+           "label": "S",
+           "description": "small"
+          },
+          {
+           "label": "L",
+           "description": "large"
+          }
+         ],
+         "multiSelect": true
+        },
+        {
+         "question": "Which shape?",
+         "header": "Shape",
+         "options": [
+          {
+           "label": "Round",
+           "description": "r"
+          },
+          {
+           "label": "Square",
+           "description": "s"
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which color?": "Blue"
+       }
+      }
+     }
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdkask: ask me"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "55555555-5555-4555-8555-555555555555"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "own",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": {
+       "questions": [
+        {
+         "question": "Which color?",
+         "header": "Color",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Warm",
+           "preview": "RED PREVIEW"
+          },
+          {
+           "label": "Blue",
+           "description": "Cool"
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which sizes?",
+         "header": "Size",
+         "options": [
+          {
+           "label": "S",
+           "description": "small"
+          },
+          {
+           "label": "L",
+           "description": "large"
+          }
+         ],
+         "multiSelect": true
+        },
+        {
+         "question": "Which shape?",
+         "header": "Shape",
+         "options": [
+          {
+           "label": "Round",
+           "description": "r"
+          },
+          {
+           "label": "Square",
+           "description": "s"
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which color?": "Blue",
+        "Which shape?": "my own"
+       },
+       "annotations": {
+        "Which color?": {
+         "notes": "a note"
+        }
+       }
+      }
+     }
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdkask: ask me"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "55555555-5555-4555-8555-555555555555"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "none",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": {
+       "questions": [
+        {
+         "question": "Which color?",
+         "header": "Color",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Warm",
+           "preview": "RED PREVIEW"
+          },
+          {
+           "label": "Blue",
+           "description": "Cool"
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which sizes?",
+         "header": "Size",
+         "options": [
+          {
+           "label": "S",
+           "description": "small"
+          },
+          {
+           "label": "L",
+           "description": "large"
+          }
+         ],
+         "multiSelect": true
+        },
+        {
+         "question": "Which shape?",
+         "header": "Shape",
+         "options": [
+          {
+           "label": "Round",
+           "description": "r"
+          },
+          {
+           "label": "Square",
+           "description": "s"
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {}
+      }
+     }
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdkask: ask me"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "55555555-5555-4555-8555-555555555555"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "nokey",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": {
+       "questions": [
+        {
+         "question": "Which color?",
+         "header": "Color",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Warm",
+           "preview": "RED PREVIEW"
+          },
+          {
+           "label": "Blue",
+           "description": "Cool"
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which sizes?",
+         "header": "Size",
+         "options": [
+          {
+           "label": "S",
+           "description": "small"
+          },
+          {
+           "label": "L",
+           "description": "large"
+          }
+         ],
+         "multiSelect": true
+        },
+        {
+         "question": "Which shape?",
+         "header": "Shape",
+         "options": [
+          {
+           "label": "Round",
+           "description": "r"
+          },
+          {
+           "label": "Square",
+           "description": "s"
+          }
+         ],
+         "multiSelect": false
+        }
+       ]
+      }
+     }
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdkask: ask me"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "55555555-5555-4555-8555-555555555555"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "preview",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": {
+       "questions": [
+        {
+         "question": "Which color?",
+         "header": "Color",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Warm",
+           "preview": "RED PREVIEW"
+          },
+          {
+           "label": "Blue",
+           "description": "Cool"
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which sizes?",
+         "header": "Size",
+         "options": [
+          {
+           "label": "S",
+           "description": "small"
+          },
+          {
+           "label": "L",
+           "description": "large"
+          }
+         ],
+         "multiSelect": true
+        },
+        {
+         "question": "Which shape?",
+         "header": "Shape",
+         "options": [
+          {
+           "label": "Round",
+           "description": "r"
+          },
+          {
+           "label": "Square",
+           "description": "s"
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which color?": "Red",
+        "Which sizes?": "S"
+       },
+       "annotations": {
+        "Which color?": {
+         "preview": "RED PREVIEW",
+         "notes": "n1"
+        },
+        "Which shape?": {
+         "notes": "only a note"
+        }
+       }
+      }
+     }
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdkask: ask me"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "55555555-5555-4555-8555-555555555555"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "marks",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": {
+       "questions": [
+        {
+         "question": "Which color?",
+         "header": "Color",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Warm",
+           "preview": "RED PREVIEW"
+          },
+          {
+           "label": "Blue",
+           "description": "Cool"
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which sizes?",
+         "header": "Size",
+         "options": [
+          {
+           "label": "S",
+           "description": "small"
+          },
+          {
+           "label": "L",
+           "description": "large"
+          }
+         ],
+         "multiSelect": true
+        },
+        {
+         "question": "Which shape?",
+         "header": "Shape",
+         "options": [
+          {
+           "label": "Round",
+           "description": "r"
+          },
+          {
+           "label": "Square",
+           "description": "s"
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which color?": "Blue"
+       },
+       "annotations": {
+        "Which sizes?": {
+         "unanswered": "skipped"
+        },
+        "Which shape?": {
+         "unanswered": "dismissed"
+        }
+       }
+      }
+     }
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdkask: ask me"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "55555555-5555-4555-8555-555555555555"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "empty",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": {
+       "questions": [
+        {
+         "question": "Which color?",
+         "header": "Color",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Warm",
+           "preview": "RED PREVIEW"
+          },
+          {
+           "label": "Blue",
+           "description": "Cool"
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which sizes?",
+         "header": "Size",
+         "options": [
+          {
+           "label": "S",
+           "description": "small"
+          },
+          {
+           "label": "L",
+           "description": "large"
+          }
+         ],
+         "multiSelect": true
+        },
+        {
+         "question": "Which shape?",
+         "header": "Shape",
+         "options": [
+          {
+           "label": "Round",
+           "description": "r"
+          },
+          {
+           "label": "Square",
+           "description": "s"
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which color?": "Blue",
+        "Which sizes?": "S, other size",
+        "Which shape?": ""
+       }
+      }
+     }
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdkask: ask me"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "55555555-5555-4555-8555-555555555555"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  },
+  {
+   "name": "nopref",
+   "sdk": [
+    {
+     "answer": "can_use_tool",
+     "response": {
+      "behavior": "allow",
+      "updatedInput": {
+       "questions": [
+        {
+         "question": "Which color?",
+         "header": "Color",
+         "options": [
+          {
+           "label": "Red",
+           "description": "Warm",
+           "preview": "RED PREVIEW"
+          },
+          {
+           "label": "Blue",
+           "description": "Cool"
+          }
+         ],
+         "multiSelect": false
+        },
+        {
+         "question": "Which sizes?",
+         "header": "Size",
+         "options": [
+          {
+           "label": "S",
+           "description": "small"
+          },
+          {
+           "label": "L",
+           "description": "large"
+          }
+         ],
+         "multiSelect": true
+        },
+        {
+         "question": "Which shape?",
+         "header": "Shape",
+         "options": [
+          {
+           "label": "Round",
+           "description": "r"
+          },
+          {
+           "label": "Square",
+           "description": "s"
+          }
+         ],
+         "multiSelect": false
+        }
+       ],
+       "answers": {
+        "Which color?": "[No preference]",
+        "Which sizes?": "L",
+        "Which shape?": "Square"
+       }
+      }
+     }
+    },
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity sdkask: ask me"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "55555555-5555-4555-8555-555555555555"
+     }
+    },
+    {
+     "wait": "\"type\":\"result\"",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ]
+  }
+ ]
+}

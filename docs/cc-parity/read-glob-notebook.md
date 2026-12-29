@@ -28,7 +28,7 @@ Capability strings: `tool_read`, `tool_glob`, `tool_notebook_edit`
 | First page | lines 1-n, n = floor(lines × cap / tokens × 0.85); one long line: the first floor(characters × cap / tokens × 0.85) UTF-16 units | same |
 | Banner (2.1.341, live) | `[Truncated: PARTIAL view — <absolute path>: …]` as a role `system` message after the tool result (it carries the last cache breakpoint), not in the result | same (`tools.Result.SystemNote`, stored as an `api_system` item); a model that takes no mid-conversation system message gets it as a `<system-reminder>`, as every system message |
 | Line range over the limit | `The requested line range contains over <size> of text, …` | same |
-| `allow_large` | lifts the limits to the room left in the context | lifts them to a fixed 100000 tokens (a tool does not know the room left) |
+| `allow_large` | lifts the limits to the room left in the context: 70% of what is left before the conversation is compacted | the same room (knowledge/03-tools.md, "Read with allow_large: the room of the response"; TOOL-138) |
 | Empty file | `<system-reminder>Warning: the file exists but the contents are empty.</system-reminder>` | same |
 | Offset past the end | `<system-reminder>Warning: the file exists but is shorter than the provided offset (N). The file has M lines.</system-reminder>` | same |
 | Missing file | `File does not exist. Note: your current working directory is <cwd>.` plus its did-you-mean guesses | same, with the workspace root as the cwd |
@@ -125,8 +125,6 @@ dropped later if the owner wants the tool list identical.
 
 ## Remaining differences
 
-- `allow_large` lifts the limits to a fixed 100000 tokens, not to the room
-  left in the context.
 - Glob and the notebook reader run in Go, not through ripgrep; their
   results are the same for ordinary trees.
 - Image scaling is pure Go: a WebP over the size limits cannot be scaled
