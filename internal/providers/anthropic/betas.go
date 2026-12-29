@@ -291,9 +291,11 @@ func requestBetas(req providers.Request, f wireFacts) (head, tail []string) {
 		if f.updates {
 			tail = append(tail, betaThinkingDisplayUpdates)
 		}
-		if f.safeguards && !req.Fork {
+		if f.safeguards && !req.Fork && !req.Compaction {
 			// A side question (/btw) carries the safeguards without
-			// this beta (2.1.353, live).
+			// this beta (2.1.353, live), and so does a compaction's
+			// summary request (2.1.358, live, parity run
+			// autocompact/failed-tui).
 			tail = append(tail, betaAFKMode)
 		}
 	}

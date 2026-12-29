@@ -139,12 +139,14 @@ func (m *Module) raiseToTell(sessionID string, pol compactPolicy, current int64)
 //     a prompt 30001 characters longer lowers the raised window by
 //     20000, a 13893-character result by 9300;
 //   - the notices that are not listings, each as its <system-reminder>
-//     text: the environment, the model and the date (361 tokens with a
-//     13-character prompt; 21 fewer with CLAUDE_CODE_DISABLE_CURRENT_DATE),
-//     and Claude Code's attribution reminder, which sxh does not send.
+//     text: the environment and the model (341 tokens with a
+//     13-character prompt, measured to 5 tokens by moving the first
+//     response's usage in steps of 10), and Claude Code's attribution
+//     reminder, which sxh does not send.
 //
 // Not counted: the listings of deferred tools, agent types and skills
 // (a longer agent listing and `--tools Bash,Read` change nothing), the
+// date (CLAUDE_CODE_DISABLE_CURRENT_DATE changes nothing), the
 // instruction files and the system prompt (dynamic), and a compaction's
 // summary.
 func conversationTokens(msgs []providers.Message, dynamic []string) int64 {
@@ -184,9 +186,12 @@ func conversationTokens(msgs []providers.Message, dynamic []string) int64 {
 const reminderWrap = 37
 
 // listingNotice reports a notice that lists what the session offers
-// (deferred tools, agent types, skills): load, not conversation.
+// (deferred tools, agent types, skills), or the date: load, not
+// conversation (the date: live, probes x0 to x6, where counting its 21
+// tokens moved the raised figure's last digit 20 tokens of usage away
+// from Claude Code's).
 func listingNotice(text string) bool {
-	for _, p := range []string{"The following deferred tools are now available", "Available agent types for the Agent tool:", "The following skills are available"} {
+	for _, p := range []string{"The following deferred tools are now available", "Available agent types for the Agent tool:", "The following skills are available", "Today's date is "} {
 		if strings.HasPrefix(text, p) {
 			return true
 		}

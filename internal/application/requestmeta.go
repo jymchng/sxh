@@ -297,6 +297,7 @@ func (m *requestMetaModule) provenance(sess *session.Session, msgs []providers.M
 		p.Authors = append(p.Authors, textAuthor{ID: textID("app"), Author: "app"}, textAuthor{ID: textID("other"), Author: "other"})
 	}
 	seen := map[string]bool{}
+	summary := false
 	for _, msg := range msgs {
 		if msg.Role != providers.RoleUser && msg.Role != providers.RoleTool {
 			continue
@@ -311,6 +312,14 @@ func (m *requestMetaModule) provenance(sess *session.Session, msgs []providers.M
 					seen[id] = true
 					p.Instructions = append(p.Instructions, id)
 				}
+				continue
+			}
+			if strings.HasPrefix(tb.Text, summaryPromptHead) {
+				// A compaction's summary request: its prompt is not
+				// the user's, and the request names no authors (Claude
+				// Code 2.1.358, live, parity run autocompact/failed-tui:
+				// typed holds the conversation's prompts, authors is []).
+				summary = true
 				continue
 			}
 			text, from, to, typed := typedText(tb.Text, msg.Role)
@@ -334,8 +343,15 @@ func (m *requestMetaModule) provenance(sess *session.Session, msgs []providers.M
 	if headless {
 		return textProvenance{Unknown: "headless", Instructions: p.Instructions, Authors: []textAuthor{}}
 	}
+	if summary {
+		p.Authors = []textAuthor{}
+	}
 	return p
 }
+
+// summaryPromptHead opens the prompt of a compaction's summary request
+// (history.ForkSummaryMarker).
+const summaryPromptHead = "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools."
 
 // humanReply is the id of the note that the current prompt answers an
 // answer of the model: a prompt the user typed after a turn that ended

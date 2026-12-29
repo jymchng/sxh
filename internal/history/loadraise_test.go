@@ -128,8 +128,9 @@ func TestRaiseToTell(t *testing.T) {
 
 // OWN-122, COMPACT-30: the conversation's part of a request, for the
 // load, is counted as Claude Code 2.1.358 counts it (live, probes a1 to
-// e4 of 2026-12-29): a third of a token a character of the prompts, the
-// tool calls, the tool results and the notices that are not listings.
+// e4 and x0 to x6 of 2026-12-29): a third of a token a character of the
+// prompts, the tool calls, the tool results and the notices that are
+// neither listings nor the date.
 func TestConversationTokensAsClaudeCode(t *testing.T) {
 	text := func(role providers.Role, parts ...string) providers.Message {
 		m := providers.Message{Role: role}
@@ -138,7 +139,7 @@ func TestConversationTokensAsClaudeCode(t *testing.T) {
 		}
 		return m
 	}
-	env := "# Environment\n" + strings.Repeat("e", 795)
+	env := "# Environment\n" + strings.Repeat("e", 787)
 	model := "You are powered by the model named " + strings.Repeat("m", 92)
 	date := "Today's date is 2026-12-29."
 	first := []providers.Message{
@@ -148,11 +149,18 @@ func TestConversationTokensAsClaudeCode(t *testing.T) {
 			"Available agent types for the Agent tool:\n"+strings.Repeat("a", 1500),
 			"The following skills are available for use with the Skill tool:\n"+strings.Repeat("s", 6000), date),
 	}
-	// Claude Code: 361 tokens (a raised window of 632.3k after a first
-	// response of 300000 tokens: 2·(300000−361)+33000).
+	// Claude Code: 341 tokens, give or take 5 (the raised window passes
+	// from 632k to 632.1k between first responses of 299861 and 299871
+	// tokens, probes x0 to x6: 2·(299866−341)+33000 = 632050): the
+	// prompt of 13 characters, the environment of 801 and the model of
+	// 127, each notice with its 37 characters of tags; not the date,
+	// whose 21 tokens would make it 362.
 	got := conversationTokens(first, []string{"instructions"})
-	if got < 355 || got > 368 {
-		t.Errorf("first request: %d tokens, want about 361", got)
+	if got < 336 || got > 342 {
+		t.Errorf("first request: %d tokens, want about 339", got)
+	}
+	if without := conversationTokens([]providers.Message{first[0], text(providers.RoleSystem, env, model)}, []string{"instructions"}); without != got {
+		t.Errorf("the listings and the date are counted: %d with them, %d without", got, without)
 	}
 	if raised := 2*(300000-got) + 33000; raised < 632250 || raised >= 632350 {
 		t.Errorf("raised window %d: not 632.3k", raised)

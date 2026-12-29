@@ -65,6 +65,14 @@ func TestProvenanceWithLocalCommandRecord(t *testing.T) {
 		p.Typed[0] != p.Authors[2].ID || p.Authors[0].ID == p.Authors[1].ID || p.Authors[0].ID == p.Typed[0] {
 		t.Fatalf("after a record: %+v", p)
 	}
+	// OWN-122 (Claude Code 2.1.358, live, parity run
+	// autocompact/failed-tui): a compaction's summary request names the
+	// conversation's prompts as typed, not its own prompt, and no authors.
+	sum := []providers.Message{plain[0], {Role: providers.RoleUser, Blocks: []providers.ContentBlock{
+		providers.TextBlock{Text: summaryPromptHead + "\n\nYour task is to create a detailed summary"}}}}
+	if p := m.provenance(sess, sum); len(p.Typed) != 1 || p.Typed[0] != textID("hi") || p.Authors == nil || len(p.Authors) != 0 {
+		t.Fatalf("summary request: %+v", p)
+	}
 }
 
 // Claude Code 2.1.358 (live, cases sk2, sk3 and sk15): a named command

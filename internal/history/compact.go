@@ -486,6 +486,11 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 			fork.PromptLast = !providers.DescribesSystemTurns(ctx, prov, model)
 			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
 			m.shapeFork(ctx, sessionID, p.ProviderName, &r)
+			// In auto mode the summary request carries the safeguards
+			// and the dangerous-tool-use beta of the conversation's
+			// calls, without afk-mode (Claude Code 2.1.358, live,
+			// parity run autocompact/failed-tui), and its metadata.
+			m.svc.ShapeSideRequest(ctx, sessionID, &r)
 			sreq.Request = &r
 		}
 		summary, usage, err := Summarize(ctx, sreq)

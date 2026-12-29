@@ -2410,7 +2410,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks/3382551.sock",
+   "messaging_socket_path": "/tmp/cc-socks/3422584.sock",
    "model": "claude-sonnet-4-6",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -2717,7 +2717,7 @@
   {
    "compact_metadata": {
     "cumulative_dropped_tokens": 137210,
-    "duration_ms": 60,
+    "duration_ms": 99,
     "post_tokens": 22270,
     "pre_tokens": 159480,
     "preserved_messages": {
@@ -2795,11 +2795,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 346,
-   "duration_ms": 887,
+   "duration_api_ms": 128,
+   "duration_ms": 549,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 301,
+   "first_content_frame_ms": 88,
    "is_error": false,
    "modelUsage": {
     "claude-sonnet-4-6": {
@@ -2871,10 +2871,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 286,
+   "time_to_request_ms": 79,
    "total_cost_usd": 0.42150000000000004,
-   "ttft_ms": 302,
-   "ttft_stream_ms": 300,
+   "ttft_ms": 90,
+   "ttft_stream_ms": 87,
    "type": "result",
    "usage": {
     "cache_creation": {
