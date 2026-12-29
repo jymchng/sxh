@@ -102,8 +102,7 @@ func (c *sdkCtl) setProactivityLevel(ctx context.Context, id string, req map[str
 		c.fail(id, err.Error(), "")
 		return
 	}
-	c.success(id, map[string]any{"level": level, "permissionMode": mode})
-	c.system("status", map[string]any{"status": nil, "permissionMode": mode})
+	c.successWith(id, map[string]any{"level": level, "permissionMode": mode}, "status", map[string]any{"status": nil, "permissionMode": mode})
 }
 
 // cutRunes cuts s to n characters (Claude Code's `Di`, 64).

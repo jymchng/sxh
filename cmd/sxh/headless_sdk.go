@@ -246,7 +246,22 @@ func (c *sdkCtl) write(v any) {
 
 // success answers a request; resp nil leaves the response key out, as
 // Claude Code does for the requests that return nothing.
-func (c *sdkCtl) success(id string, resp any) {
+func (c *sdkCtl) success(id string, resp any) { c.write(successLine(id, resp)) }
+
+// successWith writes the answer and a system message that belongs to it
+// in one piece: a host that sends its next request on reading the answer
+// got that one's answer in between (parity run sdk/control on a busy
+// machine).
+func (c *sdkCtl) successWith(id string, resp any, subtype string, fields map[string]any) {
+	a, err := json.Marshal(successLine(id, resp))
+	b, err2 := json.Marshal(c.systemLine(subtype, fields))
+	if err != nil || err2 != nil {
+		return
+	}
+	_, _ = c.out.Write(append(append(append(a, '\n'), b...), '\n'))
+}
+
+func successLine(id string, resp any) map[string]any {
 	r := map[string]any{"subtype": "success", "request_id": id}
 	if resp != nil {
 		r["response"] = resp
@@ -258,7 +273,7 @@ func (c *sdkCtl) success(id string, resp any) {
 		r["pending_permission_requests"] = []any{}
 		r["pending_user_dialog_requests"] = []any{}
 	}
-	c.write(map[string]any{"type": "control_response", "response": r})
+	return map[string]any{"type": "control_response", "response": r}
 }
 
 // fail answers a request with an error; code "" leaves error_code out.
@@ -272,6 +287,10 @@ func (c *sdkCtl) fail(id, msg, code string) {
 
 // system writes a system message with Claude Code's envelope.
 func (c *sdkCtl) system(subtype string, fields map[string]any) {
+	c.write(c.systemLine(subtype, fields))
+}
+
+func (c *sdkCtl) systemLine(subtype string, fields map[string]any) map[string]any {
 	m := map[string]any{"type": "system", "subtype": subtype}
 	for k, v := range fields {
 		m[k] = v
@@ -279,7 +298,7 @@ func (c *sdkCtl) system(subtype string, fields map[string]any) {
 	m["uuid"] = uuid.NewString()
 	m["session_id"] = c.sid
 	m["written_at"] = ccTime(time.Now())
-	c.write(m)
+	return m
 }
 
 // lifecycle writes Claude Code's command_lifecycle message of a user
@@ -1074,8 +1093,7 @@ func (c *sdkCtl) setPermissionMode(ctx context.Context, id string, req map[strin
 		c.fail(id, err.Error(), "")
 		return
 	}
-	c.success(id, map[string]any{"mode": mode})
-	c.system("status", map[string]any{"status": nil, "permissionMode": mode})
+	c.successWith(id, map[string]any{"mode": mode}, "status", map[string]any{"status": nil, "permissionMode": mode})
 }
 
 func (c *sdkCtl) setModel(ctx context.Context, id string, req map[string]any) {

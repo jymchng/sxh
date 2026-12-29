@@ -420,14 +420,17 @@ and `/autocompact` measure against it while no window is configured);
 `context_window_model_default` is set for a model whose window Claude
 Code words as "default for this model" (Sonnet 4.6, Opus 4.6).
 
-Live events are not ordered against stored ones. `session.compacting`
-(started, and a failure that never started) and
-`session.context_window_raised` carry `after_call_id` when they follow a
-tool result of their turn: the call id of the last one. A client that
-writes lines in order waits for that result (`sxh -p`, `followsCall`).
+Live events are not ordered against stored ones. A live
+`session.compacting` that follows a tool result of its turn carries
+`after_call_id`, the call id of the last one: a client that writes lines
+in order waits for that result (`sxh -p`, `followsCall`). A failed
+automatic compaction is also stored, at its place among the turn's
+items: `session.compaction_failed` with the payload of
+`session.compacting {phase: "failed"}` (feature
+`compaction_failed_event`); the live event then has `stored: true`.
 
 Feature `context_window_raised` (OWN-122; Claude Code 2.1.358, live):
-the ephemeral event `session.context_window_raised {session_id, turn_id,
+the stored event `session.context_window_raised {session_id, turn_id,
 from_window, to_window}` is sent before the first model call that would
 have been compacted without the raise for load (below), once for each
 new value until the next compaction. Print mode writes Claude Code's line for it:

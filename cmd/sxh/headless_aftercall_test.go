@@ -19,7 +19,6 @@ func TestFollowsCall(t *testing.T) {
 		want string
 	}{
 		{ev("session.compacting", 0, `{"turn_id":"t1","phase":"started","after_call_id":"c9"}`), "c9"},
-		{ev("session.context_window_raised", 0, `{"turn_id":"t1","after_call_id":"c9"}`), "c9"},
 		{ev("session.compacting", 0, `{"turn_id":"t2","after_call_id":"c9"}`), ""},
 		{ev("session.compacting", 0, `{"turn_id":"t1","phase":"started"}`), ""},
 		{ev("tool.started", 0, `{"turn_id":"t1","after_call_id":"c9"}`), ""},

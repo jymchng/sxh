@@ -2209,9 +2209,7 @@ func sessionEnd(link daemonlink.Link, caps daemonlink.Capabilities, sid string, 
 // against its stored ones, and the lines of a compaction could overtake
 // the tool result they follow (docs/protocol/history.md, after_call_id).
 func followsCall(e state.Event, turnID string) string {
-	switch e.Type {
-	case "session.compacting", "session.context_window_raised":
-	default:
+	if e.Type != "session.compacting" {
 		return ""
 	}
 	var p struct {

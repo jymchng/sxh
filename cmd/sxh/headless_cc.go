@@ -177,6 +177,8 @@ type ccOut struct {
 	// compactingSince is when the automatic compaction in progress
 	// began (zero: none): its "compacting" status line is written.
 	compactingSince time.Time
+	// compactingEnded is when the last one ended.
+	compactingEnded time.Time
 	// compactUsage is what the summary requests of the turn's
 	// compactions used, and compactions how many of its automatic
 	// compactions were stored: Claude Code 2.1.358's result leaves the
@@ -1367,7 +1369,7 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			return
 		}
 		c.hookDeferred = map[string]any{"id": p.CallID, "name": p.Tool, "input": c.calls[p.CallID].input}
-	case "session.compacting":
+	case "session.compacting", "session.compaction_failed":
 		// An automatic compaction of the turn: Claude Code's status
 		// messages. One made because the request was refused as too
 		// long tells of itself only when it failed, with both lines
@@ -1382,6 +1384,10 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			Automatic bool   `json:"automatic"`
 			Reactive  bool   `json:"reactive"`
 			ErrorCode string `json:"error_code"`
+			Stored    bool   `json:"stored"`
+		}
+		if e.Decode(&p) == nil && p.Stored && e.Sequence <= 0 {
+			return // the stored event says it at its place
 		}
 		if e.Decode(&p) != nil || !p.Automatic || turnID != "" && p.TurnID != turnID {
 			return
@@ -1400,10 +1406,16 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			compacting("reactive-compacting")
 			failed("reactive-failed")
 		case !p.Reactive && p.Phase == "started":
+			if c.compactingEnded.After(e.At()) {
+				return // overtaken by its stored end, which wrote both lines
+			}
 			c.compactingSince = e.At()
 			compacting("auto-compacting")
-		case !p.Reactive && p.Phase == "failed" && p.ErrorCode != "" && !c.compactingSince.IsZero():
-			c.compactingSince = time.Time{}
+		case !p.Reactive && p.Phase == "failed" && p.ErrorCode != "" && (e.Sequence > 0 || !c.compactingSince.IsZero()):
+			if c.compactingSince.IsZero() {
+				compacting("auto-compacting")
+			}
+			c.compactingSince, c.compactingEnded = time.Time{}, e.At()
 			failed("auto-failed")
 		}
 	case "session.context_window_raised":
@@ -1434,7 +1446,7 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 			return
 		}
 		since := c.compactingSince
-		c.compactingSince = time.Time{}
+		c.compactingSince, c.compactingEnded = time.Time{}, e.At()
 		c.compactions++
 		at := ccTime(e.At())
 		r.emit(map[string]any{"type": "system", "subtype": "status", "status": nil, "compact_result": "success",

@@ -1620,6 +1620,10 @@
           "timeout": 60
         },
         {
+          "wait": "\"state\":\"completed\"",
+          "timeout": 10
+        },
+        {
           "send": {
             "type": "control_request",
             "request_id": "cu",

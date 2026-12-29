@@ -3,6 +3,7 @@ package history
 import (
 	"context"
 	"errors"
+	"maps"
 
 	"github.com/sxh-io/sxh/internal/application"
 	"github.com/sxh-io/sxh/internal/domain/conversation"
@@ -309,7 +310,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 		// words for it, and the request is sent all the same unless the
 		// context is at the blocking limit.
 		code := compactErrorText(err)
-		ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
+		compactionFailed(ctx, ev, cs, map[string]any{
 			"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "failed", "error": err.Error(),
 			"error_code": code,
 		})
@@ -519,7 +520,7 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 			if _, tooLong := providers.PromptTooLong(err); tooLong {
 				p["error_code"] = CompactErrorExhausted
 			}
-			ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, p)
+			compactionFailed(ctx, ev, cs, p)
 			m.svc.Logger().Warn("reactive compaction failed", "session", cs.SessionID, "turn", cs.TurnID, "err", err, "cause", cause)
 		}
 		return false
@@ -544,7 +545,19 @@ func reactiveFailed(ctx context.Context, ev *application.EventService, cs *agent
 	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, base("started"))
 	failed := base("failed")
 	failed["error"], failed["error_code"] = code, code
-	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, failed)
+	compactionFailed(ctx, ev, cs, failed)
+}
+
+// compactionFailed tells that an automatic compaction failed: stored
+// (session.compaction_failed), which has its place among the turn's
+// items, and live for the clients that show the state of the moment;
+// "stored" there says that the first came too.
+func compactionFailed(ctx context.Context, ev *application.EventService, cs *agent.CallState, p map[string]any) {
+	if ev.Durable(ctx, cs.SessionID, event.SessionCompactionFailed, p) == nil {
+		p = maps.Clone(p)
+		p["stored"] = true
+	}
+	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, p)
 }
 
 // TriggerReactive is the trigger of a compaction made because the
