@@ -204,9 +204,14 @@ func (s *Services) unknownCommandAttachment(ctx context.Context, sess *session.S
 	// `x/y`, `ünï`, `with space`, `quoted"q`).
 	written := s.skillWrittenNames(ctx, sess.ID)
 	var named []string
+	modelOnly := 0
 	for _, n := range skillListingNames(s.SkillListing(ctx, sess.ID, sess.Config[ConfigProvider], sess.Config[ConfigModel])) {
 		n, _ := listedAs(n)
 		if !avail[n] {
+			// A skill only the model can call is no command the note
+			// names, and it counts among the others (live, case sk17:
+			// "and 33 more" with such a skill, 32 without it).
+			modelOnly++
 			continue
 		}
 		if w := written[n]; w != "" {
@@ -216,7 +221,7 @@ func (s *Services) unknownCommandAttachment(ctx context.Context, sess *session.S
 			named = append(named, n)
 		}
 	}
-	more := len(avail) - len(named)
+	more := len(avail) + modelOnly - len(named)
 	if read == nil {
 		read = &mentionRead{}
 	}

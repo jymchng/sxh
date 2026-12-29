@@ -1059,7 +1059,8 @@ func (m *Module) skillWrittenNames(ctx context.Context, sessionID string) map[st
 	}
 	out := map[string]string{}
 	for _, s := range snap.skills {
-		if len(s.Aliases) > 0 {
+		// (a bundled skill's aliases are other commands, not its name)
+		if len(s.Aliases) > 0 && !s.Bundled() && strings.HasSuffix(s.Path, "SKILL.md") {
 			out[s.Name] = s.Aliases[0]
 		}
 	}
