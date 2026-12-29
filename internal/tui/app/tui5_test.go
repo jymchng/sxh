@@ -300,7 +300,7 @@ func TestTUI5GoldenHubPeekReply(t *testing.T) {
 // needs; gone drops sessions from the next overviews.
 func hubRemoval(f *fixture) (gone func(ids ...string)) {
 	all := append(hubEntries(), map[string]any{"session_id": "ses-6", "name": "lint pass", "status": "running", "turn_id": "t-6",
-		"activity": "Running golangci-lint", "last_activity_at": fixedNow.Add(-time.Second).Format(time.RFC3339),
+		"activity": "Running golangci-lint", "last_activity_at": fixedNow.Format(time.RFC3339), // updated last: first under Working
 		"created_at": fixedNow.Add(-9 * time.Minute).Format(time.RFC3339)})
 	serve := func(skip ...string) {
 		var rows []map[string]any
