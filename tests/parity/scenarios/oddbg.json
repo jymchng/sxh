@@ -1,21 +1,42 @@
 {
   "name": "oddbg",
-  "description": "Bash with background jobs under the allow rule Bash.",
-  "prompt": "parity oddbg: go",
+  "description": "A background agent's lines while it works: in print mode, beside a foreground agent, and in an SDK run after the turn's result (the notification turn, a second message, the input closed meanwhile).",
+  "prompt": "parity oddbg bg: go",
   "modes": [
     "stream-json"
   ],
   "args": [
+    "--permission-mode",
+    "acceptEdits",
     "--allowedTools",
     "Bash"
   ],
-  "timeout": 240,
+  "timeout": 120,
+  "files": {
+    "notes.txt": "alpha\n",
+    "sub/inner.txt": "x\n"
+  },
   "script": {
     "rules": [
       {
-        "name": "s00-Bash",
+        "name": "notice",
         "match": {
-          "prompt": "parity oddbg",
+          "last": "<task-notification>",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Lead saw the agent finish."
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddbgchild00",
+        "match": {
+          "prompt": "oddbgchild",
           "step": 0,
           "tools": true
         },
@@ -23,18 +44,18 @@
           "content": [
             {
               "type": "tool_use",
-              "name": "Bash",
+              "name": "Read",
               "input": {
-                "command": "sleep 0.2 & echo started"
+                "file_path": "{{ws}}/notes.txt"
               }
             }
           ]
         }
       },
       {
-        "name": "s01-Bash",
+        "name": "oddbgchild01",
         "match": {
-          "prompt": "parity oddbg",
+          "prompt": "oddbgchild",
           "step": 1,
           "tools": true
         },
@@ -42,18 +63,18 @@
           "content": [
             {
               "type": "tool_use",
-              "name": "Bash",
+              "name": "Glob",
               "input": {
-                "command": "echo a & echo b"
+                "pattern": "*.txt"
               }
             }
           ]
         }
       },
       {
-        "name": "s02-Bash",
+        "name": "oddbgchild02",
         "match": {
-          "prompt": "parity oddbg",
+          "prompt": "oddbgchild",
           "step": 2,
           "tools": true
         },
@@ -61,18 +82,20 @@
           "content": [
             {
               "type": "tool_use",
-              "name": "Bash",
+              "name": "Grep",
               "input": {
-                "command": "echo a &"
+                "pattern": "alpha"
               }
             }
-          ]
+          ],
+          "input_tokens": 200,
+          "output_tokens": 50
         }
       },
       {
-        "name": "s03-Bash",
+        "name": "oddbgchild03",
         "match": {
-          "prompt": "parity oddbg",
+          "prompt": "oddbgchild",
           "step": 3,
           "tools": true
         },
@@ -82,16 +105,17 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "sleep 0.1 &"
+                "command": "ls sub",
+                "description": "List the sub folder"
               }
             }
           ]
         }
       },
       {
-        "name": "s04-Bash",
+        "name": "oddbgchild04",
         "match": {
-          "prompt": "parity oddbg",
+          "prompt": "oddbgchild",
           "step": 4,
           "tools": true
         },
@@ -101,16 +125,16 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "echo a & wait"
+                "command": "echo hi"
               }
             }
           ]
         }
       },
       {
-        "name": "s05-Bash",
+        "name": "oddbgchild05",
         "match": {
-          "prompt": "parity oddbg",
+          "prompt": "oddbgchild",
           "step": 5,
           "tools": true
         },
@@ -118,18 +142,19 @@
           "content": [
             {
               "type": "tool_use",
-              "name": "Bash",
+              "name": "Write",
               "input": {
-                "command": "sleep 0.1 & wait $!"
+                "file_path": "{{ws}}/w.txt",
+                "content": "x\n"
               }
             }
           ]
         }
       },
       {
-        "name": "s06-Bash",
+        "name": "oddbgchild06",
         "match": {
-          "prompt": "parity oddbg",
+          "prompt": "oddbgchild",
           "step": 6,
           "tools": true
         },
@@ -137,18 +162,21 @@
           "content": [
             {
               "type": "tool_use",
-              "name": "Bash",
+              "name": "Edit",
               "input": {
-                "command": "echo a; echo b"
+                "file_path": "{{ws}}/notes.txt",
+                "old_string": "alpha",
+                "new_string": "beta"
               }
             }
-          ]
+          ],
+          "input_tokens": 300
         }
       },
       {
-        "name": "s07-Bash",
+        "name": "oddbgchild07",
         "match": {
-          "prompt": "parity oddbg",
+          "prompt": "oddbgchild",
           "step": 7,
           "tools": true
         },
@@ -156,490 +184,413 @@
           "content": [
             {
               "type": "tool_use",
-              "name": "Bash",
+              "name": "TodoWrite",
               "input": {
-                "command": "echo a && echo b &"
+                "todos": [
+                  {
+                    "content": "One",
+                    "status": "pending",
+                    "activeForm": "Doing one"
+                  }
+                ]
               }
             }
           ]
         }
       },
       {
-        "name": "s08-Bash",
+        "name": "oddbgchild-final",
         "match": {
-          "prompt": "parity oddbg",
+          "prompt": "oddbgchild",
           "step": 8,
           "tools": true
         },
         "reply": {
           "content": [
             {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "(sleep 0.1 &)"
-              }
+              "type": "text",
+              "text": "Child report."
             }
           ]
         }
       },
       {
-        "name": "s09-Bash",
+        "name": "oddbgslow00",
         "match": {
-          "prompt": "parity oddbg",
-          "step": 9,
+          "prompt": "oddbgslow",
+          "step": 0,
           "tools": true
         },
         "reply": {
           "content": [
             {
               "type": "tool_use",
-              "name": "Bash",
+              "name": "Read",
               "input": {
-                "command": "{ sleep 0.1 & }"
+                "file_path": "{{ws}}/notes.txt"
               }
             }
-          ]
+          ],
+          "delay_ms": 400
         }
       },
       {
-        "name": "s10-Bash",
+        "name": "oddbgslow01",
         "match": {
-          "prompt": "parity oddbg",
-          "step": 10,
+          "prompt": "oddbgslow",
+          "step": 1,
           "tools": true
         },
         "reply": {
           "content": [
             {
               "type": "tool_use",
-              "name": "Bash",
+              "name": "Glob",
               "input": {
-                "command": "echo a &> /dev/null"
+                "pattern": "*.txt"
               }
             }
-          ]
+          ],
+          "delay_ms": 400
         }
       },
       {
-        "name": "s11-Bash",
+        "name": "oddbgslow02",
         "match": {
-          "prompt": "parity oddbg",
-          "step": 11,
+          "prompt": "oddbgslow",
+          "step": 2,
           "tools": true
         },
         "reply": {
           "content": [
             {
               "type": "tool_use",
-              "name": "Bash",
+              "name": "Grep",
               "input": {
-                "command": "echo a 2>&1"
+                "pattern": "alpha"
               }
             }
-          ]
+          ],
+          "delay_ms": 400,
+          "input_tokens": 200,
+          "output_tokens": 50
         }
       },
       {
-        "name": "s12-Bash",
+        "name": "oddbgslow-final",
         "match": {
-          "prompt": "parity oddbg",
-          "step": 12,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "echo 'a & b'"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s13-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 13,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "echo a \\& b"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s14-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 14,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "true & true & true"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s15-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 15,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "nohup sleep 0.1 &"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s16-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 16,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "sleep 0.1 & disown"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s17-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 17,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "sleep 0.1 >/dev/null 2>&1 &"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s18-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 18,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "echo a |& cat"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s19-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 19,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "sleep 0.1 & echo $!"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s20-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 20,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "bash -c 'sleep 0.1 &'"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s21-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 21,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "sleep 0.1 &\necho next"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s22-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 22,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "echo a & echo b",
-                "run_in_background": true
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s23-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 23,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "if true; then sleep 0.1 & fi"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s24-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 24,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "for i in 1 2; do echo $i & done; wait"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s25-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 25,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "echo $(sleep 0.1 & echo x)"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s26-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 26,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "sleep 0.1 & jobs"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s27-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 27,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "sleep 0.1 & kill %1"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s28-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 28,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "cat notes.txt & cat notes.txt"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s29-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 29,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "ls & pwd"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s30-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 30,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "echo a & echo b & wait"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "s31-Bash",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 31,
-          "tools": true
-        },
-        "reply": {
-          "content": [
-            {
-              "type": "tool_use",
-              "name": "Bash",
-              "input": {
-                "command": "sleep 0.1 & sleep 0.1; echo end"
-              }
-            }
-          ]
-        }
-      },
-      {
-        "name": "final",
-        "match": {
-          "prompt": "parity oddbg",
-          "step": 32,
+          "prompt": "oddbgslow",
+          "step": 3,
           "tools": true
         },
         "reply": {
           "content": [
             {
               "type": "text",
-              "text": "Done."
+              "text": "Slow report."
+            }
+          ],
+          "delay_ms": 400
+        }
+      },
+      {
+        "name": "parity oddbg bg00",
+        "match": {
+          "prompt": "parity oddbg bg",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Do it",
+                "prompt": "oddbgchild: do the list",
+                "subagent_type": "general-purpose"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddbg bg-final",
+        "match": {
+          "prompt": "parity oddbg bg",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Started."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddbg fg00",
+        "match": {
+          "prompt": "parity oddbg fg",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Do it",
+                "prompt": "oddbgchild: do the list",
+                "subagent_type": "general-purpose",
+                "run_in_background": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddbg fg-final",
+        "match": {
+          "prompt": "parity oddbg fg",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Agent done."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddbg slow00",
+        "match": {
+          "prompt": "parity oddbg slow",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Do it",
+                "prompt": "oddbgslow: do the list",
+                "subagent_type": "general-purpose"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddbg slow-final",
+        "match": {
+          "prompt": "parity oddbg slow",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Started the slow one."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddbg second-final",
+        "match": {
+          "prompt": "parity oddbg second",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Second answer."
             }
           ]
         }
       }
     ]
   },
-  "files": {
-    "notes.txt": "alpha\n"
-  }
+  "variants": [
+    {
+      "name": "bg",
+      "prompt": "parity oddbg bg: go",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "fg",
+      "prompt": "parity oddbg fg: go",
+      "modes": [
+        "stream-json"
+      ]
+    },
+    {
+      "name": "sdk",
+      "prompt": "parity oddbg bg: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddbg bg: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 120
+        },
+        {
+          "wait": "Lead saw the agent finish",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"result\".*\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "sleep": 300
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "sdk-second",
+      "prompt": "parity oddbg slow: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddbg slow: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 120
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddbg second: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111112"
+          }
+        },
+        {
+          "wait": "Lead saw the agent finish",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"result\".*\"type\":\"result\".*\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "sleep": 300
+        },
+        {
+          "close": true
+        }
+      ]
+    },
+    {
+      "name": "sdk-close",
+      "prompt": "parity oddbg slow: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddbg slow: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 120
+        },
+        {
+          "close": true
+        }
+      ]
+    }
+  ]
 }

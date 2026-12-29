@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Generates tests/parity/scenarios/oddbg.json: what print mode and an SDK
+run write of a background agent while it works (docs/cc-parity/knowledge/
+06-agents-and-background.md, "A background agent's lines as they happen").
+
+Usage: python3 scripts/parity/gen-oddbg.py tests/parity/scenarios
+"""
+import json, sys
+
+out = sys.argv[1]
+W = "{{ws}}"
+N = "parity oddbg"
+
+
+def seq(tag, calls, final, **reply):
+    rules = []
+    for i, (tool, inp, extra) in enumerate(calls):
+        r = {"content": [{"type": "tool_use", "name": tool, "input": inp}]}
+        r.update(reply)
+        r.update(extra)
+        rules.append({"name": "%s%02d" % (tag, i), "match": {"prompt": tag, "step": i, "tools": True}, "reply": r})
+    r = {"content": [{"type": "text", "text": final}]}
+    r.update(reply)
+    rules.append({"name": tag + "-final", "match": {"prompt": tag, "step": len(calls), "tools": True}, "reply": r})
+    return rules
+
+
+# The child's calls: one of each tool whose activity task_progress names,
+# a command with and without a description, and two responses with a
+# usage of their own.
+CHILD = [
+    ("Read", {"file_path": W + "/notes.txt"}, {}),
+    ("Glob", {"pattern": "*.txt"}, {}),
+    ("Grep", {"pattern": "alpha"}, {"input_tokens": 200, "output_tokens": 50}),
+    ("Bash", {"command": "ls sub", "description": "List the sub folder"}, {}),
+    ("Bash", {"command": "echo hi"}, {}),
+    ("Write", {"file_path": W + "/w.txt", "content": "x\n"}, {}),
+    ("Edit", {"file_path": W + "/notes.txt", "old_string": "alpha", "new_string": "beta"}, {"input_tokens": 300}),
+    ("TodoWrite", {"todos": [{"content": "One", "status": "pending", "activeForm": "Doing one"}]}, {}),
+]
+
+
+def agent(prompt, **k):
+    inp = {"description": "Do it", "prompt": prompt, "subagent_type": "general-purpose"}
+    inp.update(k)
+    return ("Agent", inp, {})
+
+
+rules = [{"name": "notice", "match": {"last": "<task-notification>", "tools": True},
+          "reply": {"content": [{"type": "text", "text": "Lead saw the agent finish."}]}}]
+rules += seq("oddbgchild", CHILD, "Child report.")
+# The slow child answers each request after 400 ms: the lead's turn and
+# a second message end while it works.
+rules += seq("oddbgslow", CHILD[:3], "Slow report.", delay_ms=400)
+rules += seq(N + " bg", [agent("oddbgchild: do the list")], "Started.")
+rules += seq(N + " fg", [agent("oddbgchild: do the list", run_in_background=False)], "Agent done.")
+rules += seq(N + " slow", [agent("oddbgslow: do the list")], "Started the slow one.")
+rules += seq(N + " second", [], "Second answer.")
+
+INIT = [{"send": {"type": "control_request", "request_id": "init", "request": {"subtype": "initialize"}}},
+        {"wait": '"request_id":"init"'}]
+
+
+def user(text, n):
+    return {"send": {"type": "user", "message": {"role": "user", "content": text}, "parent_tool_use_id": None,
+                     "session_id": "", "uuid": "11111111-1111-4111-8111-11111111111%d" % n}}
+
+
+RESULT = {"wait": '"type":"result"', "timeout": 120}
+ARGS = ["--permission-mode", "acceptEdits", "--allowedTools", "Bash"]
+variants = [
+    {"name": "bg", "prompt": N + " bg: go", "modes": ["stream-json"]},
+    {"name": "fg", "prompt": N + " fg: go", "modes": ["stream-json"]},
+    # The host leaves its input open: the agent's lines, its notification
+    # and the turn that answers it follow the first result.
+    {"name": "sdk", "prompt": N + " bg: go", "modes": ["sdk"],
+     "sdk": INIT + [user(N + " bg: go", 1), RESULT, {"wait": "Lead saw the agent finish", "timeout": 60},
+                    {"wait": '"type":"result".*"type":"result"', "timeout": 60}, {"sleep": 300}, {"close": True}]},
+    # A second message while the agent works.
+    {"name": "sdk-second", "prompt": N + " slow: go", "modes": ["sdk"],
+     "sdk": INIT + [user(N + " slow: go", 1), RESULT, user(N + " second: go", 2),
+                    {"wait": "Lead saw the agent finish", "timeout": 60},
+                    {"wait": '"type":"result".*"type":"result".*"type":"result"', "timeout": 60}, {"sleep": 300}, {"close": True}]},
+    # The host closes its input while the agent works.
+    {"name": "sdk-close", "prompt": N + " slow: go", "modes": ["sdk"],
+     "sdk": INIT + [user(N + " slow: go", 1), RESULT, {"close": True}]},
+]
+s = {
+    "name": "oddbg",
+    "description": "A background agent's lines while it works: in print mode, beside a foreground agent, and in an SDK run after the turn's result (the notification turn, a second message, the input closed meanwhile).",
+    "prompt": N + " bg: go",
+    "modes": ["stream-json"],
+    "args": ARGS,
+    "timeout": 120,
+    "files": {"notes.txt": "alpha\n", "sub/inner.txt": "x\n"},
+    "script": {"rules": rules},
+    "variants": variants,
+}
+with open("%s/oddbg.json" % out, "w") as f:
+    json.dump(s, f, indent=2)
+    f.write("\n")

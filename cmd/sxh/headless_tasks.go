@@ -245,6 +245,15 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		// One message per change of the tool count, the last tool or the
 		// summary (the daemon's progress also carries streaming phases).
 		key := fmt.Sprint(a.ToolUseCount, "\x00", a.Tool, "\x00", a.Summary)
+		if r.cc.kids[a.ChildID] != nil {
+			// The agent's session is followed: each of its calls writes
+			// its own task_progress, at its place (ccCallProgress);
+			// only a new summary is written from here.
+			key = a.Summary
+			if key == "" {
+				return
+			}
+		}
 		if ts.progress[a.ChildID] == key || (a.ToolUseCount == 0 && a.Tool == "" && a.Summary == "") {
 			return // nothing to report yet: Claude Code writes no progress
 		}

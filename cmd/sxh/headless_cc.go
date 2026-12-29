@@ -114,6 +114,10 @@ type ccOut struct {
 	// subDenials are the denied calls of subagents (ccChildDenied), for
 	// the next result whichever turn it ends.
 	subDenials []ccDenial
+	// kids: the subagents whose sessions the run follows, and the
+	// channel their events arrive on (headless_kids.go).
+	kids    map[string]*ccKid
+	kidMsgs chan kidMsg
 	// subAdded: how many of them the result built last took (they are
 	// its last permission_denials).
 	subAdded int

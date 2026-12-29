@@ -602,7 +602,6 @@ func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e st
 	}
 	if e.Type == "subagent.started" {
 		calls[p.Child] = p.CallID
-		return
 	}
 	if p.CallID == "" {
 		p.CallID = calls[p.Child]
@@ -613,6 +612,11 @@ func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e st
 			info.typ, info.desc = a.Type, a.Description
 		}
 		r.cc.subs()[p.CallID] = info
+	}
+	if e.Type == "subagent.started" {
+		// Its lines are written as they happen (headless_kids.go).
+		r.watchChild(ctx, s, p.Child, p.CallID)
+		return
 	}
 	r.forwardChild(ctx, p.Child, p.CallID, s.Agents().Get(p.Child))
 }
@@ -632,11 +636,37 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string, a *
 	defer r.link.Detach(context.Background(), child)
 	cs := state.New()
 	cs.Load(snap)
+	k := r.unwatchChild(child)
+	if k == nil {
+		k = &ccKid{child: child, parent: parent}
+	}
+	k.denied = r.childDenials(ctx, child)
+	r.forwardItems(cs, k, a, true)
+	if a != nil && a.Failure != nil && a.Background {
+		if t := cs.LastTurn(); t != nil {
+			r.ccChildAPIError(t, a, parent)
+		}
+	}
+}
+
+// forwardItems writes the lines of a subagent session's items that were
+// not written yet. final: the agent has finished and cs is its whole
+// session; before that the last item is left when it is a text that may
+// still grow.
+func (r headlessRun) forwardItems(cs *state.Session, k *ccKid, a *state.Subagent, final bool) {
+	child, parent, denied := k.child, k.parent, k.denied
 	items := cs.Items()
-	denied := r.childDenials(ctx, child)
 	report, texts := "", r.forwardSub || a == nil || a.Background
+	if !final {
+		for len(items) > 0 {
+			if t := items[len(items)-1].Type; t == state.ItemToolCall || t == state.ItemToolResult || t == state.ItemUser {
+				break
+			}
+			items = items[:len(items)-1]
+		}
+	}
 	for _, it := range items {
-		if it.Type == state.ItemAssistant && strings.TrimSpace(it.Text()) != "" {
+		if final && it.Type == state.ItemAssistant && strings.TrimSpace(it.Text()) != "" {
 			report = it.ID
 		}
 	}
@@ -648,7 +678,20 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string, a *
 					r.ccChildDenied(cs, child, id, denied[id], out)
 				}
 			}
+			// The call's task_progress: after its line for a background
+			// agent, before it for one in the foreground (Claude Code
+			// 2.1.358, live, oddbg/bg and fg).
+			progress := it.Type == state.ItemToolCall && r.cc != nil && !r.cc.written[it.ID] && a != nil
+			if progress {
+				k.calls++
+				if !a.Background {
+					r.ccCallProgress(a, k, it)
+				}
+			}
 			r.ccItem(it, parent)
+			if progress && a.Background {
+				r.ccCallProgress(a, k, it)
+			}
 		case "context":
 			if texts {
 				r.ccItem(it, parent)
@@ -669,11 +712,6 @@ func (r headlessRun) forwardChild(ctx context.Context, child, parent string, a *
 			if it.ID == report && r.cc != nil {
 				r.cc.reports()[child] = ccReport{uuid: ccUUID(it.ID), text: it.Text()}
 			}
-		}
-	}
-	if a != nil && a.Failure != nil && a.Background {
-		if t := cs.LastTurn(); t != nil {
-			r.ccChildAPIError(t, a, parent)
 		}
 	}
 }
@@ -1047,6 +1085,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// result is out (PERF-BOOT-01; Claude Code 2.1.346 `claude -p` exits
 	// right after the answer when nothing was started in the background).
 	bgStarted := false
+	kids := r.kidEvents()
 	var fgDue chan string // nil without stream-json's lines: never ready
 	if r.cc != nil && r.cc.fg != nil {
 		fgDue = r.cc.fg.due
@@ -1057,6 +1096,8 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			if wait.over(s, done) {
 				return wait.end(r, s)
 			}
+		case km := <-kids:
+			r.childEvents(s, km) // a subagent's lines as they happen
 		case callID := <-fgDue:
 			r.fgDue(callID) // a command that runs in the foreground for long
 		case sig := <-sigs:
