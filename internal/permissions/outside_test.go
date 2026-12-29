@@ -423,8 +423,10 @@ func TestPrintModeRefusalWords358(t *testing.T) {
 		"wait; echo waited":                       multi + "wait",
 		"yes | head -c 100 | wc -c":               multi + "yes",
 		"ulimit -n; umask":                        "This Bash command contains multiple operations. The following parts require approval: ulimit -n, umask",
-		"true; (exit 7)":                          "A group of commands in parentheses or braces can't be checked before it runs",
-		`echo "$(date)"`:                          "Quoted text in this command can't be checked before it runs",
+		// A here-document's lines are not named as operations.
+		"cat <<'EOF'\nheredoc $HOME\nEOF": "This command requires approval",
+		"true; (exit 7)":                  "A group of commands in parentheses or braces can't be checked before it runs",
+		`echo "$(date)"`:                  "Quoted text in this command can't be checked before it runs",
 	} {
 		q.Resource = cmd
 		if got := askMessage(q, Verdict{Effect: Ask, Reason: "default policy"}); got != want {

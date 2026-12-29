@@ -233,6 +233,12 @@ const (
 // operations; all names every operation (an ask rule on the tool),
 // otherwise those that are not read-only.
 func operationsReason(cmd string, all bool) string {
+	if strings.Contains(cmd, "<<") {
+		// A here-document's lines are not operations. Claude Code
+		// 2.1.358 runs `cat <<'EOF'` without asking (live, parity run
+		// oddkinds/heredoc); sxh asks, with the plain sentence.
+		return approvalText
+	}
 	parts := operations(cmd)
 	if len(parts) < 2 {
 		return approvalText
