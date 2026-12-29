@@ -184,6 +184,17 @@
   "location": "internal/permissions"
  },
  {
+  "id": "a-stream-messages-oddguard",
+  "class": "a",
+  "run": "^oddguard/",
+  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.(tool_result_meta\\[\\d+\\]\\.(permission_decision\\.reason_type|denial_words)|tool_use_result\\.noOutputExpected))$",
+  "title": "oddguard: permission_decision.reason_type, denial_words and noOutputExpected of the stream lines",
+  "note": "Fields of the stream-json tool results, not what the scenario is about (the commands asked about and their texts are equal). permission_decision.reason_type of a command that ran: Claude Code \"rule\" under dontAsk with a rule for Bash and \"subcommandResults\" for a read-only command or one acceptEdits lets run, sxh \"mode\". tool_result_meta.denial_words of a call dontAsk refused (advice and the mode's sentence): absent in sxh. tool_use_result.noOutputExpected: true in Claude Code for the rm and find commands that print nothing, false in sxh. The same fields differ in oddbg3, oddbg7, oddkinds/rm-allowed and sandbox/*-dontask (a-stream-messages-*).",
+  "location": "cmd/sxh/headless_cc.go",
+  "sxh": "^(mode|rule|false|<absent>)$",
+  "cc": "^(rule|subcommandResults|true|\\{\"advice\".*)$"
+ },
+ {
   "id": "b-stricter-open-quote-oddguard",
   "class": "b",
   "run": "^oddguard/(norule|accept-norule|prefix)\\.",
@@ -544,15 +555,6 @@
   "title": "oddhooks: tool_result_meta of calls a hook decided",
   "note": "input_changed: true when a PreToolUse hook changed the input (pre-updated, pre-updated-noallow) is missing; a call a hook allowed has permission_decision {source: hook, reason_type: hook} in Claude Code and {config, rule} in sxh (pre-legacy-approve, pre-updated); hook_framing.stand_in \"No stderr output\" for a hook that exits 2 without text is missing. (Round 5, full run of 2026-12-29: this entry replaces the generic a-stream-messages for these runs.)",
   "location": "see the note"
- },
- {
-  "id": "a-stream-messages-oddguard",
-  "class": "a",
-  "run": "^oddguard/",
-  "field": "^(stdout\\[user\\(tool_result\\)#\\d+\\]\\.(tool_result_meta\\[\\d+\\]\\.(permission_decision\\.reason_type|denial_words)|tool_use_result\\.noOutputExpected))$",
-  "title": "oddguard: permission_decision.reason_type, denial_words and noOutputExpected of the stream lines",
-  "note": "Fields of the stream-json tool results, not what the scenario is about (the commands asked about and their texts are equal). permission_decision.reason_type of a command that ran: Claude Code \"rule\" under dontAsk with a rule for Bash and \"subcommandResults\" for a read-only command or one acceptEdits lets run, sxh \"mode\". tool_result_meta.denial_words of a call dontAsk refused (advice and the mode's sentence): absent in sxh. tool_use_result.noOutputExpected: true in Claude Code for the rm and find commands that print nothing, false in sxh. The same fields differ in oddbg3, oddbg7, oddkinds/rm-allowed and sandbox/*-dontask (a-stream-messages-*).",
-  "location": "cmd/sxh/headless_cc.go"
  },
  {
   "id": "a-stream-messages-oddkinds",

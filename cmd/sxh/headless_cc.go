@@ -1558,6 +1558,12 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 		// permission_denied line; its tool_result_meta names the hook.
 		return
 	}
+	// The hint about xargs after the part that needs approval is the
+	// model's alone: the line has the sentence before it (Claude Code
+	// 2.1.358, live, parity run oddguard/prefix).
+	if lead, _, ok := strings.Cut(message, "\n\nPermission rules already allow "); ok && strings.HasPrefix(lead, "This Bash command contains multiple operations. ") {
+		message = lead
+	}
 	line := map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": p.tool, "tool_use_id": callID,
 		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())}
 	if t := ccDeniedReasonType(message); t != "" {
