@@ -909,7 +909,9 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	if q.Mode == ModePlan && mutates(q.Effects) && !planProtected {
 		readOnlyShell := isShellTool(q.Effects) && !hasClass(q.Effects, EffectClassWrite) && ReadOnlyShellCommand(q.Resource)
 		if !readOnlyShell {
-			return set(Deny, SourceMode, "", PlanDenyReason(q.Tool))
+			pv := set(Deny, SourceMode, "", PlanDenyReason(q.Tool))
+			pv.Denial = planDenial(q)
+			return pv
 		}
 	}
 

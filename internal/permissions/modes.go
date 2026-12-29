@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // Mode is a session permission mode. It is daemon session state (session
@@ -84,6 +86,24 @@ const (
 // names ExitPlanMode so the model knows how to leave plan mode.
 func PlanDenyReason(tool string) string {
 	return fmt.Sprintf("plan mode: %s is not allowed while planning; present your plan with ExitPlanMode and wait for approval before making changes", tool)
+}
+
+// planDenial is what Claude Code 2.1.358's print mode (-p) tells the
+// model about a call plan mode refuses (live, parity run
+// oddsettings/mode-plan, permissions.defaultMode "plan"): a Write or an
+// Edit "Cannot write to <path> while in plan mode.", a shell command the
+// words of auto mode without its check (no classifier request is made in
+// such a session). "" for the other tools and outside print mode: sxh's
+// PlanDenyReason is told.
+func planDenial(q Query) string {
+	switch {
+	case !q.PrintMode:
+	case (q.Tool == "Write" || q.Tool == "Edit") && q.Path != nil && q.Path.Abs != "":
+		return "Cannot write to " + q.Path.Abs + " while in plan mode."
+	case isShellTool(q.Effects):
+		return tools.AutoNoCheckMessage(q.Tool)
+	}
+	return ""
 }
 
 // planModeActive is Claude Code's opening of the plan-mode
