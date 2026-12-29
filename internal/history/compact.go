@@ -472,10 +472,23 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 		read = seen
 	}
 	var lastErr error
+	// The first request of an attempt may read more: the whole
+	// conversation (compactPlan.first). It is not one of the
+	// summaryAttempts (live 2.1.358, probe g7: requests of 11, 9, 5 and
+	// 3 messages when each is refused as too long).
+	whole := c.first
+	if !sameItems(items, read) || len(whole) <= len(read) {
+		whole = nil
+	}
 	for attempt := 0; attempt < summaryAttempts && len(read) > 0; attempt++ {
+		reading := read
+		if whole != nil {
+			reading, attempt = whole, attempt-1
+		}
 		sreq := SummaryRequest{
-			Provider: prov, Model: model, Messages: m.svc.HistoryMessages(read),
+			Provider: prov, Model: model, Messages: m.svc.HistoryMessages(reading),
 			Instructions: c.Instructions, MaxTokens: m.cfg.SummaryMaxTokens, Scope: c.Scope,
+			Auto: c.Automatic, Whole: whole != nil,
 		}
 		if c.Scope == ScopeFrom {
 			sreq.FromText = firstUserText(items)
@@ -499,6 +512,10 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 		}
 		lastErr = err
 		_, tooLong := providers.PromptTooLong(err)
+		if whole != nil && ctx.Err() == nil && (tooLong || errors.Is(err, ErrEmptySummary)) {
+			whole = nil
+			continue
+		}
 		if !tooLong || ctx.Err() != nil || c.Scope == ScopeFrom {
 			return "", usage, nil, err
 		}

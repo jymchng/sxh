@@ -132,19 +132,28 @@ const (
 // summaryGuide is the compaction prompt with the user's instructions
 // (Claude Code's "Additional Instructions").
 func summaryGuide(instructions string) string {
-	return summaryGuideFor(instructions, false)
+	return summaryGuideFor(instructions, false, false)
 }
 
 // summaryGuideFor is summaryGuide; earlier says the conversation holds
-// an earlier summary.
-func summaryGuideFor(instructions string, earlier bool) string {
-	g := summaryPrompt + summaryChecks
-	if earlier {
-		// Claude Code 2.1.358 (live, tests/parity/told/auto-compact,
-		// variant twice): two more passages on what an earlier summary
-		// is and on this request itself.
-		p := strings.Replace(summaryPrompt, summaryUserMessages, summaryUserMessages+summaryEarlierListed, 1)
+// an earlier summary, thisRequest that the prompt says of itself that
+// it is no user message.
+//
+// Claude Code 2.1.358 (live): the passage on an earlier summary is in
+// every request whose conversation holds one; the passage on the request
+// itself is in the requests that read the round they keep: a second
+// /compact (tests/parity/told/auto-compact, variant twice) and the first
+// request of an automatic compaction made before a turn's first or
+// second model call (probes a3, c1, e1 of 2026-12-30: 6070 characters
+// for 5519, and 6409 with an earlier summary alone).
+func summaryGuideFor(instructions string, earlier, thisRequest bool) string {
+	p := summaryPrompt
+	if thisRequest {
 		p = strings.Replace(p, summaryNotARequest, summaryNotARequest+summaryThisRequest, 1)
+	}
+	g := p + summaryChecks
+	if earlier {
+		p = strings.Replace(p, summaryUserMessages, summaryUserMessages+summaryEarlierListed, 1)
 		g = p + summaryReplaces + " " + strings.TrimPrefix(summaryChecks, "\n")
 	}
 	if ins := strings.TrimSpace(instructions); ins != "" {
@@ -172,6 +181,9 @@ type SummaryRequest struct {
 	// Scope is the compaction's scope: ScopeFrom and ScopeUpTo use
 	// Claude Code's partial compaction prompts.
 	Scope string
+	// Auto says the request is an automatic compaction's, and Whole that
+	// it reads the round the compaction keeps too (summaryGuideFor).
+	Auto, Whole bool
 	// PromptLast puts the prompt of a request that forks the conversation
 	// after the system messages that end the conversation, for a model
 	// that gets them as <system-reminder> text: Claude Code 2.1.358 has

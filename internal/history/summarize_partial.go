@@ -157,7 +157,12 @@ func guideFor(req SummaryRequest) string {
 	if req.Scope == ScopeFrom || req.Scope == ScopeUpTo {
 		return partialGuide(req.Scope, req.Instructions, req.FromText)
 	}
-	return summaryGuideFor(req.Instructions, hasEarlierSummary(req.Messages))
+	earlier := hasEarlierSummary(req.Messages)
+	this := earlier
+	if req.Auto {
+		this = req.Whole
+	}
+	return summaryGuideFor(req.Instructions, earlier, this)
 }
 
 // hasEarlierSummary reports messages that hold a compaction summary.

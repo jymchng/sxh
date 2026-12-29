@@ -58,7 +58,7 @@ func (m *Module) armPrecompute(ctx context.Context, cs *agent.CallState, current
 		return
 	}
 	m.mu.Unlock()
-	plan, err := m.thresholdPlan(ctx, cs.SessionID)
+	plan, err := m.thresholdPlan(ctx, cs.SessionID, 3)
 	if err != nil || !substantive(plan.items) {
 		return
 	}

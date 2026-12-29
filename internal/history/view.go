@@ -98,6 +98,10 @@ type Compaction struct {
 	// the hook built. What it left out stays out, on resume too.
 	Replaced bool                         `json:"replaced,omitempty"`
 	Messages []application.CompactMessage `json:"messages,omitempty"`
+
+	// first is what the first summary request reads when that is more
+	// than what is replaced (compactPlan.first); not stored.
+	first []conversation.Item
 }
 
 // DecodeCompaction reads a compaction item.

@@ -288,7 +288,17 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	if pre != nil {
 		plan = compactPlan{from: pre.from, through: pre.through, items: pre.items}
 	} else {
-		plan, err = m.thresholdPlan(ctx, cs.SessionID)
+		plan, err = m.thresholdPlan(ctx, cs.SessionID, cs.Iteration)
+		if err == nil && refills > 0 {
+			// The context filled up again within three model calls of
+			// the last compaction: everything is summarized and nothing
+			// kept (Claude Code 2.1.358, live, probes p1, c1 and e1 of
+			// 2026-12-30: "round ladder exhausted, last resort (keeping
+			// 0 trailing messages", one and two calls after a
+			// compaction, not three; the next request is the summary
+			// with the notice of the refill).
+			plan, err = m.wholePlan(ctx, cs.SessionID)
+		}
 		if err == nil && !substantive(plan.items) && blocked {
 			// At the blocking limit with one round only, everything is
 			// summarized, the round included (live 2.1.358: a usage
@@ -317,6 +327,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: current, TokensEstimated: !calibrated, PreTokens: m.roughTokens(cs),
 		Automatic: true, Scope: ScopeAll,
 		NoResume: cs.Iteration <= 1, Refill: refills > 0,
+		first: plan.first,
 	}
 	if _, err := m.summarizeAndCommit(ctx, cs.SessionID, cs.TurnID, cs.Iteration, cs.Provider, cs.ProviderName, cs.Request.Model, c, plan.items, plan.seen, pre); err != nil {
 		if ctx.Err() != nil {
@@ -385,9 +396,13 @@ func (m *Module) wholePlan(ctx context.Context, sessionID string) (compactPlan, 
 // replaced sequence and the replaced view entries; seen, when set, is
 // what the summary request reads instead of items (a threshold
 // compaction reads the conversation as sent, the kept round included).
+//
+// first, when set, is what the first summary request reads: the whole
+// conversation, the kept round included (thresholdPlan).
 type compactPlan struct {
 	from, through int64
 	items, seen   []conversation.Item
+	first         []conversation.Item
 }
 
 // viewRounds returns the session's current view in rounds.
@@ -417,15 +432,10 @@ func hasAssistant(items []conversation.Item) bool {
 // the last response: the compaction is then made between two turns,
 // not in the middle of the work the prompt started.
 func worthSummarizing(head []conversation.Item, rounds [][]conversation.Item) bool {
-	if hasAssistant(head) || len(rounds) == 0 {
-		return true
-	}
-	for _, it := range rounds[len(rounds)-1] {
-		if it.Type == conversation.UserMessage {
-			return true
-		}
-	}
-	return false
+	// A prompt in the kept round changes nothing (Claude Code 2.1.358,
+	// live, probe g3 of 2026-12-30: a first turn of one answer and a
+	// second prompt, "no assistant messages in summarize set, bailing").
+	return hasAssistant(head) || len(rounds) == 0
 }
 
 // keepLast plans a compaction of every round but the last keep ones.
@@ -446,12 +456,33 @@ func keepLast(rounds [][]conversation.Item, keep int) compactPlan {
 // keeps (live, tests/parity/told/auto-compact-auto: the request ends at
 // the round before, and the summary says "The summary was written
 // without seeing them"); up to 2.1.354 it read the conversation as sent.
-func (m *Module) thresholdPlan(ctx context.Context, sessionID string) (compactPlan, error) {
+//
+// Before a turn's first and second model call the first summary request
+// reads the whole conversation as it stood when the last answer or tool
+// result came, the round it keeps included and the new prompt not: when
+// that request brings no summary, the request without the kept round
+// follows, and the two are one attempt (live 2.1.358, probes a1 to a8,
+// g3, g4, g7 and p1 of 2026-12-30: requests of 7 and 5 messages when a
+// prompt is sent, of 9 and 7 after the turn's first tool round, of 9
+// alone after its second; with one round only, no request).
+func (m *Module) thresholdPlan(ctx context.Context, sessionID string, iteration int) (compactPlan, error) {
 	rounds, err := m.viewRounds(ctx, sessionID)
 	if err != nil {
 		return compactPlan{}, err
 	}
 	p := keepLast(rounds, 1)
+	if iteration <= 2 && hasAssistant(p.items) {
+		all := flatten(rounds)
+		for len(all) > 0 {
+			if t := all[len(all)-1].Type; t == conversation.AssistantMessage || t == conversation.ToolCall || t == conversation.ToolResult || t == conversation.Reasoning {
+				break
+			}
+			all = all[:len(all)-1]
+		}
+		if len(all) > len(p.items) {
+			p.first = all
+		}
+	}
 	if !worthSummarizing(p.items, rounds) {
 		// Only the starting prompt (a subagent's very large one, say)
 		// would be summarized: Claude Code 2.1.351 does not compact
