@@ -1,0 +1,18 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   @rev · ~/ws/proj
+
+❯ hello
+
+● OK.
+
+✻ Sautéed for 0s · done 1:06 PM
+
+❯ /rename my name
+  ⎿  Session renamed to: my name
+
+────────────────────────────────────────────────────────────────────── my name ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

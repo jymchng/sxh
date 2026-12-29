@@ -1,0 +1,23 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   ~/ws/proj
+
+❯ hello six
+
+● OK.
+
+✻ Cooked for 0s · done 1:03 PM
+
+※ recap: OK. (turn off recaps in /config)
+
+❯ hello more
+
+● OK.
+
+✻ Churned for 0s · done 1:04 PM
+
+────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

@@ -1,0 +1,13 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   @claude · ~/ws/proj
+
+❯ zwait one
+
+✻ Scurrying…
+                                                            ◐ medium · /effort
+─────────────────────────────────────────────────────────────────────── claude ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ← for agents · esc to interrupt

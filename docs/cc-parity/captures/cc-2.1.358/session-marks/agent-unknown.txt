@@ -1,0 +1,3 @@
+, general-purpose, Plan, rev, statusline-setup
+
+Pane is dead (status 1, Tue Dec 29 14:14:34 2026)

@@ -1,0 +1,63 @@
+=== 40
+
+           Claude Code v2.1.358
+ ▐▛███▛█   Haiku 5.5
+▝▜██████▀  API Usage Billing
+ ▝▝   ▝▝   @claude-code-guide ·
+           ~/ws/proj
+
+                    ◐ medium · /effort
+=== 34
+
+           Claude Code v2.1.358
+ ▐▛███▛█   Haiku 5.5
+▝▜██████▀  API Usage Billing
+ ▝▝   ▝▝   @claude-code-guide ·
+           ~/ws/proj
+
+              ◐ medium · /effort
+=== 30
+
+           Claude Code
+           v2.1.358
+ ▐▛███▛█   Haiku 5.5
+▝▜██████▀  API Usage Billing
+ ▝▝   ▝▝   @claude-code-guide
+           · ~/ws/proj
+
+=== 28
+
+           Claude Code
+           v2.1.358
+ ▐▛███▛█   Haiku 5.5
+▝▜██████▀  API Usage Billing
+ ▝▝   ▝▝   @claude-code-guid
+           e · ~/ws/proj
+
+=== 26
+
+           Claude Code
+           v2.1.358
+ ▐▛███▛█   Haiku 5.5
+▝▜██████▀  API Usage
+ ▝▝   ▝▝   Billing
+           @claude-code-gu
+           ide · ~/ws/proj
+=== 24
+
+           Claude Code
+           v2.1.358
+           Haiku 5.5
+ ▐▛███▛█   API Usage
+▝▜██████▀  Billing
+ ▝▝   ▝▝   @claude-code-
+           guide ·
+=== 22
+
+           Claude Code
+           v2.1.358
+           Haiku 5.5
+ ▐▛███▛█   API Usage
+▝▜██████▀  Billing
+ ▝▝   ▝▝   @claude-cod
+           e-guide ·
