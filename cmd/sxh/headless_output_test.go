@@ -464,3 +464,44 @@ func TestHeadlessSetupHookLinesBeforeInit(t *testing.T) {
 		t.Error("the Setup hooks' lines are written once: a later turn of the run does not read them again")
 	}
 }
+
+// OWN-122: a Setup hook that ends with exit code 2 does not stop a
+// print run. Claude Code 2.1.358 `-p --init` answers the prompt (exit
+// code 0, nothing on stderr); the hook's hook_response has exit_code 2
+// and outcome "error" (live, parity run oddhooks/setup-block). Without
+// -p sxh still refuses to start.
+func TestPrintSetupHookExit2DoesNotStopTheRun(t *testing.T) {
+	d := daemontest.Start(t, daemontest.Options{Configure: func(c *config.Config) {
+		c.Hooks.Setup = config.HookList{{Command: `echo stop >&2; exit 2`}}
+	}})
+	ctx := context.Background()
+	link, err := daemonlink.Dial(ctx, daemonlink.Options{Socket: d.Socket, ClientID: "headless-setup2", Heartbeat: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = link.Close() })
+	ws := filepath.Join(d.Dir, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	info, err := link.CreateSession(ctx, "setup2", ws, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	caps, err := link.Capabilities(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errw bytes.Buffer
+	o := &options{print: true, init: true}
+	if code := runSetupHooks(ctx, link, caps, info.ID, o, &errw); code != 0 || errw.Len() != 0 {
+		t.Errorf("print run: exit %d, stderr %q; want 0 and nothing", code, errw.String())
+	}
+	if o.setupFrom == nil || o.setupTrigger != "init" {
+		t.Errorf("the hook's lines are not kept for the stream: %v %q", o.setupFrom, o.setupTrigger)
+	}
+	errw.Reset()
+	if code := runSetupHooks(ctx, link, caps, info.ID, &options{init: true}, &errw); code != exitError || !strings.Contains(errw.String(), "Setup hook blocked:") {
+		t.Errorf("without -p: exit %d, stderr %q; want the refusal", code, errw.String())
+	}
+}

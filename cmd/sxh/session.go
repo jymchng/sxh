@@ -658,7 +658,10 @@ func runSetupHooks(ctx context.Context, link daemonlink.Link, caps daemonlink.Ca
 		// stderr, whether it says something or fails (live, parity runs
 		// oddhooks/setup-sys and setup-fail, text and stream-json):
 		// stream-json has the hook's two lines.
-		res.Messages = nil
+		// A Setup hook that ends with exit code 2 does not stop the run
+		// either: its hook_response says exit_code 2 and outcome "error"
+		// and the prompt is answered, exit code 0 (oddhooks/setup-block).
+		res.Messages, res.Blocked = nil, false
 		if res.Ran > 0 {
 			o.setupFrom, o.setupTrigger = &from, trigger
 		}
