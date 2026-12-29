@@ -1668,6 +1668,8 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 	if id == m.s.ID() {
 		m.dlg.Remove(hub.ID)
 		m.backFromHub()
+		// Moved a moment ago: its job is that young.
+		m.effortNoticeOnOpen(hubUI(m).movedAt[id])
 		return nil
 	}
 	st := hubUI(m)
@@ -1680,8 +1682,11 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 	resume := ""
 	// unwatched: when the turn of a session nobody was attached to
 	// ended (zero otherwise): opening it shows its recap (recapOnOpen).
-	var unwatched time.Time
+	var unwatched, started time.Time
 	if h := m.hub(); h != nil {
+		if e := h.Entry(id); e != nil {
+			started = e.CreatedAt
+		}
 		if e := h.Entry(id); e != nil && e.StartError != "" {
 			resume = e.StartPrompt
 		} else if e != nil && e.Shell == nil && e.AttachedClients == 0 && e.TurnID != "" &&
@@ -1694,6 +1699,7 @@ func (m *Model) attachFromHub(id string) tea.Cmd {
 		if resume != "" {
 			return m.submit(composer.Submission{Text: resume})
 		}
+		m.effortNoticeOnOpen(started)
 		return m.recapOnOpen(unwatched)
 	})
 }

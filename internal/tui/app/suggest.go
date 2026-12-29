@@ -284,6 +284,10 @@ const (
 type recapState struct {
 	lastTurnEnd time.Time
 	armed       bool // a blur or a turn end since the last attempt
+	// jobEnd: the last turn ended in a background job this client has
+	// open while its terminal was out of focus (recapJob): the recap is
+	// due at once and after one prompt.
+	jobEnd bool
 	running     bool
 	failures    int
 	shown       int
@@ -304,6 +308,9 @@ func (m *Model) recapDeadline() time.Time {
 		return time.Time{}
 	}
 	at := st.lastTurnEnd.Add(recapDelay)
+	if st.jobEnd {
+		at = st.lastTurnEnd
+	}
 	if b := m.ti.blurAt.Add(recapMinBlur); b.After(at) {
 		at = b
 	}
@@ -317,14 +324,18 @@ func (m *Model) recapFire() tea.Cmd {
 	if at.IsZero() || m.now.Before(at) {
 		return nil
 	}
-	if _, known := recapDueKnown(m.s); !known {
+	first := recapPrompts
+	if st.jobEnd {
+		first = 1
+	}
+	if _, known := recapDueKnown(m.s, first); !known {
 		// The prompts that decide are older than the loaded items: read
 		// them first (PERF-HIST-06), then decide.
 		return m.whenHistory(func(m *Model) tea.Cmd { return m.recapFire() })
 	}
 	st.armed = false
 	if m.now.Sub(st.lastTurnEnd) > recapCacheTTL*9/10 || st.failures >= recapFailures ||
-		m.comp.Value() != "" || !recapDue(m.s) {
+		m.comp.Value() != "" || !recapDue(m.s, first) {
 		return nil
 	}
 	st.running = true
@@ -386,9 +397,25 @@ func (m *Model) recapOnOpen(ended time.Time) tea.Cmd {
 }
 
 // recapDue: enough prompts since the start, or since the last recap.
-func recapDue(s *state.Session) bool {
-	due, _ := recapDueKnown(s)
+// first is how many prompts the first recap needs (recapPrompts; 1 in
+// a background job, recapJob).
+func recapDue(s *state.Session, first int) bool {
+	due, _ := recapDueKnown(s, first)
 	return due
+}
+
+// recapJob reports that the session is a background job: a task of the
+// agents view or `sxh --bg`. Claude Code 2.1.358 (live, captures
+// cc-2.1.358/session-marks: agents-opened-done.txt, bg-opened-done.txt,
+// agent-bg-done.txt) follows the turn that ends in an opened job with
+// its recap at once, after one prompt, in a terminal that is out of
+// focus (a tmux pane no client shows); the next turn has none
+// (bg-opened-second-turn.txt: the two prompts between recaps hold). A
+// session of the terminal waits three minutes and three prompts, there
+// and here. sxh waited as long in a job.
+func recapJob(info state.SessionInfo) bool {
+	return info.Config["background"] == "true" || info.Metadata["background"] != "" ||
+		info.Metadata[state.MetaStartedFrom] == state.StartedFromAgents
 }
 
 // recapDueKnown is recapDue and whether the loaded items decide it
@@ -396,7 +423,7 @@ func recapDue(s *state.Session) bool {
 // loaded ones, enough prompts loaded is enough (the older ones only add
 // prompts, or hold the last recap, before all of these); fewer need the
 // older items.
-func recapDueKnown(s *state.Session) (due, known bool) {
+func recapDueKnown(s *state.Session, first int) (due, known bool) {
 	prompts, since, recapped := 0, 0, false
 	for _, it := range s.Items() {
 		switch {
@@ -411,12 +438,12 @@ func recapDueKnown(s *state.Session) (due, known bool) {
 		return false, true
 	}
 	if s.HasOlder() && !recapped {
-		if since >= max(recapPrompts, recapPromptsBy) {
+		if since >= max(first, recapPromptsBy) {
 			return true, true
 		}
 		return false, false
 	}
-	if prompts < recapPrompts {
+	if prompts < first {
 		return false, true
 	}
 	return !recapped || since >= recapPromptsBy, true
@@ -467,6 +494,7 @@ func init() {
 		case "turn.completed", "turn.failed", "turn.cancelled", "turn.interrupted":
 			st := recapUI(m)
 			st.lastTurnEnd, st.failures, st.armed = m.now, 0, true
+			st.jobEnd = m.ti.blurred && recapJob(m.s.Info())
 			if ev.Type == "turn.completed" {
 				return m.suggestAfterTurn()
 			}

@@ -66,6 +66,9 @@ type effortUI struct {
 	pending   string // a notice waiting for the notifications row
 	suffix    string // added to the next effort record (" · Ultracode on")
 	capped    string // the next effort record's cap text
+	// openUntil is until when the notice of a young session opened
+	// from the agents view shows (effortNoticeOnOpen; zero: none due).
+	openUntil time.Time
 }
 
 func effortState(m *Model) *effortUI { return feature[effortUI](m, "effort_ui") }
@@ -189,6 +192,15 @@ func (m *Model) effortNoticeFrame() tea.Cmd {
 			st.pending = ""
 		}
 	}
+	if !st.openUntil.IsZero() && ok {
+		// Opened from the agents view while young (effortNoticeOnOpen):
+		// the notice of its start, for what is left of its time.
+		if cur := m.toasts.Current(m.now); m.now.Before(st.openUntil) && (cur == "" || cur == st.displayed) {
+			st.displayed, st.pending = text, ""
+			m.toasts.Show(st.displayed, m.now, st.openUntil.Sub(m.now))
+		}
+		st.openUntil = time.Time{}
+	}
 	if cur := m.toasts.Current(m.now); st.pending != "" && (cur == "" || cur == st.displayed) {
 		st.displayed = m.effortNoticeText(st.pending)
 		m.toasts.Show(st.displayed, m.now, effortNoticeFor)
@@ -204,6 +216,28 @@ func (m *Model) effortNoticeFrame() tea.Cmd {
 	}
 	m.fastStartNotice(st.pending != "")
 	return nil
+}
+
+// effortNoticeOnOpen shows the effort notice in a session opened from
+// the agents view while it is young: started (or moved to the
+// background by this client) at since, less than the notice's 10 s ago.
+// Claude Code 2.1.358 (live, captures cc-2.1.358/session-marks:
+// agents-opened-working.txt and bg-opened-working.txt, opened a moment
+// after the task was sent, and moved-reopened.txt, a moment after ←,
+// have `◐ medium · /effort` over the rule; agents-opened-working-10s.txt
+// and agent-row2-opened.txt, 38 s into the turn, do not): a job is a
+// process of its own, and the notice of its start is still up when it
+// is opened that soon. sxh showed none: its notice follows a change of
+// the level, and the level is the same from one session to the next.
+func (m *Model) effortNoticeOnOpen(since time.Time) {
+	st := effortState(m)
+	st.openUntil = time.Time{}
+	if since.IsZero() || headerNamesEffort() || !m.now.Before(since.Add(effortNoticeFor)) || m.now.Before(since) {
+		return
+	}
+	// Shown by the next frame that knows the session's model
+	// (effortNoticeFrame).
+	st.openUntil = since.Add(effortNoticeFor)
 }
 
 // maxEffortReminderText is Claude Code's max-effort notification.

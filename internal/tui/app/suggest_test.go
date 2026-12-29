@@ -220,3 +220,55 @@ func TestPromptSuggestionOffer(t *testing.T) {
 		t.Fatalf("asked %v:\n%s", *asked, f.screen())
 	}
 }
+
+// OWN-129: the turn that ends in a background job this client has open,
+// in a terminal out of focus, is followed by its recap at once and
+// after one prompt (Claude Code 2.1.358, live, captures
+// cc-2.1.358/session-marks: agents-opened-done.txt, bg-opened-done.txt);
+// the turn after it has none (bg-opened-second-turn.txt). A job in a
+// terminal that has the focus, and a session that is no job, wait as
+// before. sxh waited three minutes and three prompts in a job too.
+func TestRecapAfterATurnInAnOpenedJob(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		job, blur bool
+		want      int
+	}{{"job out of focus", true, true, 1}, {"job in focus", true, false, 0}, {"terminal session out of focus", false, true, 0}} {
+		t.Run(c.name, func(t *testing.T) {
+			link, asked := sideLink(t, map[string]string{"away_summary": "Waited as asked."})
+			f := newFixtureWith(t, fixtureOpts{link: link})
+			f.m.prefs = f.m.prefs.With(prefs.PromptSuggest, false)
+			if c.job {
+				f.emit(f.ev("session.config_changed", map[string]any{"changed": map[string]any{"background": "true"}, "by": "test"}))
+				if !recapJob(f.m.s.Info()) {
+					t.Fatalf("the session is not a job: %+v", f.m.s.Info().Config)
+				}
+			}
+			f.turnStarted("t1", "p")
+			f.userPrompt("ut1", "t1", 10, "wait a while")
+			if c.blur {
+				f.send(tea.BlurMsg{})
+			}
+			f.advance(5 * time.Second)
+			f.completeTurn("t1")
+			f.advance(time.Second)
+			if len(*asked) != c.want {
+				t.Fatalf("asked %v a second after the turn, want %d", *asked, c.want)
+			}
+			if c.want == 0 {
+				return
+			}
+			if scr := f.screen(); !strings.Contains(scr, "※ recap: Waited as asked. (turn off recaps in") {
+				t.Fatalf("no recap:\n%s", scr)
+			}
+			// The next turn: one prompt since the recap is not enough.
+			f.turnStarted("t2", "p")
+			f.userPrompt("ut2", "t2", 20, "and more")
+			f.completeTurn("t2")
+			f.advance(4 * time.Minute)
+			if len(*asked) != 1 {
+				t.Fatalf("a recap after the next turn: %v", *asked)
+			}
+		})
+	}
+}
