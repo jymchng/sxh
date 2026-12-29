@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"github.com/sxh-io/sxh/internal/bundledskills"
 	"regexp"
 	"slices"
 	"strconv"
@@ -211,7 +212,9 @@ func (s *Services) unknownCommandAttachment(ctx context.Context, sess *session.S
 			// A skill only the model can call is no command the note
 			// names, and it counts among the others (live, case sk17:
 			// "and 33 more" with such a skill, 32 without it).
-			modelOnly++
+			if modelOnlyCounts(n) {
+				modelOnly++
+			}
 			continue
 		}
 		if w := written[n]; w != "" {
@@ -227,4 +230,15 @@ func (s *Services) unknownCommandAttachment(ctx context.Context, sess *session.S
 	}
 	read.lead = append([]string{reminder(UnknownCommandNote(u.Name, named, more))}, read.lead...)
 	return read
+}
+
+// modelOnlyCounts reports whether a listed skill that is no command
+// counts among the note's others. A skill of the user or of a plugin
+// does (case sk17). Claude Code's own keybindings-help, which only the
+// model can call, does not (2.1.358, live, probe ns of round 5 and
+// parity run slash/unknown: 44 commands in the init, four of them not
+// counted, 12 named, "and 28 more").
+func modelOnlyCounts(name string) bool {
+	_, bundled := bundledskills.Lookup(name)
+	return !bundled
 }
