@@ -63,6 +63,9 @@ type ccOut struct {
 	uuidOnAssistant, uuidOnStart bool
 	// requestings counts the status "requesting" lines written.
 	requestings int
+	// earlyRequest: the first model request of a turn the run has not
+	// taken up yet (ccEvent).
+	earlyRequest *ccEarlyRequest
 	// sess is the session mirror of the last event (the Agent results
 	// read its agents).
 	sess *state.Session
@@ -1018,6 +1021,26 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		r.sdk.requesting(iter)
 		r.ccRequesting(e)
 	}
+	// The first request of a turn that waited in the queue can be
+	// announced before the run has taken that turn up (the daemon's live
+	// events are not ordered against its stored ones): its status line
+	// is written once the turn is the run's, before anything else of it
+	// (Claude Code 2.1.358, live, parity runs sdk/join and sdk/requeue:
+	// init, then system/status "requesting" with the uuids of the
+	// messages the turn answers).
+	if announced && r.partial && e.Type == "model.requesting" && !own {
+		var p struct {
+			TurnID    string `json:"turn_id"`
+			Iteration int    `json:"iteration"`
+		}
+		if e.Decode(&p) == nil && p.TurnID != "" && p.Iteration <= 1 && (e.SessionID == "" || e.SessionID == r.sid) {
+			c.earlyRequest = &ccEarlyRequest{turn: p.TurnID, e: e}
+		}
+	} else if er := c.earlyRequest; er != nil && er.turn == turnID && turnID != "" {
+		c.earlyRequest = nil
+		r.sdk.requesting(1)
+		r.ccRequesting(er.e)
+	}
 	switch e.Type {
 	case "agent.started":
 		var p struct {
@@ -1360,6 +1383,13 @@ func (c *ccOut) noteBegun(id string) {
 		}
 	}
 	c.begun = append(c.begun, id)
+}
+
+// ccEarlyRequest is a model.requesting event of a turn that is not the
+// run's yet.
+type ccEarlyRequest struct {
+	turn string
+	e    state.Event
 }
 
 // requestingOf reads a model.requesting event: its iteration, and

@@ -211,3 +211,34 @@ func TestStreamJSONPartialToolCalls(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122 (a-sdk-stream-sequence-sdk, sdk/join and sdk/requeue): the
+// first request of a queued turn announced while the run is still on
+// the turn before has its system/status "requesting" line once the run
+// took the turn up, before anything else of it.
+func TestRequestingOfATurnNotYetTakenUp(t *testing.T) {
+	link := daemonlink.NewFake()
+	s := state.New()
+	var out bytes.Buffer
+	r := headlessRun{sid: "ses-1", out: &out, errw: io.Discard, format: formatStreamJSON, cc: newCCOut("ses-1"), partial: true,
+		caps: daemonlink.Capabilities{Features: map[string]bool{"model_requesting": true}}}
+	r.cc.initDone = true
+	early := link.Event("model.requesting", map[string]any{"turn_id": "turn-2", "iteration": 1})
+	r.ccEvent(s, early, "turn-1")
+	r.ccEvent(s, link.Event("agent.progress", map[string]any{"turn_id": "turn-1", "phase": "x"}), "turn-1")
+	if out.Len() != 0 {
+		t.Fatalf("the run is on the turn before: %s", out.String())
+	}
+	r.ccEvent(s, link.Event("message.delta", map[string]any{"item_id": "it-1", "turn_id": "turn-2", "delta": "hi"}), "turn-2")
+	got := ndjson(t, out.String())
+	if len(got) < 2 || got[0]["subtype"] != "status" || got[0]["status"] != "requesting" || got[1]["type"] != "stream_event" {
+		t.Fatalf("lines of the turn taken up: %v", got)
+	}
+	out.Reset()
+	// Announced when the turn is the run's: once, as before.
+	r.ccEvent(s, link.Event("model.requesting", map[string]any{"turn_id": "turn-2", "iteration": 2}), "turn-2")
+	r.ccEvent(s, link.Event("agent.progress", map[string]any{"turn_id": "turn-2", "phase": "x"}), "turn-2")
+	if got := ndjson(t, out.String()); len(got) != 1 || got[0]["status"] != "requesting" {
+		t.Errorf("a request of the run's turn: %v", got)
+	}
+}
