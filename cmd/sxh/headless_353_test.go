@@ -229,12 +229,20 @@ func TestStreamBashNoOutputAndSearchResult(t *testing.T) {
 		item(f, "turn-1", "it-4", state.ItemToolResult, `{"call_id":"g1","output":"Found 1 file\na.go","search":{"mode":"files_with_matches","num_files":1,"total_files":1,"count":1}}`),
 		item(f, "turn-1", "it-4a", state.ItemToolCall, `{"call_id":"e1","name":"Edit","arguments":{"file_path":"/tmp","old_string":"a","new_string":"b"}}`),
 		item(f, "turn-1", "it-4b", state.ItemToolResult, `{"call_id":"e1","output":"<tool_use_error>Error calling tool (Edit): EISDIR: illegal operation on a directory, read</tool_use_error>","is_error":true}`),
+		item(f, "turn-1", "it-4c", state.ItemToolCall, `{"call_id":"m1","name":"MarkChapter","arguments":{"title":"One"}}`),
+		item(f, "turn-1", "it-4d", state.ItemToolResult, `{"call_id":"m1","output":"Chapter marked. Continue your current work."}`),
 		item(f, "turn-1", "it-5", state.ItemAssistant, `{"text":"Done."}`),
 		turnOf(f, "turn-1", "turn.completed", state.TurnCompleted))
 	select {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("the run did not end")
+	}
+	// MarkChapter: an empty result, allowed by the tool itself.
+	for _, l := range strings.Split(out.String(), "\n") {
+		if strings.Contains(l, `"tool_use_id":"m1"`) && (!strings.Contains(l, `"tool_use_result":{}`) || strings.Contains(l, "reason_type")) {
+			t.Errorf("MarkChapter: %s", l)
+		}
 	}
 	// A plain error: no "Error: " before a failure of the call itself,
 	// and no tool_result_meta that would hold the id alone.

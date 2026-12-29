@@ -1849,7 +1849,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		}
 		_ = json.Unmarshal(it.Content, &resp)
 		c.written[it.ID] = true
-		if name == "Edit" {
+		if name == "Edit" && editInputComplete(args) {
 			args = withDefault(args, "replace_all", false) // Claude Code's normalized Edit input
 		}
 		if _, seen := c.calls[id]; !seen && parent == nil {
@@ -1987,9 +1987,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if readOnlyTool(call.name) {
 				decision["reason_type"] = ccReadReason(c.mode, it.Content)
 			}
-			if call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" {
+			if call.name == "Agent" || call.name == "Task" || call.name == "ToolSearch" || call.name == "SendMessage" || call.name == "MarkChapter" {
 				// Allowed by the tool itself, no rule or mode (ToolSearch
-				// and SendMessage: live 2.1.358, parity run oddtools).
+				// and SendMessage: live 2.1.358, parity run oddtools;
+				// MarkChapter: oddcli2/chapters-on).
 				delete(decision, "reason_type")
 			}
 			if c.promptTool[id] == "allow" {
@@ -2628,6 +2629,19 @@ func (r headlessRun) promptSuggestion(ctx context.Context) {
 	}
 }
 
+// editInputComplete reports an Edit input with its three required
+// strings. One the schema refuses is echoed as the model wrote it,
+// without the default of replace_all (Claude Code 2.1.358, live, parity
+// run oddedit: {file_path, old_string} with no new_string).
+func editInputComplete(args json.RawMessage) bool {
+	var in struct {
+		Path *string `json:"file_path"`
+		Old  *string `json:"old_string"`
+		New  *string `json:"new_string"`
+	}
+	return json.Unmarshal(args, &in) == nil && in.Path != nil && in.Old != nil && in.New != nil
+}
+
 // withDefault adds key = v to a JSON object that lacks it.
 func withDefault(args json.RawMessage, key string, v any) json.RawMessage {
 	var m map[string]any
@@ -2680,6 +2694,23 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		if id, file, ok := backgroundStart(out); ok {
 			res["stdout"], res["backgroundTaskId"], res["backgroundOutputPath"] = "", id, file
 		}
+		// Claude Code 2.1.358 (live, parity run oddbash): a command that
+		// wrote nothing has an empty stdout (the model reads the
+		// sentence); the note of a cd out of the workspace is stderr;
+		// a command its timeout moved to the background has no stdout
+		// and names the task, its output file and the timeout.
+		if out == bashNoOutput {
+			res["stdout"] = ""
+		}
+		if i := strings.LastIndex(out, cwdResetLead); i >= 0 && !strings.Contains(out[i+1:], "\n") {
+			res["stdout"], res["stderr"] = out[:i], out[i:]
+		}
+		if id, file, ok := timedOutStart(out); ok {
+			res["stdout"], res["backgroundTaskId"], res["backgroundOutputPath"] = "", id, file
+			if ms, ok := in["timeout"].(float64); ok {
+				res["timedOutAfterMs"] = int64(ms)
+			}
+		}
 		// An output saved to a file (the model got a <persisted-output>
 		// block): Claude Code 2.1.351 writes the start of the output as
 		// stdout (its 30000-character Bash limit), the file and its size
@@ -2701,6 +2732,9 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 	case "Write":
 		return map[string]any{"type": "create", "filePath": path, "content": str("content"), "structuredPatch": []any{},
 			"originalFile": nil, "userModified": false}
+	case "MarkChapter":
+		// Claude Code 2.1.358 (live, parity run oddcli2/chapters-on).
+		return map[string]any{}
 	case "Agent", "Task":
 		agentID := lineValue(out, "agentId: ")
 		if i := strings.IndexByte(agentID, ' '); i > 0 {
@@ -2750,6 +2784,38 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		return res
 	}
 	return out
+}
+
+// Texts of a Bash result the stream's tool_use_result takes apart.
+const (
+	bashNoOutput = "(Bash completed with no output)"
+	cwdResetLead = "\nShell cwd was reset to "
+)
+
+// timedOutStart reads the result of a command its timeout moved to the
+// background, when nothing had been read from it: the task's id and
+// its output file.
+func timedOutStart(out string) (id, file string, ok bool) {
+	const lead, mid, where = "Command did not complete within its ", " timeout and was moved to the background (ID: ", "). Output is being written to: "
+	rest, found := strings.CutPrefix(out, lead)
+	if !found {
+		return "", "", false
+	}
+	i := strings.Index(rest, mid)
+	if i <= 0 {
+		return "", "", false
+	}
+	rest = rest[i+len(mid):]
+	j := strings.Index(rest, where)
+	if j <= 0 {
+		return "", "", false
+	}
+	id, rest = rest[:j], rest[j+len(where):]
+	e := strings.Index(rest, ". You will be notified")
+	if e <= 0 {
+		return "", "", false
+	}
+	return id, rest[:e], true
 }
 
 // backgroundStart reads the task id and output file of a Bash

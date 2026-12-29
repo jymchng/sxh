@@ -524,3 +524,36 @@ func TestErrorResultPrefix(t *testing.T) {
 		}
 	}
 }
+
+// OWN-122: an Edit input the schema refuses is echoed without the
+// default of replace_all (Claude Code 2.1.358).
+func TestEditInputComplete(t *testing.T) {
+	for in, want := range map[string]bool{
+		`{"file_path":"/a","old_string":"a","new_string":"b"}`: true,
+		`{"file_path":"/a","old_string":"a"}`:                  false,
+		`{"file_path":"/a","old_string":1,"new_string":"b"}`:   false,
+	} {
+		if got := editInputComplete(json.RawMessage(in)); got != want {
+			t.Errorf("%s: %v", in, got)
+		}
+	}
+}
+
+// OWN-122: a Bash tool_use_result as Claude Code 2.1.358 writes it for a
+// command that wrote nothing, a cd out of the workspace and a command
+// its timeout moved to the background (live, parity run oddbash).
+func TestBashResultParts(t *testing.T) {
+	get := func(input, out string) map[string]any {
+		return ccToolUseResult("Bash", json.RawMessage(input), out).(map[string]any)
+	}
+	if r := get(`{"command":""}`, "(Bash completed with no output)"); r["stdout"] != "" {
+		t.Errorf("no output: %v", r)
+	}
+	if r := get(`{"command":"cd /tmp && pwd"}`, "/tmp\nShell cwd was reset to /ws"); r["stdout"] != "/tmp" || r["stderr"] != "\nShell cwd was reset to /ws" {
+		t.Errorf("cwd reset: %v", r)
+	}
+	r := get(`{"command":"sleep 3","timeout":500}`, "Command did not complete within its 1s timeout and was moved to the background (ID: prc_1). Output is being written to: /h/procs/prc_1.log. You will be notified when it completes.")
+	if r["stdout"] != "" || r["backgroundTaskId"] != "prc_1" || r["backgroundOutputPath"] != "/h/procs/prc_1.log" || r["timedOutAfterMs"] != int64(500) {
+		t.Errorf("moved to the background: %v", r)
+	}
+}

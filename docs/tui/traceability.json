@@ -8191,6 +8191,18 @@
     "status": "done",
     "tests": "cmd/sxh: TestSandboxPrintShapes, TestSearchResultParts, TestWriteUpdateAndUnseenEditResult; internal/tools/builtin: TestUnseenEditDataAndEndOfFile, TestOverLargeRangeNamesALimit; internal/providers/anthropic: TestRequestWithNoToolsHasAnEmptyList"
   },
+  "HEAD-42": {
+    "impl": "cmd/sxh/headless_cc.go (emit, ccPatchFromOriginal, ccRenderPatch, ccErrorResult, ccSearchResult, warnUnknownModel); internal/tools/builtin/edit_unseen.go (setFileChange), read.go (linesWithin), glob.go; internal/runtime/agent/loop.go (toolResultItem: search, file_change); internal/server/routes_turns.go (tool_result_search, tool_result_file_change); docs/protocol/turns.md",
+    "notes": "stream-json as Claude Code 2.1.358, second part of round 5: user_message_uuid on a turn's first message_start event, first assistant line and result; originalFile and structuredPatch from the text the tools send (CRLF, byte-order mark, a file an Edit makes, a later change); Grep's and Glob's structured tool_use_result; no tool_result_meta entry with the id alone; no `Error: ` before a call failure or a refused input; a pinned default model nobody named has the signal line alone; a Read range over the token limit names a limit that fits.",
+    "status": "done",
+    "tests": "cmd/sxh: TestUserMessageUUIDOnFirstLinesOfATurn, TestSDKFoldPutBack, TestPatchFromTheOriginalText, TestErrorResultPrefix, TestStreamBashNoOutputAndSearchResult, TestSearchToolUseResult, TestUnknownPinnedModelHasTheSignalAlone; internal/tools/builtin: TestFileChangeCarriesTheOriginalText, TestOverLargeRangeNamesALimit; internal/runtime/agent: TestToolResultItemCarriesSearchAndFileChange"
+  },
+  "HEAD-43": {
+    "impl": "internal/application/tasklist.go (runsAsLatestOpus), unknown_command.go (modelOnlyCounts); internal/providers/outputlimit.go (otherVersion), anthropic/anthropic.go (tools: [] with no tools); internal/permissions/noprompt.go (hasPipe, operationsReason); tests/parity/known.json",
+    "notes": "Requests as Claude Code 2.1.358, second part of round 5: no task tools for a model that runs as the latest Opus; the assumed output limit for a Claude version no table has; `tools: []` in a request with no tools; the unknown-command note does not count the bundled model-only skill; a here-document and a piped background command refused in Claude Code's words. The generic class (a) entries of the parity harness are replaced by entries that name one difference each.",
+    "status": "done",
+    "tests": "internal/application: TestTaskToolsNotForARemappedModel, TestBundledModelOnlySkillIsNotCounted; internal/providers: TestUnknownClaudeVersionHasTheAssumedLimit; internal/providers/anthropic: TestRequestWithNoToolsHasAnEmptyList; internal/permissions: TestPrintModeRefusalWords358; tests/parity: TestRequestShapes"
+  },
   "PERM-48": {
     "impl": "internal/permissions/automode.go (autoReviewed), rules.go, check.go (SkillForks); internal/tools/about.go; internal/extensions/module/mcp_skill_version.go",
     "notes": "Auto mode reviews CronCreate, ScheduleWakeup and a skill that runs in a subagent, beside the calls it reviewed before; the table of Claude Code 2.1.358, tool by tool, is in docs/cc-parity/knowledge/04-permissions-and-modes.md, \"Which calls auto mode reviews\"; OWN-122",

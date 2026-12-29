@@ -192,6 +192,7 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	}
 	existed := false
 	var before []byte
+	var beforeEnc textFileEnc // how the file before stored its text
 	if err == nil {
 		_, statErr := os.Stat(loc.Real)
 		existed = statErr == nil
@@ -209,6 +210,7 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 				return tools.Result{Output: notTextRefusal(kind), IsError: true}, nil
 			} else {
 				text, enc := decodeTextFile(raw)
+				beforeEnc = enc
 				data = enc.encode(a.Content)
 				// The text before: for the notes about rules a settings
 				// file gained, and for the diff a client draws of a
@@ -253,8 +255,8 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 		}
 	}
 	if existed && len(before) > 0 {
-		text, enc := decodeTextFile(before)
-		setFileChange(data, enc, strings.ReplaceAll(text, "\r\n", "\n"), a.Content)
+		// before is the decoded text (no byte-order mark).
+		setFileChange(data, beforeEnc, strings.ReplaceAll(string(before), "\r\n", "\n"), a.Content)
 	}
 	return tools.Result{
 		Output: out + permissions.RuleNotes(loc.Real, before, []byte(a.Content)),
@@ -402,6 +404,14 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 	if a.OldString == "" {
 		if strings.TrimSpace(p.content) != "" {
 			return p, errEditFileExists
+		}
+		// An empty file the session never read is filled as one not
+		// seen (Claude Code 2.1.358, live, parity run oddedit step 31:
+		// contentNotInModelContext, nearbyLines "").
+		if cc, _ := tools.CallFrom(ctx); cc.SessionID != "" {
+			if _, ok := lastReadVia(cc.SessionID, loc.Real, loc.Abs); !ok {
+				p.unseen = true
+			}
 		}
 		return p, ""
 	}
