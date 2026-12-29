@@ -302,3 +302,32 @@ scen("oddread2", "Read on files over the limits: which refusal the result's meta
     R("huge.txt"), R("huge.txt", offset=1, limit=20000), R("huge.txt", offset=10, limit=5), R("oneline.txt"), R("oneline.txt", limit=1),
     R("many.txt", offset=2), R("many.txt", limit=30000), R("many.txt"), R("many.txt", offset=20000),
 ], args=["--allowedTools", "Bash,Read"])
+
+# oddprompt: the prompt screens of the commands that ask whatever rule
+# names them. One command a variant; the prompt is captured and refused.
+def prompts(name, desc, cmds):
+    rules, variants = [], []
+    for v, c in cmds:
+        p = "parity %s %s:" % (name, v)
+        rules.append({"name": v + "-call", "match": {"prompt": p, "step": 0, "tools": True},
+                      "reply": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": c}}]}})
+        rules.append({"name": v + "-final", "match": {"prompt": p, "step": 1, "tools": True},
+                      "reply": {"content": [{"type": "text", "text": "All done here."}]}})
+        variants.append({"name": v, "prompt": p + " go"})
+    s = {"name": name, "description": desc, "prompt": variants[0]["prompt"], "modes": ["tui"],
+         "args": ["--permission-mode", "manual"], "timeout": 150,
+         "files": {"notes.txt": "alpha\n", "sub/inner.txt": "x\n"},
+         "tui": [{"preset": "start"}, {"preset": "ask"}, {"wait": "Do you want to proceed", "timeout": 60},
+                 {"settle": 1500}, {"capture": "permission"}, {"key": "Escape"},
+                 {"settle": 2500, "timeout": 20}, {"capture": "refused"}],
+         "script": {"rules": rules}, "variants": variants}
+    json.dump(s, open("%s/%s.json" % (out, name), "w"), indent=2); open("%s/%s.json" % (out, name), "a").write("\n")
+
+prompts("oddprompt", "The permission prompt of Bash commands that ask whatever rule names them: a command that cannot be parsed (an open quote, a backslash at the end), a find that deletes, a removal whose target is a command substitution, and commands that end inside $(. Each prompt is captured and refused with Esc.", [
+    ("default", 'echo "unterminated'),
+    ("backslash", "echo hi \\"),
+    ("find", "find . -name '*.nosuch' -delete"),
+    ("subst", "rm -rf $(echo x)"),
+    ("unread", "echo $(date"),
+    ("unreadrm", "rm -rf sub $(date"),
+])

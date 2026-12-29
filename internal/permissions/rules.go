@@ -681,6 +681,24 @@ func keyLess(a, b [5]int) bool {
 	return false
 }
 
+// wholeToolAllow returns the allow rule on the whole shell tool ("Bash",
+// "Bash(*)") that matches a shell command, if somebody wrote one (a
+// session, workspace or settings rule).
+func wholeToolAllow(q Query, rs RuleSet) *PolicyRule {
+	if !isShellTool(q.Effects) {
+		return nil
+	}
+	for _, layer := range [][]PolicyRule{rs.Session, rs.Workspace, rs.Settings} {
+		for i := range layer {
+			r := &layer[i]
+			if r.Effect == Allow && (r.ResourcePattern == "" || r.ResourcePattern == "*") && ruleMatches(*r, q) {
+				return r
+			}
+		}
+	}
+	return nil
+}
+
 func ruleLabel(r *PolicyRule) string {
 	if r.Text != "" {
 		if r.Scope != "" {
@@ -988,6 +1006,14 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			if floor == "" && !hookScript {
 				if q.Mode == ModeAuto {
 					return finish(Allow, SourceMode, "", autoFastReason)
+				}
+				if r := wholeToolAllow(q, rs); r != nil {
+					// The mode lets it run, and so does a rule on the
+					// whole tool: the rule is named, as Claude Code
+					// 2.1.358 does (live: permission_decision
+					// reason_type "rule" for `rm -rf build` in
+					// acceptEdits with --allowedTools Bash).
+					return finish(Allow, r.Source, r.ID, "matched "+ruleLabel(r))
 				}
 				return finish(Allow, SourceMode, "", acceptReason)
 			}

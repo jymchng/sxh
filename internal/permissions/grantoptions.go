@@ -341,6 +341,14 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 		// "No": no rule is offered for git below an untrusted top.
 		once = true
 	}
+	if shell && (parseError(q.Resource) || findAction(q.Resource) != "") {
+		// Claude Code 2.1.358 (live, prompt screens): "Yes", the switch
+		// to auto mode and "No" for a command that asks with "Parse
+		// error" and for a find that runs commands or deletes: only a
+		// rule on the whole tool would lift the question, so none is
+		// offered.
+		once = true
+	}
 	if folder, home := settingsFolderOf(q); folder != "" && floor != "" && criticalFloor(q) == "" {
 		once = true
 		// Claude Code: "Yes, and allow Claude to edit files in this
@@ -398,7 +406,10 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 		}
 		out = kept
 	}
-	if shell && q.AutoAvailable && (q.Mode == ModeDefault || q.Mode == ModeAcceptEdits) {
+	// A removal that cannot be checked has "Yes" and "No" alone (Claude
+	// Code 2.1.358, live, prompt screens: `rm -rf $(echo x)`, `echo
+	// $(date`, `rm -rf sub $(date`): auto mode would not lift it either.
+	if shell && q.AutoAvailable && (q.Mode == ModeDefault || q.Mode == ModeAcceptEdits) && !uncheckedFloor(q) {
 		out = append(out, GrantOption{Scope: ScopeOnce, ThenMode: string(ModeAuto), Label: AutoModeOptionLabel, Hint: AutoModeOptionHint})
 	}
 	return out

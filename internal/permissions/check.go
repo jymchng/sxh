@@ -351,7 +351,10 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 	}
 	reason := v.Reason
 	if isShellTool(q.Effects) && genericReason(reason) {
-		if r := braceReason(q.Resource); r != "" {
+		if act := findAction(q.Resource); act != "" {
+			// Claude Code 2.1.358 (live, prompt screen).
+			reason = findActionText(act)
+		} else if r := braceReason(q.Resource); r != "" {
 			reason = r
 		} else if r := variableReason(q.Resource); r != "" {
 			reason = r
