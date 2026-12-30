@@ -11,25 +11,27 @@ package application
 // a skill the user ran its command line and description. agents.auto_name
 // false turns it off.
 //
-// When (Claude Code 2.1.351, probes of 2026-12-17 against a stub whose
-// title answers were unusable, then usable; harness a-title-twice): the
-// first request goes out at the first prompt with enough text (10
-// characters), before the turn's model call. Until a usable title comes
-// back, each turn's end sends it again, with the session's prompts so
-// far joined by a blank line: after the first turn that is the same
-// request, byte for byte; after the second, the two prompts. Three
-// requests in all, then no more. A usable first answer ends it.
+// When (Claude Code 2.1.358, probes of 2026-12-30 against a stub whose
+// title answers are unusable, 14 sessions; 2.1.351 before, harness
+// a-title-twice): the first request goes out at the first prompt with
+// enough text (10 characters), before the turn's model call. Until a
+// usable title comes back, the end of the turns of the session's 1st,
+// 2nd, 5th, 10th, 20th, 40th, … prompt sends it again (titleTurn), short
+// prompts counted: after the first turn that is the same request, byte
+// for byte; after the second, the two prompts. A usable answer ends it.
 
 import (
 	"context"
 	"encoding/json"
-	"github.com/sxh-io/sxh/internal/domain/turn"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/domain/turn"
 	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/providers"
@@ -47,26 +49,41 @@ type titleState struct {
 	done map[string]bool
 	// inFlight: a request is running.
 	inFlight map[string]bool
-	// prompts are the texts of the session's prompts, in order; tries
-	// the requests made.
+	// prompts are the texts of the session's last titlePrompts prompts,
+	// in order; count is how many it had, tries the requests made.
 	prompts map[string][]string
+	count   map[string]int
 	tries   map[string]int
-	// sent: how many prompts the last request held.
+	// sent: how many prompts the session had at the last request made at
+	// a turn's end.
 	sent map[string]int
 	// again: a turn ended while a request was running; when its answer
 	// is no title, the request is made again at once.
 	again map[string]bool
 }
 
-// titleMaxTries is how many title requests Claude Code 2.1.351 makes in
-// a session at most.
-const titleMaxTries = 3
+// titleTurn reports whether an untitled session asks again at the end of
+// the turn of its n-th prompt: 1, 2, 5, 10, 20, 40, …
+func titleTurn(n int) bool {
+	return n == 1 || n == 2 || n > 0 && n%5 == 0 && (n/5)&(n/5-1) == 0
+}
+
+const (
+	// titlePrompts is how many of the last prompts a request holds.
+	titlePrompts = 6
+	// titleEarlier is what it holds of all but the last of them, in
+	// characters.
+	titleEarlier = 300
+	// titleLast is what a request at a turn's end holds of the last, its
+	// middle left out beyond titleLastHead.
+	titleLast, titleLastHead = 2000, 1500
+)
 
 func (t *titleState) init() {
 	if t.done == nil {
 		t.done, t.inFlight = map[string]bool{}, map[string]bool{}
 		t.prompts, t.tries, t.again = map[string][]string{}, map[string]int{}, map[string]bool{}
-		t.sent = map[string]int{}
+		t.sent, t.count = map[string]int{}, map[string]int{}
 	}
 }
 
@@ -196,32 +213,29 @@ func (m *AgentsModule) titlePrompt(ctx context.Context, sess *session.Session, p
 	if len([]rune(prose)) < ccprompt.SessionTitleMinChars {
 		prose = "" // counted, not told
 	}
-	t.prompts[sess.ID] = append(t.prompts[sess.ID], prose)
+	t.add(sess.ID, prose)
 	first := t.tries[sess.ID] == 0 && !t.inFlight[sess.ID]
-	text := t.text(sess.ID)
+	text := t.text(sess.ID, false)
 	if !first || text == "" {
 		t.mu.Unlock()
 		return
 	}
 	t.tries[sess.ID]++
-	t.sent[sess.ID] = len(t.prompts[sess.ID])
 	t.inFlight[sess.ID] = true
 	t.mu.Unlock()
 	go m.titleSession(sess, text, false)
 }
 
 // onTurnEndedTitle asks for the title again at the end of a turn while
-// the session has none (Claude Code 2.1.351), up to titleMaxTries
-// requests in all: the second right after the first turn, a later one
-// only once the user sent another prompt (a turn a task notification
-// started asks nothing; parity harness bgbashtui, 2026-12-17).
+// the session has none, at the turns of titleTurn; a turn that brought
+// no prompt (one a task notification started) asks nothing (parity
+// harness bgbashtui, 2026-12-17).
 func (m *AgentsModule) onTurnEndedTitle(ctx context.Context, env events.Envelope) {
 	t := &m.titles
 	t.mu.Lock()
 	t.init()
 	sid := env.SessionID
-	n := t.tries[sid]
-	if t.done[sid] || n == 0 || n >= titleMaxTries || len(t.prompts[sid]) == 0 || !t.newPrompts(sid) {
+	if t.done[sid] || !t.due(sid) {
 		t.mu.Unlock()
 		return
 	}
@@ -234,25 +248,54 @@ func (m *AgentsModule) onTurnEndedTitle(ctx context.Context, env events.Envelope
 	m.retryTitle(ctx, sid)
 }
 
-// text is what the session is titled from: its prompts so far of at
-// least SessionTitleMinChars characters, a blank line between them
-// (Claude Code 2.1.358, live, probes tt1 to tt6 of 2026-12-30: "say
-// twooo" is left out, "say twoooo" is not). Called with mu held.
-func (t *titleState) text(sid string) string {
+// add counts a prompt of the session and keeps its text ("" for one
+// that is only counted). Called with mu held.
+func (t *titleState) add(sid, prose string) {
+	t.count[sid]++
+	ps := append(t.prompts[sid], prose)
+	t.prompts[sid] = ps[max(len(ps)-titlePrompts, 0):]
+}
+
+// text is what the session is titled from: its last titlePrompts
+// prompts, those of at least SessionTitleMinChars characters, a blank
+// line between them, all but the last cut to titleEarlier characters
+// (Claude Code 2.1.358, live, probes tt1 to tt6 and ti of 2026-12-30:
+// "say twooo" is left out, "say twoooo" is not). afterTurn: the request
+// at a turn's end, which leaves out the middle of a long last prompt.
+// Called with mu held.
+func (t *titleState) text(sid string, afterTurn bool) string {
 	var out []string
-	for _, p := range t.prompts[sid] {
-		if p != "" {
-			out = append(out, p)
+	for i, p := range t.prompts[sid] {
+		if p == "" {
+			continue
 		}
+		if r := []rune(p); i < len(t.prompts[sid])-1 {
+			p = string(r[:min(len(r), titleEarlier)])
+		} else if afterTurn && len(r) > titleLast {
+			mark := func(n int) string { return fmt.Sprintf("\n[… %d characters omitted …]\n", n) }
+			tail := titleLast - titleLastHead - utf8.RuneCountInString(mark(len(r)))
+			p = string(r[:titleLastHead]) + mark(len(r)-titleLastHead-tail) + string(r[len(r)-tail:])
+		}
+		out = append(out, p)
 	}
 	return strings.Join(out, "\n\n")
 }
 
-// newPrompts reports whether a further title request is due: the
-// second request repeats the first, a later one needs a prompt the last
-// request did not hold. Called with mu held.
-func (t *titleState) newPrompts(sid string) bool {
-	return t.tries[sid] < 2 || len(t.prompts[sid]) > t.sent[sid]
+// due reports whether the end of a turn asks again now. Called with mu
+// held.
+func (t *titleState) due(sid string) bool {
+	n := t.count[sid]
+	return t.tries[sid] > 0 && n != t.sent[sid] && titleTurn(n)
+}
+
+// drop forgets a session that needs no title any more. Called with mu
+// held.
+func (t *titleState) drop(sid string) {
+	t.done[sid] = true
+	delete(t.prompts, sid)
+	delete(t.count, sid)
+	delete(t.tries, sid)
+	delete(t.sent, sid)
 }
 
 // retryTitle makes the title request again with the session's prompts
@@ -260,13 +303,13 @@ func (t *titleState) newPrompts(sid string) bool {
 func (m *AgentsModule) retryTitle(ctx context.Context, sid string) {
 	t := &m.titles
 	t.mu.Lock()
-	if t.done[sid] || t.inFlight[sid] || t.tries[sid] >= titleMaxTries || len(t.prompts[sid]) == 0 || !t.newPrompts(sid) {
+	if t.done[sid] || t.inFlight[sid] || !t.due(sid) {
 		t.mu.Unlock()
 		return
 	}
-	text := t.text(sid)
+	text := t.text(sid, true)
 	t.tries[sid]++
-	t.sent[sid] = len(t.prompts[sid])
+	t.sent[sid] = t.count[sid]
 	t.inFlight[sid] = true
 	t.mu.Unlock()
 	sess, err := m.s.SessionGet(ctx, sid)
@@ -293,13 +336,7 @@ func (m *AgentsModule) titleSession(sess *session.Session, text string, afterTur
 	again := t.again[sess.ID]
 	delete(t.again, sess.ID)
 	if err == nil && title != "" {
-		t.done[sess.ID] = true
-		delete(t.prompts, sess.ID)
-		delete(t.tries, sess.ID)
-		delete(t.sent, sess.ID)
-	} else if t.tries[sess.ID] >= titleMaxTries {
-		t.done[sess.ID] = true
-		delete(t.prompts, sess.ID)
+		t.drop(sess.ID)
 	}
 	t.mu.Unlock()
 	if again && (err != nil || title == "") {
