@@ -26,12 +26,14 @@ func TestSummariesInPlace(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
+	group := func(items ...block) block { return block{key: "g" + items[0].key, kind: blockGroup, members: items} }
 	for name, c := range map[string]struct {
 		blocks []block
 		want   string
 	}{
 		"kept prompt":  {[]block{item(1, "user_message", ""), item(5, "assistant_message", ""), row, item(7, "user_message", ""), comp(9, `{"automatic":true,"kept":true,"through_seq":6}`), item(12, "assistant_message", "")}, "1 5 row 9 7 12"},
 		"twice":        {[]block{item(1, "user_message", ""), item(3, "tool_call", ""), comp(5, `{"automatic":true,"kept":true,"through_seq":2}`), item(6, "tool_call", ""), comp(8, `{"automatic":true,"kept":true,"through_seq":5}`)}, "1 5 3 8 6"},
+		"in a group":   {[]block{item(1, "user_message", ""), group(item(2, "tool_call", ""), item(5, "tool_call", "")), comp(7, `{"automatic":true,"kept":true,"through_seq":4}`), item(9, "assistant_message", "")}, "1 g2 7 kept:5 9"},
 		"nothing kept": {[]block{item(1, "user_message", ""), comp(5, `{"automatic":true,"through_seq":4}`)}, "1 5"},
 		"asked for":    {[]block{item(1, "user_message", ""), item(3, "assistant_message", ""), comp(5, `{"kept":true,"through_seq":2}`)}, "1 3 5"},
 	} {
