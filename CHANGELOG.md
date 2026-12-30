@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.130 — 2026-12-30 — very long conversations, and the end of print mode
+## v0.1.130 — 2026-12-30 — the last known differences from Claude Code 2.1.358
 
 - An agent isolated in a worktree, and a session working in one (`-w`, EnterWorktree), can no longer Write, Edit or NotebookEdit in the shared checkout or another worktree of the repository, in any permission mode.
 - Worktrees made from inside a worktree go to the repository's main folder; earlier nested ones are still resumed and cleaned up.
