@@ -2758,7 +2758,7 @@
      ],
      "other_hook_ask_outranks_host": true,
      "output_style": "default",
-     "pid": 136514,
+     "pid": 201714,
      "remote_control_auto_connect_default": false,
      "remote_control_auto_enable": false,
      "remote_control_auto_on_by_default": false,
@@ -2848,7 +2848,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks/136514.sock",
+   "messaging_socket_path": "/tmp/cc-socks/201714.sock",
    "model": "claude-sonnet-4-6",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -3034,11 +3034,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 73,
-   "duration_ms": 213,
+   "duration_api_ms": 95,
+   "duration_ms": 707,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 206,
+   "first_content_frame_ms": 699,
    "first_request_cache_read_input_tokens": 0,
    "first_request_input_tokens": 100,
    "is_error": false,
@@ -3081,7 +3081,7 @@
    "num_turns": 1,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "request_sent_wall_ms": 1798605848551,
+   "request_sent_wall_ms": 1798607773129,
    "result": "Done one.",
    "result_index": 0,
    "safety_stops": 0,
@@ -3113,10 +3113,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 141,
+   "time_to_request_ms": 613,
    "total_cost_usd": 0.00045000000000000004,
-   "ttft_ms": 207,
-   "ttft_stream_ms": 206,
+   "ttft_ms": 700,
+   "ttft_stream_ms": 699,
    "type": "result",
    "usage": {
     "cache_creation": {
@@ -3226,7 +3226,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks/136514.sock",
+   "messaging_socket_path": "/tmp/cc-socks/201714.sock",
    "model": "claude-sonnet-4-6",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -3398,8 +3398,8 @@
   {
    "compact_metadata": {
     "cumulative_dropped_tokens": 0,
-    "duration_ms": 76,
-    "post_tokens": 2784,
+    "duration_ms": 24,
+    "post_tokens": 2780,
     "pre_tokens": 134,
     "preserved_messages": {
      "all_uuids": [
@@ -3478,11 +3478,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 92,
-   "duration_ms": 291,
+   "duration_api_ms": 119,
+   "duration_ms": 387,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 286,
+   "first_content_frame_ms": 384,
    "first_request_cache_read_input_tokens": 0,
    "first_request_input_tokens": 100,
    "is_error": false,
@@ -3525,7 +3525,7 @@
    "num_turns": 2,
    "permission_denials": [],
    "queued_turn_count": 0,
-   "request_sent_wall_ms": 1798605848925,
+   "request_sent_wall_ms": 1798607773614,
    "result": "Done two.",
    "result_index": 1,
    "safety_stops": 0,
@@ -3557,10 +3557,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 282,
+   "time_to_request_ms": 375,
    "total_cost_usd": 0.00135,
-   "ttft_ms": 287,
-   "ttft_stream_ms": 286,
+   "ttft_ms": 384,
+   "ttft_stream_ms": 384,
    "type": "result",
    "usage": {
     "cache_creation": {

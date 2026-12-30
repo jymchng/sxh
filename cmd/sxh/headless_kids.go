@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/sxh-io/sxh/internal/events"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -156,6 +158,64 @@ func (r headlessRun) childEvents(s *state.Session, m kidMsg) {
 		}
 	}
 	r.forwardItems(k.cs, k, r.agentOf(s, m.child), false)
+}
+
+// kidLateWait is how long the end of a subagent waits for the events of
+// its monitors that the watch has not delivered yet.
+var kidLateWait = 2 * time.Second
+
+// childMonitors reads what a finished subagent's session tells of its
+// monitors: their lines are written from events, which the session's
+// snapshot does not have. The daemon stops a foreground agent's monitors
+// before it records the agent's end, but the two sessions are two
+// streams, and on a slow machine the agent's end can be read first
+// (parity run oddprog: the monitor's end was then never written, where
+// Claude Code writes it before the agent's). It waits for the watch to
+// deliver them, in their place among the agent's lines, and returns
+// those that still have not come.
+func (r headlessRun) childMonitors(ctx context.Context, s *state.Session, child string) []state.Event {
+	if r.cc == nil || r.format != formatStreamJSON {
+		return nil
+	}
+	var page struct {
+		Events []events.Envelope `json:"events"`
+	}
+	if err := r.link.Call(ctx, "events.replay", map[string]any{"session_id": child, "after": 0, "types": []string{"monitor.started", "monitor.ended"}}, &page); err != nil {
+		return nil
+	}
+	missing := func() []state.Event {
+		ts := r.cc.taskState()
+		var out []state.Event
+		for _, env := range page.Events {
+			var p struct {
+				ID string `json:"monitor_id"`
+			}
+			e := state.Event{Envelope: env}
+			if e.Decode(&p) != nil || p.ID == "" || ts.ended[p.ID] || e.Type == "monitor.started" && ts.started[p.ID] {
+				continue
+			}
+			out = append(out, e)
+		}
+		return out
+	}
+	late := missing()
+	if len(late) == 0 || r.cc.kids[child] == nil {
+		return late
+	}
+	timeout := time.NewTimer(kidLateWait)
+	defer timeout.Stop()
+	for len(late) > 0 {
+		select {
+		case m := <-r.kidEvents():
+			r.childEvents(s, m) // another agent's too, as ever
+			late = missing()
+		case <-timeout.C:
+			return late
+		case <-ctx.Done():
+			return late
+		}
+	}
+	return nil
 }
 
 // unwatchChild ends the watch of a subagent that has finished and

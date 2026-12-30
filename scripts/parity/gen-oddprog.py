@@ -64,7 +64,8 @@ CHILD = [
     ("WebFetch", {"url": "https://example.com/" + "a" * 120, "prompt": "t"}),
     ("LSP", {"operation": "hover", "filePath": W + "/notes.txt", "line": 1, "character": 1}),
     ("TodoWrite", {"todos": [{"content": "One", "status": "in_progress", "activeForm": "Doing one"}]}),
-    ("CronCreate", {"cron": "* * * * *", "prompt": "p", "recurring": False}),
+    # Far from any run: one due within the run sends its prompt (ci, once).
+    ("CronCreate", {"cron": "17 3 14 6 *", "prompt": "p", "recurring": False}),
     # Where a value is cut, and what is kept of its white space.
     ("Bash", {"command": "  echo  two   spaces  "}),
     ("Bash", {"command": "x" * 50}),

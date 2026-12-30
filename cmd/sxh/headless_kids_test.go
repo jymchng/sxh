@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 	"github.com/sxh-io/sxh/internal/settings"
@@ -469,5 +471,86 @@ func TestCCAgentResultUsageAndTools(t *testing.T) {
 	ccAgentTotals(none, json.RawMessage(`{"tools_used":["Glob"]}`))
 	if _, has := none["toolsUsed"]; has {
 		t.Errorf("toolsUsed without a note: %v", none["toolsUsed"])
+	}
+}
+
+// slowKids delivers the events of every session but own late, or never.
+type slowKids struct {
+	daemonlink.Link
+	own   string
+	delay time.Duration // <0: never
+}
+
+func (l slowKids) Stream(ctx context.Context, sid string, after int64, out daemonlink.Sender) error {
+	if sid == l.own {
+		return l.Link.Stream(ctx, sid, after, out)
+	}
+	return l.Link.Stream(ctx, sid, after, daemonlink.SenderFunc(func(m tea.Msg) {
+		if l.delay < 0 {
+			return
+		}
+		time.Sleep(l.delay)
+		out.Send(m)
+	}))
+}
+
+// The end of a foreground agent stops its monitor. The monitor's closing
+// lines come before the agent's, also when the agent's end is read first
+// (ci, parity run oddprog on a slow machine: they were lost), and its
+// opening lines are never missing.
+func TestStreamJSONMonitorOfAFinishedAgent(t *testing.T) {
+	defer func(d time.Duration) { kidLateWait = d }(kidLateWait)
+	for _, c := range []struct {
+		name        string
+		delay, wait time.Duration
+	}{{"in time", 0, 10 * time.Second}, {"late", 150 * time.Millisecond, 10 * time.Second}, {"never", -1, 100 * time.Millisecond}} {
+		t.Run(c.name, func(t *testing.T) {
+			kidLateWait = c.wait
+			d, link, caps, sid, ws := printDaemon(t)
+			sc := kidScript(ws, false, 0)
+			sc.Rules[1].Steps = []fake.ScriptStep{
+				{ToolCalls: []fake.ToolCall{{ID: "kid_1", Name: "Monitor", Args: json.RawMessage(`{"command":"sleep 60","description":"Watch it","timeout_ms":50000}`)}}},
+				{Text: []string{"child report"}},
+			}
+			d.Fake().SetScript(sc)
+			ctx := context.Background()
+			if err := os.WriteFile(filepath.Join(ws, ".sxh", "settings.json"), []byte(`{"permissions":{"allow":["Monitor","Bash(sleep:*)"]}}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := link.Attach(ctx, sid, daemonlink.RoleController); err != nil {
+				t.Fatal(err)
+			}
+			if err := link.Call(ctx, "session.configure", map[string]any{"session_id": sid, "entrypoint": "sdk-cli"}, nil); err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			r := headlessRun{link: slowKids{link, sid, c.delay}, caps: caps, sid: sid, out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, verbose: true,
+				cc: newCCOut(sid), waitBackground: true, denyPrompts: true, workspace: ws}
+			if code := r.run(ctx, "delegate", make(chan os.Signal)); code != exitOK {
+				t.Fatalf("exit %d", code)
+			}
+			var got []string
+			live := -1
+			for _, m := range ndjson(t, out.String()) {
+				if m["subtype"] == "background_tasks_changed" {
+					live = len(m["tasks"].([]any))
+				}
+				id, _ := m["task_id"].(string)
+				if sub, _ := m["subtype"].(string); id != "" && sub != "task_progress" {
+					who := "agent"
+					if strings.HasPrefix(id, "mon_") {
+						who = "monitor"
+					}
+					got = append(got, who+" "+sub)
+				}
+			}
+			const want = "agent task_started, monitor task_started, monitor task_updated, monitor task_notification, agent task_updated, agent task_notification"
+			if g := strings.Join(got, ", "); g != want {
+				t.Errorf("tasks:\n got %s\nwant %s\n%s", g, want, out.String())
+			}
+			if live != 0 {
+				t.Errorf("%d tasks still listed as live", live)
+			}
+		})
 	}
 }
