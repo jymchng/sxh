@@ -1,0 +1,651 @@
+{
+  "name": "oddwt",
+  "description": "The write limit of an agent isolated in a worktree and of a session that entered one: the shared checkout and another worktree are refused, by a link and by .. too; its own files and the shell are not.",
+  "prompt": "parity oddwt agent: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--allowedTools",
+    "Bash,Write,Edit,NotebookEdit,Agent"
+  ],
+  "timeout": 170,
+  "files": {
+    "shared.txt": "shared\n",
+    "nb.ipynb": "{\"cells\": [{\"cell_type\": \"code\", \"id\": \"c1\", \"metadata\": {}, \"source\": [\"print(1)\"], \"outputs\": [], \"execution_count\": null}], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}",
+    "sub/inner.txt": "inner\n"
+  },
+  "before": [
+    {
+      "prompt": "oddwtsetup: go",
+      "args": [
+        "--allowedTools",
+        "Bash"
+      ]
+    }
+  ],
+  "script": {
+    "rules": [
+      {
+        "name": "oddwtsetup00",
+        "match": {
+          "prompt": "oddwtsetup:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z && git init -q -b main . && ln -s sub/../sub dots && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm one && git worktree add -q -b wt2 wt2"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtsetup-final",
+        "match": {
+          "prompt": "oddwtsetup:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Set up."
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid00",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ln -s {{ws}} link; pwd | grep -c worktrees/"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid01",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/shared.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid02",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/none.txt",
+                "old_string": "a",
+                "new_string": "b"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid03",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "NotebookEdit",
+              "input": {
+                "notebook_path": "{{ws}}/nb.ipynb",
+                "new_source": "print(2)",
+                "cell_id": "c1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid04",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "link/new.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid05",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/sub/../dots.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid06",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/wt2/new.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid07",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/dots/new.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid08",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "own.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid09",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls own.txt; echo shell > {{ws}}/by-shell-kid; ls {{ws}}"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid10",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "EnterWorktree",
+              "input": {
+                "path": "{{ws}}/wt2"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddwtkid-final",
+        "match": {
+          "prompt": "oddwtkid:",
+          "step": 11,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Kid report."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt agent00",
+        "match": {
+          "prompt": "parity oddwt agent:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Isolated",
+                "prompt": "oddwtkid: go",
+                "subagent_type": "general-purpose",
+                "isolation": "worktree",
+                "run_in_background": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt agent-final",
+        "match": {
+          "prompt": "parity oddwt agent:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Agent done."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session00",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "EnterWorktree",
+              "input": {
+                "path": "{{ws}}/nowhere"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session01",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "EnterWorktree",
+              "input": {
+                "name": "mine"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session02",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ln -s {{ws}} link; pwd | grep -c worktrees/"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session03",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/shared.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session04",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/none.txt",
+                "old_string": "a",
+                "new_string": "b"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session05",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "NotebookEdit",
+              "input": {
+                "notebook_path": "{{ws}}/nb.ipynb",
+                "new_source": "print(2)",
+                "cell_id": "c1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session06",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "link/new.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session07",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/sub/../dots.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session08",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/wt2/new.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session09",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/dots/new.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session10",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "own.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session11",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 11,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "ls own.txt; echo shell > {{ws}}/by-shell-session; ls {{ws}}"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session12",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 12,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "ExitWorktree",
+              "input": {
+                "action": "keep"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session13",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 13,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/after.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddwt session-final",
+        "match": {
+          "prompt": "parity oddwt session:",
+          "step": 14,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Session done."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "agent",
+      "prompt": "parity oddwt agent: go",
+      "modes": [
+        "stream-json"
+      ],
+      "ci": true
+    },
+    {
+      "name": "session",
+      "prompt": "parity oddwt session: go",
+      "modes": [
+        "stream-json"
+      ],
+      "ci": true
+    }
+  ]
+}

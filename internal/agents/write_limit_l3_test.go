@@ -4,11 +4,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
 
@@ -71,6 +73,15 @@ func TestIsolatedAgentWriteLimit(t *testing.T) {
 	} {
 		if !strings.Contains(res, want) {
 			t.Errorf("missing %q in:\n%s", want, res)
+		}
+	}
+	// Its environment, and that of the agent below it, name the worktree.
+	env := " - Additional working directories:\n  - " + own + "\n - Platform: "
+	for _, prompt := range []string{"KID", "DEEP"} {
+		if !slices.ContainsFunc(h.d.Fake().Requests(), func(r providers.Request) bool {
+			return strings.Contains(requestText(r), "\n"+prompt) && strings.Contains(requestText(r), env)
+		}) {
+			t.Errorf("%s: no worktree in the environment", prompt)
 		}
 	}
 	for _, p := range []string{root + "/shared.txt", other + "/x.txt"} {

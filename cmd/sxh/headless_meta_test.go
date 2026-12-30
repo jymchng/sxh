@@ -40,6 +40,10 @@ func TestErrorResultMeta(t *testing.T) {
 		{"Read", "EACCES: permission denied, open '/w/x'", map[string]any{"permission_decision": accept}},
 		{"Grep", "Path does not exist: /w/nope. Note: your current working directory is /w.", map[string]any{"file_refusal": map[string]any{"reason": "path_not_found"}, "permission_decision": accept}},
 		{"Glob", "Directory does not exist: /w/nope. Note: your current working directory is /w.", map[string]any{"file_refusal": map[string]any{"reason": "folder_not_found"}, "permission_decision": accept}},
+		// Live 2.1.358, parity run oddwt.
+		{"ExitWorktree", "<tool_use_error>No-op: there is no active EnterWorktree session to exit. This tool only</tool_use_error>", map[string]any{"file_refusal": map[string]any{"reason": "no_worktree"}}},
+		{"EnterWorktree", "Cannot create a worktree: not in a git repository", map[string]any{"permission_decision": map[string]any{"decision": "accept", "source": "config"}}},
+		{"Write", "<tool_use_error>This agent is isolated in the worktree /w/x. Edit the worktree copy</tool_use_error>", map[string]any{}},
 		{"Glob", "<tool_use_error>A relative pattern with a \"..\" folder matches nothing.</tool_use_error>", map[string]any{}},
 	}
 	for _, c := range cases {
@@ -252,5 +256,30 @@ func TestHookStreamLines358(t *testing.T) {
 	r.ccStopOverridden(over)
 	if got := lines(); len(got) != 3 || got[0]["type"] != "user" || got[1]["subtype"] != "informational" || got[2]["key"] != "stop-hook-block-cap" || !r.cc.stopOverridden || r.cc.goalTurns != turns+1 {
 		t.Errorf("overridden: %v", got)
+	}
+}
+
+// OWN-122: the parts and the decision of a worktree tool's result
+// (Claude Code 2.1.358, live, 2026-12-30).
+func TestWorktreeResultMeta(t *testing.T) {
+	for out, want := range map[string][]map[string]any{
+		"Created worktree at \u201c/w\u201d on branch \u201cb\u201d. The session is now working in the worktree. Use ExitWorktree to leave mid-session.": {{"kind": "other", "length": 39}, {"kind": "wording", "length": 83}},
+		"Entered worktree at \u201c/w\u201d on branch \u201cb\u201d. This agent's working directory":                                                     {{"kind": "other", "length": 70}},
+		"Cannot enter worktree: /w": nil,
+	} {
+		if got := ccWorktreeParts(out); !reflect.DeepEqual(got, want) {
+			t.Errorf("%q: %v, want %v", out, got, want)
+		}
+	}
+	for _, c := range []struct{ name, mode, by, want string }{
+		{"EnterWorktree", "default", "", ""}, {"ExitWorktree", "default", "", ""}, {"EnterWorktree", "default", "EnterWorktree", "rule"},
+		{"EnterWorktree", "bypassPermissions", "", "mode"}, {"Write", "default", "", "rule"},
+	} {
+		content := json.RawMessage(`{"allowed_rule":"` + c.by + `"}`)
+		d := ccAcceptDecision(c.mode, content)
+		ccWorktreeDecision(c.name, d, content)
+		if got, _ := d["reason_type"].(string); got != c.want {
+			t.Errorf("%+v: %v", c, d)
+		}
 	}
 }

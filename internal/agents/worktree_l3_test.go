@@ -173,6 +173,22 @@ func TestEnterExitWorktreeMovesSession(t *testing.T) {
 			t.Fatalf("missing %q in tool results:\n%s", want, res)
 		}
 	}
+	// The same facts as an object (Claude Code 2.1.358, live, 2026-12-30:
+	// stream-json's tool_use_result).
+	var facts strings.Builder
+	for _, it := range h.items(sid) {
+		b, _ := json.Marshal(it.Content)
+		facts.Write(b)
+	}
+	for _, want := range []string{
+		`"worktreeBranch":"worktree-feat","worktreePath":"` + wt + `"}`,
+		`"action":"remove","discardedCommits":0,"discardedFiles":1,"message":"Exited and removed worktree at `,
+		`"originalCwd":"` + root + `","originalCwdMissing":false,"removed":true,"restoredCwd":"` + root + `","worktreeBranch":"worktree-feat","worktreePath":"` + wt + `"}`,
+	} {
+		if !strings.Contains(facts.String(), want) {
+			t.Errorf("missing %s in:\n%s", want, facts.String())
+		}
+	}
 	sess, _ = h.d.App.SessionGet(h.ctx, sid)
 	if sess.WorkspacePath != root || sess.Config["shell.cwd"] != "" || sess.Config["worktree.session"] != "" {
 		t.Fatalf("after exit: workspace %q config %v", sess.WorkspacePath, sess.Config)

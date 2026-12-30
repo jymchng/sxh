@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"path/filepath"
+	"slices"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/workspace"
@@ -83,4 +84,31 @@ func (s *Services) refuseWrite(ctx context.Context, sessionID, path string) stri
 		return ""
 	}
 	return l.Refusal(path)
+}
+
+// agentWorktrees are the worktrees an agent works in: those of the
+// isolated agents above it, outermost first, and its own, given or
+// entered. Its environment names them as additional working directories
+// (Claude Code 2.1.358, live, 2026-12-30); a session's own worktree is
+// not named.
+func (s *Services) agentWorktrees(ctx context.Context, sess *session.Session) []string {
+	var out []string
+	for i := 0; sess != nil && sess.Kind == session.KindSubagent && i < 32; i++ {
+		switch st := worktreeSessionOf(sess); {
+		case st != nil:
+			out = append(out, st.WorktreePath)
+		case isolated(sess):
+			out = append(out, sess.Metadata[MetaWorktreePath])
+		}
+		if sess.ParentSessionID == "" {
+			break
+		}
+		parent, err := s.SessionGet(ctx, sess.ParentSessionID)
+		if err != nil {
+			break
+		}
+		sess = parent
+	}
+	slices.Reverse(out)
+	return out
 }

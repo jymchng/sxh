@@ -553,11 +553,17 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	}
 	// Claude Code 2.1.351 to 2.1.353 (captures cc-2.1.353/worktree-quotes):
 	// the path and the branch in curly quotes.
+	out := fmt.Sprintf("%s worktree at %s%s.%s %s", verb, curlyQuote(st.WorktreePath), onBranchText(st.Branch), note, now)
+	// Claude Code 2.1.358 (live, parity run oddwt).
+	use := map[string]any{"worktreePath": st.WorktreePath, "message": out}
+	if st.Branch != "" {
+		use["worktreeBranch"] = st.Branch
+	}
 	return tools.Result{
-		Output: fmt.Sprintf("%s worktree at %s%s.%s %s", verb, curlyQuote(st.WorktreePath), onBranchText(st.Branch), note, now),
+		Output: out,
 		Data: map[string]any{
 			"worktree_path": st.WorktreePath, "worktree_branch": st.Branch, "original_cwd": st.OriginalPath,
-			"entered_existing": st.EnteredExisting,
+			"entered_existing": st.EnteredExisting, tools.DataToolUseResult: use,
 		},
 	}, nil
 }
@@ -684,6 +690,19 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		"action": req.Action, "original_cwd": st.OriginalPath, "restored_cwd": back,
 		"worktree_path": st.WorktreePath, "worktree_branch": st.Branch,
 	}
+	// The same facts as Claude Code 2.1.358's tool_use_result (live,
+	// parity run oddwt, probe ewrm); the results that leave the worktree
+	// say them.
+	use := map[string]any{"action": req.Action, "originalCwd": st.OriginalPath, "worktreePath": st.WorktreePath,
+		"restoredCwd": back, "originalCwdMissing": back != st.OriginalPath}
+	if st.Branch != "" {
+		use["worktreeBranch"] = st.Branch
+	}
+	left := func(out string) (tools.Result, error) {
+		use["message"] = out
+		data[tools.DataToolUseResult] = use
+		return tools.Result{Output: out, Data: data}, nil
+	}
 	if tmuxName != "" {
 		data["tmux_session_name"] = tmuxName
 		// The tmux session is this worktree's: once left, the name goes.
@@ -695,7 +714,7 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		if tmuxName != "" {
 			tmuxNote = " Tmux session " + tmuxName + " is still running; reattach with `tmux attach -t` and that name."
 		}
-		return tools.Result{Output: fmt.Sprintf("Exited worktree. Your work is preserved at %s%s. %s%s", curlyQuote(st.WorktreePath), onBranchText(st.Branch), backNote, tmuxNote), Data: data}, nil
+		return left(fmt.Sprintf("Exited worktree. Your work is preserved at %s%s. %s%s", curlyQuote(st.WorktreePath), onBranchText(st.Branch), backNote, tmuxNote))
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
@@ -737,7 +756,8 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		kept = " " + BranchNotDeletedText(branch)
 		data["branch_kept"] = true
 	}
-	return tools.Result{Output: fmt.Sprintf("Exited and removed worktree at %s.%s %s%s", curlyQuote(st.WorktreePath), discarded, backNote, kept), Data: data}, nil
+	use["removed"], use["discardedFiles"], use["discardedCommits"] = true, files, commits
+	return left(fmt.Sprintf("Exited and removed worktree at %s.%s %s%s", curlyQuote(st.WorktreePath), discarded, backNote, kept))
 }
 
 // BranchNotDeletedText is what ExitWorktree says when git kept the

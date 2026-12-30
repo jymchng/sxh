@@ -154,6 +154,11 @@ func (m *workspaceModule) environmentNotice(ctx context.Context, info agent.Turn
 			// One a WorktreeCreate hook made counts, outside Git too
 			// (live, zwt).
 			worktree = worktree || worktreeSessionOf(sess) != nil || launchWorktreeOf(sess) != nil
+			for _, d := range m.s.agentWorktrees(ctx, sess) {
+				if !slices.Contains(roots, d) {
+					roots = append(roots[:len(roots):len(roots)], d)
+				}
+			}
 		}
 	}
 	repo := announcedRepo(announced, cwd, isGitRepo(info.WorkspacePath))
