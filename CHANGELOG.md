@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.1.129 — 2026-12-30 — very long conversations, and the end of print mode
+
+### Fixed
+
+- A command that read a named pipe could hang the session forever.
+- A prompt the API refused as too long, with only one answer before it, ended the turn with an error. The conversation is now summarized and the turn goes on.
+- stream-json: a message sent just as a background notification's turn began could be lost.
+- stream-json: a background MCP call from an earlier message could end the run with `submit: conflict`.
+
+### Print mode and the SDK
+
+- `sxh -p` ends as soon as background work is finished and reported, instead of about 2 seconds later.
+- Monitors write task lines. The fields of workflow, MCP, Skill, cron and refused calls follow Claude Code 2.1.358.
+- An agent's progress lines describe notebook edits, web searches and monitors.
+- A refused prompt's compaction is reported, and the error says why one failed.
+- `initialize` lists the session's own model when it is an older or a custom one, and `/effort`'s hint names `ultracode` only for models that have it.
+- Agents of a workflow in a print-mode run count as print mode too.
+
+### Long conversations
+
+- Automatic summaries over several turns work as in Claude Code: failures count per turn, and a context that fills up again at once is summarized whole.
+- ctrl+o shows the full summary, before the messages it kept.
+- The tokens-left countdown goes on over a summary.
+
+### Terminal
+
+- The slow-command reminder counts all commands of one response together.
+- No hint to move a command to the background when background tasks are off.
+- Prompts under 10 characters are left out of session titles.
+- Protocol: feature `monitor_end_summary`.
+
 ## v0.1.128 — 2026-12-30 — background agents in print mode, and compaction
 
 ### Print mode and the SDK
