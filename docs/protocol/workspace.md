@@ -434,7 +434,11 @@ move the **session**:
 
 - `EnterWorktree {name?}` creates `<repo>/.sxh-worktrees/<name>` on a new
   branch `worktree-<name>` from HEAD (a name is generated when none is
-  given; a worktree of that name that already exists is resumed), and
+  given; a worktree of that name that already exists is resumed). `<repo>`
+  is the repository's main folder, also for a session that runs in a
+  linked worktree (the branch then starts at that worktree's HEAD); a
+  worktree of that name which an earlier version made inside the linked
+  worktree is resumed there. And
   `EnterWorktree {path}` enters a worktree that `git worktree list`
   shows. The session's primary workspace root becomes the worktree, its
   shell working directory the worktree's root, and its file-read state is
@@ -453,14 +457,43 @@ move the **session**:
   `remove` `discarded_files`, `discarded_commits` and `branch_kept: true`
   when git could not delete the branch.
 
-Approvals (Claude Code 2.1.354): outside a git repository `EnterWorktree` is
+Both results carry `tool_use_result` ([turns.md](turns.md), "Results as
+objects"): `{worktreePath, worktreeBranch?, message}`, and `{action,
+originalCwd, originalCwdMissing, restoredCwd, worktreePath,
+worktreeBranch?, message}` with `removed`, `discardedFiles` and
+`discardedCommits` after a removal.
+
+Approvals (Claude Code 2.1.358): outside a git repository `EnterWorktree` is
 refused before anybody is asked. Creating a worktree, or entering one below
-`.sxh-worktrees/`, asks in no mode; a `path` elsewhere asks whatever the
-allow rules say (`permission-root relocation to "<path>" …`), except in
-`bypassPermissions`. A link below `.sxh-worktrees/` that leads elsewhere,
-and a worktree elsewhere for a session that is in a worktree already, are
-refused in every mode. `ExitWorktree` asks only when `discard_changes` would
-throw work away, unless a rule allows the tool.
+`.sxh-worktrees/` of the main folder (or of the linked worktree the session
+runs in), asks in no mode; a `path` elsewhere, or one that does not exist,
+asks whatever the allow rules say, except in `bypassPermissions`. The
+approval's reason is `permission-root relocation to "<path>" …`; where nobody
+can be asked the model reads the question instead (`Enter the worktree at
+"<path>"? This moves the session's working directory and write access there,
+…`). A worktree of a repository nobody trusted says so first. A link below
+`.sxh-worktrees/` that leads elsewhere, and a worktree elsewhere for a
+session that is in a worktree already (one that `session.create_worktree`
+made included), are refused in every mode. `ExitWorktree` asks only when
+`discard_changes` would throw work away, unless a rule allows the tool.
+
+**Write limit** (Claude Code 2.1.358). `Write`, `Edit` and `NotebookEdit`
+of a session that works in a worktree (`session.create_worktree`,
+`EnterWorktree`), of a subagent with `isolation: "worktree"`, and of the
+subagents below them, may not write in the repository's main folder, in
+another worktree there, in the folder the session or subagent was started
+from, or in the daemon's launch worktrees of the repository. The call is
+refused before the permission check, in every mode and whatever the rules
+say, with a `<tool_use_error>` result that names the worktree to write in;
+no approval is made. Links are resolved first; a path that cannot be
+resolved is refused. Reads, shell commands and files elsewhere are not
+limited, nor is a session that was merely created in a folder that is a
+worktree.
+
+**Locks.** A worktree is locked (`git worktree lock`) while sxh works in it:
+`sxh session <name> (pid <n> start <n>)` by `EnterWorktree` and
+`session.create_worktree`, `sxh agent agent-<id> (…)` by an isolated subagent
+until it ends. sxh releases its own locks before it removes a worktree.
 
 **Worktree settings** (Claude Code 2.1.337's `worktree` object, read from
 the session's merged settings; for `session.create_worktree` from the
