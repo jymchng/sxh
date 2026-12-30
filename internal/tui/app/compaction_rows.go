@@ -108,7 +108,7 @@ func countFailure(s *state.Session, e state.Event, turnID string) int {
 	seen[e.ID] = compactionFailure{turnID: turnID, at: e.OccurredAt}
 	var since time.Time
 	for _, it := range s.Items() {
-		if it.Type == itemCompaction && it.TurnID == turnID && it.CreatedAt.After(since) && !it.CreatedAt.After(e.OccurredAt) {
+		if it.Type == ItemCompaction && it.TurnID == turnID && it.CreatedAt.After(since) && !it.CreatedAt.After(e.OccurredAt) {
 			since = it.CreatedAt
 		}
 	}

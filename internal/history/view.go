@@ -102,6 +102,9 @@ type Compaction struct {
 	// first is what the first summary request reads when that is more
 	// than what is replaced (compactPlan.first); not stored.
 	first []conversation.Item
+	// truncateStart leaves the starting prompt out of the summary
+	// request (truncatedStart); not stored.
+	truncateStart bool
 }
 
 // DecodeCompaction reads a compaction item.

@@ -383,13 +383,38 @@ func blockedIf(blocked bool, failure string) error {
 	return &blockedError{failure: failure}
 }
 
-// wholePlan plans a compaction of every round, the last included.
+// wholePlan plans a compaction of every round, the last included. A
+// prompt that waits for its answer is not summarized: it follows the
+// summary.
 func (m *Module) wholePlan(ctx context.Context, sessionID string) (compactPlan, error) {
 	rounds, err := m.viewRounds(ctx, sessionID)
-	if err != nil || len(rounds) == 0 {
+	if err != nil {
 		return compactPlan{}, err
 	}
-	return compactPlan{from: 1, through: lastSeq(rounds[len(rounds)-1]), items: flatten(rounds)}, nil
+	return answeredPlan(rounds), nil
+}
+
+func answeredPlan(rounds [][]conversation.Item) compactPlan {
+	all := flatten(rounds)
+	if done := answered(all); userPrompts(all[len(done):]) > 0 {
+		all = done
+	}
+	if len(all) == 0 {
+		return compactPlan{}
+	}
+	return compactPlan{from: 1, through: lastSeq(all), items: all}
+}
+
+// answered is the conversation as it stood when the last answer or tool
+// result came: without the new prompt and what came with it.
+func answered(all []conversation.Item) []conversation.Item {
+	for i := len(all) - 1; i >= 0; i-- {
+		switch all[i].Type {
+		case conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult, conversation.Reasoning:
+			return all[:i+1]
+		}
+	}
+	return nil
 }
 
 // compactPlan is what one compaction replaces: the first and last
@@ -472,14 +497,7 @@ func (m *Module) thresholdPlan(ctx context.Context, sessionID string, iteration 
 	}
 	p := keepLast(rounds, 1)
 	if iteration <= 2 && hasAssistant(p.items) {
-		all := flatten(rounds)
-		for len(all) > 0 {
-			if t := all[len(all)-1].Type; t == conversation.AssistantMessage || t == conversation.ToolCall || t == conversation.ToolResult || t == conversation.Reasoning {
-				break
-			}
-			all = all[:len(all)-1]
-		}
-		if len(all) > len(p.items) {
+		if all := answered(flatten(rounds)); len(all) > len(p.items) {
 			p.first = all
 		}
 	}
@@ -516,9 +534,18 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	ev := m.svc.Events()
 	rounds := Rounds(view)
 	var plan compactPlan
+	truncate := false
 	switch prompts := userPrompts(view); {
 	case len(rounds) >= 2:
 		plan = m.reactivePlan(cs, rounds, tl)
+		if !hasAssistant(plan.items) {
+			// One round behind the kept one, the starting prompt alone:
+			// the round goes too and only the new prompt, if there is
+			// one, stays (Claude Code 2.1.358, live, probes x2, x2h and
+			// x1t of 2026-12-30: "round ladder exhausted, last resort";
+			// the threshold gives up here instead, thresholdPlan).
+			plan, truncate = answeredPlan(rounds), true
+		}
 	case prompts <= 1:
 		// A single exchange cannot be compacted (Claude Code 2.1.353's
 		// own error text for it, by how much of the request the
@@ -540,12 +567,12 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	if pre != nil && pre.through <= plan.through {
 		// A background summary ready now covers the oldest rounds: it is
 		// used, what follows it kept.
-		plan = compactPlan{from: pre.from, through: pre.through, items: pre.items}
+		plan, truncate = compactPlan{from: pre.from, through: pre.through, items: pre.items}, false
 	} else if pre != nil {
 		m.recordDropped(cs.SessionID, pre)
 		pre = nil
 	}
-	if !substantive(plan.items) || !worthSummarizing(plan.items, rounds) {
+	if !substantive(plan.items) {
 		return false
 	}
 	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
@@ -554,7 +581,7 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	})
 	c := Compaction{
 		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: tl.Actual, TokensEstimated: tl.Actual == 0,
-		Automatic: true, Scope: ScopeAll, Trigger: TriggerReactive, NoResume: cs.Iteration <= 1,
+		Automatic: true, Scope: ScopeAll, Trigger: TriggerReactive, NoResume: cs.Iteration <= 1, truncateStart: truncate,
 	}
 	if c.TokensBefore == 0 {
 		c.TokensBefore, _ = m.currentTokens(cs)

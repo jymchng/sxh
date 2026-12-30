@@ -498,6 +498,9 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 			fork := sreq
 			fork.Messages = p.Messages[:len(sreq.Messages)]
 			fork.PromptLast = !providers.DescribesSystemTurns(ctx, prov, model)
+			if c.truncateStart {
+				fork.Messages = truncatedStart(fork.Messages, p.UserContext)
+			}
 			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
 			m.shapeFork(ctx, sessionID, p.ProviderName, &r)
 			// In auto mode the summary request carries the safeguards
@@ -549,7 +552,46 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 	if lastErr == nil {
 		lastErr = errors.New("nothing to summarize")
 	}
-	return "", nil, nil, lastErr
+	return "", spent, nil, lastErr
+}
+
+// truncatedForRetry stands for the starting prompt in the summary
+// request of a compaction made because a request was refused as too
+// long, when one round only came before it: Claude Code 2.1.358 (live,
+// probes x2, x1t and kor of 2026-12-30) leaves the prompt and what was
+// told with it out, the date excepted.
+const truncatedForRetry = "[earlier conversation truncated for compaction retry]"
+
+// truncatedStart replaces what stands before the model's first message
+// with that text; the user context (the instruction files) stays. An
+// earlier summary is not left out: msgs is returned as it is.
+func truncatedStart(msgs []providers.Message, userContext []string) []providers.Message {
+	var kept, date []providers.ContentBlock
+	for i, m := range msgs {
+		if m.Role == providers.RoleAssistant {
+			if i == 0 {
+				return msgs
+			}
+			out := []providers.Message{{Role: providers.RoleUser, Blocks: append(kept, providers.TextBlock{Text: truncatedForRetry})}}
+			if len(date) > 0 {
+				out = append(out, providers.Message{Role: providers.RoleSystem, Blocks: date})
+			}
+			return append(out, msgs[i:]...)
+		}
+		for _, b := range m.Blocks {
+			tb, ok := b.(providers.TextBlock)
+			switch {
+			case !ok:
+			case strings.HasPrefix(tb.Text, summaryPreamble):
+				return msgs
+			case m.Role == providers.RoleUser && slices.Contains(userContext, tb.Text):
+				kept = append(kept, tb)
+			case m.Role == providers.RoleSystem && strings.HasPrefix(tb.Text, "Today's date is "):
+				date = []providers.ContentBlock{tb}
+			}
+		}
+	}
+	return msgs
 }
 
 // shapeFork gives a summary request that forks the conversation what
