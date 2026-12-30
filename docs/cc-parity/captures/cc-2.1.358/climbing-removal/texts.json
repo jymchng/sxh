@@ -1,0 +1,128 @@
+[
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "mkdir -p sub"
+  },
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rm -rf ../ws"
+  },
+  "claude_code": "Dangerous rm operation detected: '{dir}/ws'\n\nThis command would remove a workspace directory (the working directory, an additional working directory, or one of their parent directories). This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rm -rf ../ws/"
+  },
+  "claude_code": "Dangerous rm operation detected: '{dir}/ws'\n\nThis command would remove a workspace directory (the working directory, an additional working directory, or one of their parent directories). This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rmdir ."
+  },
+  "claude_code": "Dangerous rmdir operation detected: '{dir}/ws'\n\nThis command would remove a workspace directory (the working directory, an additional working directory, or one of their parent directories). This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rmdir ../home"
+  },
+  "claude_code": "Dangerous rmdir operation detected: '{dir}/home'\n\nThis command would remove a critical system directory. This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rmdir ~/"
+  },
+  "claude_code": "Dangerous rmdir operation detected: '{dir}/home/'\n\nThis command would remove a critical system directory. This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rmdir /usr"
+  },
+  "claude_code": "Dangerous rmdir operation detected: '/usr'\n\nThis command would remove a critical system directory. This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rmdir /"
+  },
+  "claude_code": "Dangerous rmdir operation detected: '/'\n\nThis command would remove a critical system directory. This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rmdir ../*"
+  },
+  "claude_code": "Dangerous rmdir operation detected: '{dir}/*'\n\nThis command's removal target cannot be statically resolved to a directory. This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rmdir ../nope/*"
+  },
+  "claude_code": "Dangerous rmdir operation detected: '{dir}/nope/*'\n\nThis command's removal target cannot be statically resolved to a directory. This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rmdir *"
+  },
+  "claude_code": "Dangerous rmdir operation detected: '{dir}/ws/*'\n\nThis command would remove a workspace directory (the working directory, an additional working directory, or one of their parent directories). This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd sub && rmdir .."
+  },
+  "claude_code": "Dangerous rmdir operation detected: '..'\n\nClaude Code can't follow the directory changes in this command, so it can't tell what that target would remove. This requires explicit approval and cannot be auto-allowed by permission rules.\n\nTo let the check see what would be removed, name the folder's whole path in the rmdir command, keep any wildcard, and leave out the cd."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "cd sub && rmdir ../nope/*"
+  },
+  "claude_code": "Dangerous rmdir operation detected: '../nope/*'\n\nClaude Code can't follow the directory changes in this command, so it can't tell what that target would remove. This requires explicit approval and cannot be auto-allowed by permission rules.\n\nTo let the check see what would be removed, name the folder's whole path in the rmdir command, keep any wildcard, and leave out the cd."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rmdir ~/*"
+  },
+  "claude_code": "Dangerous rmdir operation detected: '{dir}/home/*'\n\nThis command would remove a critical system directory. This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "(rmdir ~)"
+  },
+  "claude_code": "Dangerous rmdir operation detected: '{dir}/home'\n\nThis command would remove a critical system directory. This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rmdir ${HOME}/"
+  },
+  "claude_code": "Dangerous rmdir operation detected in `rmdir ${HOME}/`. The target '${HOME}/' is a shell variable expansion: when $HOME is unset or empty it becomes `/`, `/*` or a top-level path. This requires explicit approval and cannot be auto-allowed by permission rules.\n\nThis check does not fire on a target that cannot expand to the filesystem root: use a literal absolute path: $HOME is normally set, so a guard on it would not stop this rmdir."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "rmdir keep.txt ~"
+  },
+  "claude_code": "Dangerous rmdir operation detected: '{dir}/home'\n\nThis command would remove a critical system directory. This requires explicit approval and cannot be auto-allowed by permission rules."
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": "sudo rmdir ~"
+  },
+  "claude_code": "Exit code 1\nrmdir: failed to remove '{dir}/home': Directory not empty"
+ }
+]

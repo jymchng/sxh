@@ -1,0 +1,250 @@
+[
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rm -rf ../ws"
+  },
+  "description": "rm -rf ../ws",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rm operation on working directory or its ancestor: {dir}/ws",
+  "decision_reason_type": "safetyCheck",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0003",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rm -rf ../ws/"
+  },
+  "description": "rm -rf ../ws/",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rm operation on working directory or its ancestor: {dir}/ws",
+  "decision_reason_type": "safetyCheck",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0005",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rmdir ."
+  },
+  "description": "rmdir .",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on working directory or its ancestor: {dir}/ws",
+  "decision_reason_type": "safetyCheck",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0007",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rmdir ../home"
+  },
+  "description": "rmdir ../home",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on critical path: {dir}/home",
+  "decision_reason_type": "safetyCheck",
+  "decision_reason_code": "wide_removal",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0009",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rmdir ~/"
+  },
+  "description": "rmdir ~/",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on critical path: {dir}/home/",
+  "decision_reason_type": "safetyCheck",
+  "decision_reason_code": "wide_removal",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0011",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rmdir /usr"
+  },
+  "description": "rmdir /usr",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on critical path: /usr",
+  "decision_reason_type": "safetyCheck",
+  "decision_reason_code": "wide_removal",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0013",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rmdir /"
+  },
+  "description": "rmdir /",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on critical path: /",
+  "decision_reason_type": "safetyCheck",
+  "decision_reason_code": "wide_removal",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0015",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rmdir ../*"
+  },
+  "description": "rmdir ../*",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on statically-unresolvable target: {dir}/*",
+  "decision_reason_type": "safetyCheck",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0017",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rmdir ../nope/*"
+  },
+  "description": "rmdir ../nope/*",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on statically-unresolvable target: {dir}/nope/*",
+  "decision_reason_type": "safetyCheck",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0019",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rmdir *"
+  },
+  "description": "rmdir *",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on working directory or its ancestor: {dir}/ws/*",
+  "decision_reason_type": "safetyCheck",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0021",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "cd sub && rmdir .."
+  },
+  "description": "cd sub && rmdir ..",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on '..': Claude Code can't follow the directory changes in this command, so it can't tell what that would remove",
+  "decision_reason_type": "safetyCheck",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0023",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "cd sub && rmdir ../nope/*"
+  },
+  "description": "cd sub && rmdir ../nope/*",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on '../nope/*': Claude Code can't follow the directory changes in this command, so it can't tell what that would remove",
+  "decision_reason_type": "safetyCheck",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0025",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rmdir ~/*"
+  },
+  "description": "rmdir ~/*",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on critical path: {dir}/home/*",
+  "decision_reason_type": "safetyCheck",
+  "decision_reason_code": "wide_removal",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0027",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "(rmdir ~)"
+  },
+  "description": "(rmdir ~)",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on critical path: {dir}/home",
+  "decision_reason_type": "safetyCheck",
+  "decision_reason_code": "wide_removal",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0029",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rmdir ${HOME}/"
+  },
+  "description": "rmdir ${HOME}/",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on possibly-empty variable path: ${HOME}/ in `rmdir ${HOME}/` (use a literal path: $HOME is normally set, so a guard would not stop this)",
+  "decision_reason_type": "safetyCheck",
+  "decision_reason_code": "wide_removal",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0031",
+  "suppress_always_allow_rule": true
+ },
+ {
+  "subtype": "can_use_tool",
+  "tool_name": "Bash",
+  "display_name": "Bash",
+  "input": {
+   "command": "rmdir keep.txt ~"
+  },
+  "description": "rmdir keep.txt ~",
+  "permission_suggestions": [],
+  "decision_reason": "Dangerous rmdir operation on critical path: {dir}/home",
+  "decision_reason_type": "safetyCheck",
+  "decision_reason_code": "wide_removal",
+  "classifier_approvable": false,
+  "tool_use_id": "toolu_stub0033",
+  "suppress_always_allow_rule": true
+ }
+]

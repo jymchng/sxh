@@ -40,6 +40,18 @@ func removalBase(segs [][]string, root, cwd, home string) string {
 	return base
 }
 
+// movesUnfollowed reports a change of directory removalBase does not
+// follow, after the last one it does.
+func movesUnfollowed(segs [][]string) bool {
+	moved := false
+	for _, seg := range segs {
+		if len(seg) > 0 && oneOf(seg[0], "cd", "pushd", "popd") {
+			moved = !(seg[0] == "cd" && len(seg) == 2 && (path.IsAbs(seg[1]) || seg[1] == "." || seg[1] == "~" || strings.HasPrefix(seg[1], "~/")))
+		}
+	}
+	return moved
+}
+
 // climbingTarget is criticalTarget for a relative path that leaves base,
 // the directory it is worked out from.
 func climbingTarget(arg, home string, dirs []string, base string) string {

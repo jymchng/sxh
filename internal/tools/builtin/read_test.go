@@ -65,7 +65,7 @@ func TestReadFileTextLikeClaudeCode(t *testing.T) {
 		{`{"path":"three.txt","offset":2999}`, "2999\tx\n3000\tx\n3001\t", false},
 		{`{"path":"sub"}`, fmt.Sprintf("EISDIR: illegal operation on a directory, read '%s'", filepath.Join(root, "sub")), true},
 		{`{"path":"missing.txt"}`, fmt.Sprintf("File does not exist. Note: your current working directory is %s.", root), true},
-		{`{"path":"short.md"}`, fmt.Sprintf("File does not exist. Note: your current working directory is %s. Did you mean short.txt?", root), true},
+		{`{"path":"short.md"}`, fmt.Sprintf("File does not exist. Note: your current working directory is %s. Did you mean %s/short.txt?", root, root), true},
 		{`{"path":"bin.dat"}`, "This tool cannot read binary files. The file appears to be a binary .dat file. Use a skill for this file type if one is available, or a shell command or script that can read the format.", true},
 		{`{"path":"noext"}`, "1\t \x01\x02abc\uFFFD\n\n[This file has NUL bytes in its first 8 KB: binary data, UTF-32, UTF-16 without a byte-order mark, or text with embedded NULs. Edit and Write will refuse it: to change it, use a shell command that keeps its encoding and other bytes, or ask the user whether to convert it to UTF-8 or repair it.]", false},
 		// Claude Code 2.1.348 (D348-42; probe of 2.1.351): UTF-16LE

@@ -27,6 +27,8 @@ func TestRemovalWarning(t *testing.T) {
 		"rm -rf ./*":                           "Dangerous rm operation on working directory or its ancestor: /work/proj/sub/*",
 		"rm -rf /work/proj":                    "Dangerous rm operation on working directory or its ancestor: /work/proj",
 		"rm -rf /work/proj/":                   "Dangerous rm operation on working directory or its ancestor: /work/proj/",
+		"rm -rf ../x/*":                        "Dangerous rm operation on statically-unresolvable target: /work/proj/x/*",
+		"cd a && rm -rf ..":                    "Dangerous rm operation on '..': sxh can't follow the directory changes in this command, so it can't tell what that would remove",
 		"rm -rf build":                         "",
 		"rm -rf /home/u/notes":                 "",
 		"echo rm -rf /":                        "",

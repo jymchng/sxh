@@ -1,0 +1,182 @@
+[
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "{{ws}}/src/app.go",
+   "content": "x\n"
+  },
+  "claude_code": "File created successfully at: {dir}/ws/src/app.go (file state is current in your context — no need to Read it back)"
+ },
+ {
+  "tool": "Read",
+  "input": {
+   "file_path": "{{ws}}/src/app.g"
+  },
+  "claude_code": "File does not exist. Note: your current working directory is {dir}/ws. Did you mean {dir}/ws/src/app.go?"
+ },
+ {
+  "tool": "Read",
+  "input": {
+   "file_path": "{{ws}}/src/app.py"
+  },
+  "claude_code": "File does not exist. Note: your current working directory is {dir}/ws. Did you mean {dir}/ws/src/app.go?"
+ },
+ {
+  "tool": "Read",
+  "input": {
+   "file_path": "{{ws}}/app.go"
+  },
+  "claude_code": "File does not exist. Note: your current working directory is {dir}/ws."
+ },
+ {
+  "tool": "Read",
+  "input": {
+   "file_path": "{{ws}}/sr/app.go"
+  },
+  "claude_code": "File does not exist. Note: your current working directory is {dir}/ws."
+ },
+ {
+  "tool": "Read",
+  "input": {
+   "file_path": "src/app.py"
+  },
+  "claude_code": "File does not exist. Note: your current working directory is {dir}/ws. Did you mean {dir}/ws/src/app.go?"
+ },
+ {
+  "tool": "Edit",
+  "input": {
+   "file_path": "{{ws}}/src/app.py",
+   "old_string": "x",
+   "new_string": "y"
+  },
+  "claude_code": "<tool_use_error>File does not exist. Note: your current working directory is {dir}/ws. Did you mean {dir}/ws/src/app.go?</tool_use_error>"
+ },
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "{{ws}}/e.txt",
+   "content": ""
+  },
+  "claude_code": "File created successfully at: {dir}/ws/e.txt (file state is current in your context — no need to Read it back)"
+ },
+ {
+  "tool": "Edit",
+  "input": {
+   "file_path": "{{ws}}/e.txt",
+   "old_string": "",
+   "new_string": "new\n"
+  },
+  "claude_code": "The file {dir}/ws/e.txt has been updated successfully. (file state is current in your context — no need to Read it back)"
+ },
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "{{ws}}/e2.txt",
+   "content": ""
+  },
+  "claude_code": "File created successfully at: {dir}/ws/e2.txt (file state is current in your context — no need to Read it back)"
+ },
+ {
+  "tool": "Read",
+  "input": {
+   "file_path": "{{ws}}/e2.txt"
+  },
+  "claude_code": "<system-reminder>Warning: the file exists but the contents are empty.</system-reminder>"
+ },
+ {
+  "tool": "Edit",
+  "input": {
+   "file_path": "{{ws}}/e2.txt",
+   "old_string": "",
+   "new_string": "new\n"
+  },
+  "claude_code": "The file {dir}/ws/e2.txt has been updated successfully. (file state is current in your context — no need to Read it back)"
+ },
+ {
+  "tool": "Edit",
+  "input": {
+   "file_path": "{{ws}}/e2.txt",
+   "old_string": "new",
+   "new_string": "old"
+  },
+  "claude_code": "The file {dir}/ws/e2.txt has been updated successfully. (file state is current in your context — no need to Read it back)"
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": ": > e3.txt"
+  },
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "tool": "Read",
+  "input": {
+   "file_path": "{{ws}}/e3.txt"
+  },
+  "claude_code": "<system-reminder>Warning: the file exists but the contents are empty.</system-reminder>"
+ },
+ {
+  "tool": "Write",
+  "input": {
+   "file_path": "{{ws}}/e3.txt",
+   "content": "a\n"
+  },
+  "claude_code": "File created successfully at: {dir}/ws/e3.txt (file state is current in your context — no need to Read it back)"
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": ": > e4.txt"
+  },
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "tool": "Read",
+  "input": {
+   "file_path": "{{ws}}/e4.txt"
+  },
+  "claude_code": "<system-reminder>Warning: the file exists but the contents are empty.</system-reminder>"
+ },
+ {
+  "tool": "Edit",
+  "input": {
+   "file_path": "{{ws}}/e4.txt",
+   "old_string": "",
+   "new_string": "q\n"
+  },
+  "claude_code": "The file {dir}/ws/e4.txt has been updated successfully. (file state is current in your context — no need to Read it back)"
+ },
+ {
+  "tool": "Bash",
+  "input": {
+   "command": ": > e5.txt"
+  },
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "tool": "Edit",
+  "input": {
+   "file_path": "{{ws}}/e5.txt",
+   "old_string": "",
+   "new_string": "q\n"
+  },
+  "claude_code": "The file {dir}/ws/e5.txt has been updated successfully."
+ },
+ {
+  "tool": "Read",
+  "input": {
+   "file_path": "{{ws}}/src/app.go",
+   "offset": 50
+  },
+  "claude_code": "<system-reminder>Warning: the file exists but is shorter than the provided offset (50). The file has 2 lines.</system-reminder>"
+ },
+ {
+  "tool": "Edit",
+  "input": {
+   "file_path": "{{ws}}/src/app.go",
+   "old_string": "x",
+   "new_string": "y"
+  },
+  "claude_code": "The file {dir}/ws/src/app.go has been updated successfully."
+ }
+]

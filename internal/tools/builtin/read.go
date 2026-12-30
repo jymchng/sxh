@@ -276,9 +276,12 @@ func (r *reader) read(st os.FileInfo) (tools.Result, error) {
 
 // notFound is Claude Code's text for a missing file, with its guess at
 // the file meant.
-func (t *readFile) notFound(abs string) string {
-	msg := fmt.Sprintf("File does not exist. Note: your current working directory is %s.", t.ws.Root())
-	if s := underCwd(t.ws.Root(), abs); s != "" {
+func (t *readFile) notFound(abs string) string { return missingFile(t.ws.Root(), abs) }
+
+// missingFile is the text of Read and Edit for a missing file.
+func missingFile(cwd, abs string) string {
+	msg := fmt.Sprintf("File does not exist. Note: your current working directory is %s.", cwd)
+	if s := underCwd(cwd, abs); s != "" {
 		msg += " Did you mean " + s + "?"
 	} else if s := similarFile(abs); s != "" {
 		msg += " Did you mean " + s + "?"
@@ -291,7 +294,7 @@ func (t *readFile) notFound(abs string) string {
 var similarExt = regexp.MustCompile(`^(\.[\p{L}\p{N}_+~#-]{1,32})?$`)
 
 // similarFile names a file of the same folder with the same name and
-// another extension (Claude Code's findSimilarFile).
+// another extension, by its whole path (Claude Code 2.1.358, live).
 func similarFile(abs string) string {
 	dir, base := filepath.Split(abs)
 	stem := strings.TrimSuffix(base, filepath.Ext(base))
@@ -303,7 +306,7 @@ func similarFile(abs string) string {
 		n := e.Name()
 		ext := filepath.Ext(n)
 		if strings.HasPrefix(n, stem) && similarExt.MatchString(ext) && strings.TrimSuffix(n, ext) == stem && filepath.Join(dir, n) != abs {
-			return n
+			return filepath.Join(dir, n)
 		}
 	}
 	return ""

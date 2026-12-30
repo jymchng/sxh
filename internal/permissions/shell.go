@@ -922,18 +922,31 @@ const (
 // criticalRemoval is CriticalRemoval with the shell's working directory
 // (cwd, "" = root) and the kind of the target.
 func criticalRemoval(cmd, root, cwd, home string) (arg, kind string) {
-	_, arg, kind = criticalRemovalBy(cmd, root, cwd, home)
-	return arg, kind
+	r := findRemoval(cmd, root, cwd, home)
+	return r.arg, r.kind
 }
 
-// criticalRemovalBy is criticalRemoval with the program that removes
-// (rm or rmdir).
-func criticalRemovalBy(cmd, root, cwd, home string) (prog, arg, kind string) {
+// removal is a removal that always asks.
+type removal struct {
+	prog string // rm or rmdir
+	arg  string // the operand as written
+	kind string
+	// abs is the operand made absolute: "~" and $HOME are the home
+	// folder, a relative path starts at the folder it is worked out
+	// from; a trailing wildcard stays.
+	abs string
+	// unfollowed: a relative cd stands before a path that climbs, so
+	// where it leads is not known. everything: it climbs and ends in /*.
+	unfollowed, everything bool
+}
+
+// findRemoval finds the first critical removal of cmd (kind "" for none).
+func findRemoval(cmd, root, cwd, home string) removal {
 	// A command that cannot be read to its end comes first: nothing
 	// below can be trusted about it.
 	unArg, unKind := uncheckedRemoval(cmd)
 	if unKind == removalUnread || unKind == removalUnreadRm {
-		return "rm", unArg, unKind
+		return removal{prog: "rm", arg: unArg, kind: unKind}
 	}
 	root = filepath.Clean(root)
 	if cwd != "" {
@@ -949,7 +962,8 @@ func criticalRemovalBy(cmd, root, cwd, home string) (prog, arg, kind string) {
 		if len(argv) < 2 || !oneOf(argv[0], "rm", "rmdir") {
 			continue
 		}
-		base := removalBase(segs[:min(i, len(segs))], root, cwd, home)
+		before := segs[:min(i, len(segs))]
+		base := removalBase(before, root, cwd, home)
 		flags := true
 		for _, a := range argv[1:] {
 			if flags && a == "--" {
@@ -960,76 +974,99 @@ func criticalRemovalBy(cmd, root, cwd, home string) (prog, arg, kind string) {
 				continue
 			}
 			if k := criticalTarget(a, home, dirs, base); k != "" {
-				return argv[0], a, k
+				r := removal{prog: argv[0], arg: a, kind: k}
+				if climbs := strings.HasPrefix(path.Clean(a), "../") || path.Clean(a) == ".."; climbs {
+					last := a[strings.LastIndexByte(a, '/')+1:]
+					r.unfollowed = movesUnfollowed(before)
+					r.everything = last == "*" || last == ".*"
+				}
+				r.abs = absOperand(a, base, home)
+				return r
 			}
 		}
 	}
 	if unKind != "" {
-		return "rm", unArg, unKind
+		return removal{prog: "rm", arg: unArg, kind: unKind}
 	}
-	return "", "", ""
+	return removal{}
+}
+
+// absOperand is the operand of a removal made absolute (removal.abs).
+func absOperand(arg, base, home string) string {
+	t := arg
+	for _, v := range []struct{ name, dir string }{{"$PWD", base}, {"${PWD}", base}, {"~", home}, {"$HOME", home}, {"${HOME}", home}} {
+		if rest, ok := strings.CutPrefix(t, v.name); ok && v.dir != "" && (rest == "" || rest[0] == '/') {
+			t = strings.TrimSuffix(v.dir, "/") + rest
+			break
+		}
+	}
+	relative := !strings.HasPrefix(t, "/")
+	if relative {
+		t = strings.TrimSuffix(base, "/") + "/" + t
+	}
+	abs := path.Clean(filepath.ToSlash(t))
+	if strings.HasSuffix(t, "/") && abs != "/" && !relative {
+		abs += "/"
+	}
+	return abs
 }
 
 // RemovalWarning is the warning line of the prompt that confirms a
-// critical removal, as Claude Code 2.1.353 words it (live, the
-// decision_reason of can_use_tool, 2026-12-20):
+// critical removal, as Claude Code 2.1.353 and 2.1.358 word it (live, the
+// decision_reason of can_use_tool, 2026-12-20 and 2026-12-30):
 //
 //	Dangerous rm operation on critical path: /home/u/
 //	Dangerous rmdir operation on critical path: /
 //	Dangerous rm operation on working directory or its ancestor: /work/proj/*
+//	Dangerous rm operation on statically-unresolvable target: /work/x/*
+//	Dangerous rm operation on '..': sxh can't follow the directory changes …
 //
-// The path is the argument made absolute: "~" and $HOME are the home
-// folder, a relative path starts at the shell's directory, and a
-// trailing slash or wildcard stays. "" when cmd removes no critical
-// path.
+// "" when cmd removes no critical path.
 func RemovalWarning(cmd, root, cwd, home string) string {
-	prog, arg, kind := criticalRemovalBy(cmd, root, cwd, home)
-	switch kind {
-	case "":
-		return ""
-	case removalSubst:
-		return removalSubstWarning
-	case removalUnread:
-		return removalUnreadWarning
-	case removalUnreadRm:
-		return removalUnreadRmWarn
-	}
-	if cwd == "" {
-		cwd = root
-	}
-	t := arg
+	r := findRemoval(cmd, root, cwd, home)
+	head := "Dangerous " + r.prog + " operation on "
 	switch {
-	case t == "$PWD" || t == "${PWD}":
-		t = cwd
-	case t == "~" || t == "$HOME" || t == "${HOME}":
-		t = home
-	case strings.HasPrefix(t, "~/"):
-		t = strings.TrimSuffix(home, "/") + t[1:]
-	case strings.HasPrefix(t, "$HOME/"):
-		t = strings.TrimSuffix(home, "/") + t[len("$HOME"):]
-	case strings.HasPrefix(t, "${HOME}/"):
-		t = strings.TrimSuffix(home, "/") + t[len("${HOME}"):]
+	case r.kind == "":
+		return ""
+	case r.kind == removalSubst:
+		return removalSubstWarning
+	case r.kind == removalUnread:
+		return removalUnreadWarning
+	case r.kind == removalUnreadRm:
+		return removalUnreadRmWarn
+	case r.unfollowed:
+		return head + "'" + r.arg + "': sxh can't follow the directory changes in this command, so it can't tell what that would remove"
+	case r.everything:
+		return head + "statically-unresolvable target: " + r.abs
+	case r.kind == removalWorkDir:
+		return head + "working directory or its ancestor: " + r.abs
 	}
-	if t == "" {
-		t = arg
+	return head + "critical path: " + r.abs
+}
+
+// text is Claude Code 2.1.358's refusal of the removal (live, -p,
+// 2026-12-30).
+func (r removal) text() string {
+	const approval = " This requires explicit approval and cannot be auto-allowed by permission rules."
+	head := "Dangerous " + r.prog + " operation detected: '"
+	switch {
+	case r.kind == "":
+		return ""
+	case r.kind == removalSubst:
+		return removalSubstText
+	case r.kind == removalUnread:
+		return removalUnreadText
+	case r.kind == removalUnreadRm:
+		return removalUnreadRmText
+	case r.unfollowed:
+		return head + r.arg + "'\n\nsxh can't follow the directory changes in this command, so it can't tell what that target would remove." + approval +
+			"\n\nTo let the check see what would be removed, name the folder's whole path in the " + r.prog + " command, keep any wildcard, and leave out the cd."
+	case r.everything:
+		return head + r.abs + "'\n\nThis command's removal target cannot be statically resolved to a directory." + approval
+	case r.kind == removalWorkDir:
+		return head + r.abs + "'\n\nThis command would remove a workspace directory (the working directory, an additional working directory, or one of their parent directories)." + approval
 	}
-	if !strings.HasPrefix(t, "/") {
-		if strings.HasPrefix(path.Clean(t), "../") {
-			if base := removalBase(removalSegments(cmd, 0), root, cwd, home); base != "" {
-				cwd = base
-			}
-		}
-		t = strings.TrimSuffix(cwd, "/") + "/" + t
-	}
-	abs := path.Clean(filepath.ToSlash(t))
-	if strings.HasSuffix(t, "/") && abs != "/" {
-		abs += "/"
-	}
-	what := "critical path"
-	if kind == removalWorkDir {
-		what = "working directory or its ancestor"
-	}
-	return "Dangerous " + prog + " operation on " + what + ": " + abs
+	return head + r.abs + "'\n\nThis command would remove a critical system directory." + approval
 }
 
 // above reports whether dir is p or one of p's parents.

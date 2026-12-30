@@ -37,3 +37,11 @@ Second round, the same day and setup, one result a command:
 `run` in the last line of "cd .. && rmdir *" is Claude Code's general
 refusal of several operations, not its check of removals. Not probed:
 targets that are an unset variable and a slash (`$X/`).
+
+Third round, in a run folder outside any `.claude` folder (below one,
+Claude Code calls every file sensitive), default mode with `Bash` allowed:
+
+- `texts.json`: the refusals of critical removals under `-p`.
+- `asks.json`: the `can_use_tool` requests for the same commands in SDK
+  mode, each denied.
+- `files.json`: empty files and similar names (acceptEdits).

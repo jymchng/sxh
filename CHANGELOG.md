@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.134 — 2026-12-30 — clearer refusals of dangerous removals
+
+- When sxh stops an `rm` of the project, your home folder or a top-level folder, it names the folder and says why, in Claude Code 2.1.358's words.
+- SDK hosts and `-p --output-format stream-json` get that reason too (`decision_reason` and the fields beside it), which was missing.
+- Read and Edit of a missing file suggest a similar file by its full path; Edit made no suggestion before.
+- Edit of an empty file that was just written or read says that its state is current, and Write over an empty file says "created".
+
 ## v0.1.133 — 2026-12-30 — removals and folders in Bash as in Claude Code 2.1.358
 
 - **sxh now asks before removals it used to miss in bypass mode.** Removing your home folder, the project or a top-level folder asks also inside `( … )`, `{ …; }`, `if … then`, `$(…)` and `<(…)`, after `A=1`, and behind `env`, `bash -c` and `/bin/rm`.

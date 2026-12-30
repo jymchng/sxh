@@ -245,7 +245,7 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 			err = errors.New(msg)
 		}
 	}
-	existed := false
+	existed, wasEmpty := false, false
 	var before []byte
 	var beforeEnc textFileEnc // how the file before stored its text
 	if err == nil {
@@ -257,6 +257,7 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 			// read, or that is not UTF-8 text, is left alone; a
 			// byte-order mark and UTF-16LE are kept (textfile.go).
 			raw, rerr := os.ReadFile(loc.Real)
+			wasEmpty = rerr == nil && len(raw) == 0
 			if rerr != nil {
 				if msg, ok := nodeFileError(rerr, "open", loc.Abs); ok {
 					return tools.Result{Output: msg, IsError: true}, nil
@@ -286,7 +287,7 @@ func (t *writeFile) Execute(ctx context.Context, input json.RawMessage) (tools.R
 	recordRead(cc.SessionID, loc.Real, []byte(a.Content), 0, 0, false)
 	noteVia(cc.SessionID, loc.Real, loc.Abs)
 	out := fmt.Sprintf(writeCreated, a.Path)
-	if existed {
+	if existed && !wasEmpty { // an empty file is "created" (2.1.358, live)
 		out = fmt.Sprintf(fileUpdated, a.Path)
 	}
 	if cc.UserModified {
@@ -360,12 +361,11 @@ func (t *editFile) Definition() tools.Definition {
 
 // Claude Code's Edit refusals (2.1.336, word for word).
 const (
-	errEditNoChange    = "No changes to make: old_string and new_string are exactly the same."
-	errEditNotFound    = "String to replace not found in file.\nString: %s"
-	errEditRepeated    = "Found %d matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true. To replace only one occurrence, please provide more context to uniquely identify the instance.\nString: %s"
-	errEditFileExists  = "Cannot create new file - file already exists."
-	errEditFileMissing = "File does not exist. Note: your current working directory is %s."
-	errEditNotebook    = "File is a Jupyter Notebook. Use the NotebookEdit to edit this file."
+	errEditNoChange   = "No changes to make: old_string and new_string are exactly the same."
+	errEditNotFound   = "String to replace not found in file.\nString: %s"
+	errEditRepeated   = "Found %d matches of the string to replace, but replace_all is false. To replace all occurrences, set replace_all to true. To replace only one occurrence, please provide more context to uniquely identify the instance.\nString: %s"
+	errEditFileExists = "Cannot create new file - file already exists."
+	errEditNotebook   = "File is a Jupyter Notebook. Use the NotebookEdit to edit this file."
 )
 
 type editArgs struct {
@@ -444,7 +444,7 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 			return p, err.Error()
 		}
 		if a.OldString != "" {
-			return p, fmt.Sprintf(errEditFileMissing, t.ws.Root())
+			return p, missingFile(t.ws.Root(), loc.Abs)
 		}
 		return p, ""
 	}
@@ -474,8 +474,10 @@ func (t *editFile) plan(ctx context.Context, loc workspace.Location, a editArgs)
 		// seen (Claude Code 2.1.358, live, parity run oddedit step 31:
 		// contentNotInModelContext, nearbyLines "").
 		if cc, _ := tools.CallFrom(ctx); cc.SessionID != "" {
-			if _, ok := lastReadVia(cc.SessionID, loc.Real, loc.Abs); !ok {
+			if r, ok := lastReadVia(cc.SessionID, loc.Real, loc.Abs); !ok || r.unseen || r.loaded {
 				p.unseen = true
+			} else {
+				p.current = true // written or read before (live, OWN-139)
 			}
 		}
 		return p, ""

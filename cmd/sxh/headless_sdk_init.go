@@ -667,6 +667,12 @@ type approvalDetail struct {
 	About *struct {
 		Name string `json:"name"`
 	} `json:"about"`
+	Reason string `json:"reason"`
+}
+
+// removalAsk reports the prompt of a critical removal by its warning line.
+func removalAsk(tool, reason string) bool {
+	return tool == "Bash" && (strings.HasPrefix(reason, "Dangerous rm operation ") || strings.HasPrefix(reason, "Dangerous rmdir operation "))
 }
 
 func (c *sdkCtl) askTool(ctx context.Context, a state.Approval, name string, input json.RawMessage, toolUseID string) {
@@ -724,6 +730,21 @@ func (c *sdkCtl) askTool(ctx context.Context, a state.Approval, name string, inp
 			// server, outside plan mode (Claude Code 2.1.351, parity
 			// scenarios sdk/mcp, sdk/listchanged and sdk/manifests).
 			req["server_policy_ask_only"] = true
+		}
+		if removalAsk(name, det.Reason) {
+			// Claude Code 2.1.358 (live, OWN-139): why a removal of a
+			// critical path asks, and that no rule answers for it.
+			delete(req, "blocked_path")
+			req["decision_reason"] = det.Reason
+			req["decision_reason_type"] = "safetyCheck"
+			if strings.Contains(det.Reason, " operation on critical path: ") {
+				req["decision_reason_code"] = "wide_removal"
+			}
+			req["classifier_approvable"] = false
+			req["suppress_always_allow_rule"] = true
+			if _, ok := req["description"]; !ok {
+				req["description"] = in["command"]
+			}
 		}
 		req["tool_use_id"] = toolUseID
 	}

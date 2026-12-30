@@ -87,7 +87,7 @@ func TestUncheckedRemovals(t *testing.T) {
 			t.Errorf("%q: %q, want %q", cmd, kind, want)
 		}
 		query := q(ModeDefault, "Bash", shellFx, cmd)
-		if got := criticalFloor(query); got != criticalText(want) || got == "" {
+		if got := criticalFloor(query); got != (removal{kind: want}).text() || got == "" {
 			t.Errorf("%q: floor %q", cmd, got)
 		}
 	}
@@ -96,8 +96,8 @@ func TestUncheckedRemovals(t *testing.T) {
 		removalUnread:   "sxh can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. This requires explicit approval. A command that deletes nothing can be sent again",
 		removalUnreadRm: "This command could not be checked for dangerous rm operations: the shell may read it differently than it was parsed. This requires explicit approval.",
 	} {
-		if !strings.HasPrefix(criticalText(kind), start) {
-			t.Errorf("%s: text %q", kind, criticalText(kind))
+		if !strings.HasPrefix((removal{kind: kind}).text(), start) {
+			t.Errorf("%s: text %q", kind, (removal{kind: kind}).text())
 		}
 	}
 	// The prompt's warning line (the decision_reason of can_use_tool).

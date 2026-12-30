@@ -2141,6 +2141,26 @@ func ccSafetyWarning(message string) string {
 	case strings.HasPrefix(message, "This command could not be checked for dangerous rm operations: "):
 		return "Dangerous rm operation not ruled out — the shell may read this command differently than it was parsed"
 	}
+	// The removal of a critical path (OWN-139, live, 2026-12-30).
+	for _, prog := range []string{"rm", "rmdir"} {
+		rest, ok := strings.CutPrefix(message, "Dangerous "+prog+" operation detected: '")
+		if !ok {
+			continue
+		}
+		on := "Dangerous " + prog + " operation on "
+		for _, k := range []struct{ says, warns string }{
+			{"'\n\nThis command would remove a workspace directory (", "working directory or its ancestor: "},
+			{"'\n\nThis command would remove a critical system directory. ", "critical path: "},
+			{"'\n\nThis command's removal target cannot be statically resolved to a directory. ", "statically-unresolvable target: "},
+		} {
+			if p, _, ok := strings.Cut(rest, k.says); ok {
+				return on + k.warns + p
+			}
+		}
+		if arg, _, ok := strings.Cut(rest, "'\n\nsxh can't follow the directory changes in this command, "); ok {
+			return on + "'" + arg + "': sxh can't follow the directory changes in this command, so it can't tell what that would remove"
+		}
+	}
 	return ""
 }
 
