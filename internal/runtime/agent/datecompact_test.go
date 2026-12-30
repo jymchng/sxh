@@ -59,6 +59,26 @@ func TestDateAfterCompaction(t *testing.T) {
 	if got, want := roles(HistoryToMessagesWith(prompted, mappers)), "user:summary | assistant:kept | user:next | system:Today's date is 2026-12-29."; got != want {
 		t.Errorf("with a prompt:\n%s\nwant\n%s", got, want)
 	}
+	// After an automatic compaction it stands behind the summary with a
+	// prompt too (2.1.358, live, probes kow, kok, ksw and ksk of
+	// 2026-12-30), and the tokens left told with a prompt that was
+	// refused as too long go when they are told again (kor, ksr).
+	auto := []conversation.Item{
+		g.item(conversation.Compaction, map[string]any{"summary": "s", "automatic": true}),
+		g.item(conversation.AssistantMessage, map[string]any{"text": "kept"}),
+		g.item(conversation.UserMessage, map[string]any{"text": "next"}),
+		g.item(conversation.APISystem, map[string]any{"kind": "total_tokens_reminder", "text": "<total_tokens>15 tokens left</total_tokens>"}),
+		g.item(conversation.APISystem, map[string]any{"kind": "deferred_tools", "text": "The tools"}),
+		g.item(conversation.APISystem, map[string]any{"kind": "total_tokens_reminder", "text": "<total_tokens>15 tokens left</total_tokens>"}),
+		g.item(conversation.APISystem, map[string]any{"kind": "date", "text": "Today's date is 2026-12-29."}),
+		g.item(conversation.AssistantMessage, map[string]any{"text": "answer"}),
+		g.item(conversation.UserMessage, map[string]any{"text": "later"}),
+		g.item(conversation.APISystem, map[string]any{"kind": "total_tokens_reminder", "text": "<total_tokens>15 tokens left</total_tokens>"}),
+	}
+	moved := dateAfterCompaction(auto)
+	if ids, want := []string{moved[1].ID, moved[2].ID, moved[3].ID, moved[4].ID, moved[5].ID, moved[8].ID}, []string{auto[6].ID, auto[1].ID, auto[2].ID, auto[4].ID, auto[5].ID, auto[9].ID}; len(moved) != 9 || strings.Join(ids, " ") != strings.Join(want, " ") {
+		t.Errorf("after an automatic compaction: %d items %v, want %v", len(moved), ids, want)
+	}
 	// Right behind the summary already, and a changed date: as stored.
 	for _, items := range [][]conversation.Item{
 		{g.item(conversation.Compaction, map[string]any{"summary": "s"}),

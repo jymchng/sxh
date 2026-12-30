@@ -2,6 +2,7 @@ package providers
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -99,5 +100,57 @@ func TestSinkNested(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) || len(msgs[0].Blocks) != 1 {
 		t.Fatalf("got  %#v\nwant %#v", got, want)
+	}
+}
+
+// COMPACT-31 (Claude Code 2.1.358, live, claude-sonnet-4-6 and
+// claude-opus-5-6, probes ks* and ko* of 2026-12-30): where what is
+// told again after a compaction stands when a prompt follows it.
+func TestNoticesAfterACompactionBeforeAPrompt(t *testing.T) {
+	const date = "Today's date is 2026-12-30."
+	tokens, sum := "<total_tokens>15 tokens left</total_tokens>", summaryHead+" The summary."
+	user := func(s string) Message { return Message{Role: RoleUser, Blocks: []ContentBlock{TextBlock{Text: s}}} }
+	system := func(s ...string) Message {
+		m := Message{Role: RoleSystem}
+		for _, x := range s {
+			m.Blocks = append(m.Blocks, TextBlock{Text: x})
+		}
+		return m
+	}
+	kept := Message{Role: RoleAssistant, Blocks: []ContentBlock{TextBlock{Text: "kept"}}}
+	flat := func(msgs []Message) string {
+		var out []string
+		for _, m := range msgs {
+			var b []string
+			for _, x := range m.Blocks {
+				text := x.(TextBlock).Text
+				if isReminder(x) {
+					text = "R(" + strings.TrimSuffix(strings.TrimPrefix(strings.TrimSuffix(text, "\n"), reminderHead), reminderTail) + ")"
+				}
+				text = strings.NewReplacer(date, "date", tokens, "tokens", sum, "summary").Replace(text)
+				b = append(b, text)
+			}
+			out = append(out, string(m.Role)+": "+strings.Join(b, ", "))
+		}
+		return strings.Join(out, " | ")
+	}
+	for name, c := range map[string]struct {
+		msgs           []Message
+		legacy, system string
+	}{
+		"automatic, nothing kept": {[]Message{user(sum), system(date), user("next"), system("tools", "env", tokens)},
+			"user: R(date), R(tokens), R(tools), R(env), summary, next", "user: summary | user: next | system: date, tools, env, tokens"},
+		"automatic, a round kept": {[]Message{user(sum), system(date), kept, user("next"), system("tools", "env", tokens)},
+			"user: R(date), summary | assistant: kept | user: R(tokens), R(tools), R(env), next",
+			"user: summary | system: date | assistant: kept | user: next | system: tools, env, tokens"},
+		"asked for": {[]Message{user(sum), user("record"), user("next"), system("tools", "env", tokens, date)},
+			"user: R(tools), R(env), R(tokens), R(date), summary, record, next", "user: summary | user: record | user: next | system: tools, env, tokens, date"},
+	} {
+		if got := flat(LegacyReminders(c.msgs)); got != c.legacy {
+			t.Errorf("%s, reminders:\n%s\nwant\n%s", name, got, c.legacy)
+		}
+		if got := flat(PlaceSystemMessages(c.msgs)); got != c.system {
+			t.Errorf("%s, system messages:\n%s\nwant\n%s", name, got, c.system)
+		}
 	}
 }
