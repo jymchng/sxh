@@ -65,6 +65,10 @@ These rules apply to every human or AI contributor, including subagents.
   (`git push origin dev:main`, always a fast-forward) when a commit is
   to be checked by `ci` and released. While `main`'s `ci` runs, commits
   go to `dev` only.
+- **Always release finished work without asking the owner** (owner
+  instructions, 2026-12-25 and 2026-12-30): once it is on `dev` and the
+  local checks pass, the integration owner goes through the steps below
+  to a published release and reports it, never asking "shall I release?".
 - For every merge into `main`, the integration owner must:
   1. Increment the project version, keeping `VERSION` and the default in
      `internal/version/version.go` in sync. Use the next appropriate semantic

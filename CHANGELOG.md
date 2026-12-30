@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.132 — 2026-12-30 — `rm -rf ../folder` in bypass mode as in Claude Code
 
 - **Bypass mode: `rm -rf ../some-folder` runs without asking, as in Claude Code.** sxh works out where a path with `../` leads. It still asks when that is the project, a folder the project is in, your home folder or a top-level folder, for everything in a folder (`../x/*`), and when it can't tell. In other modes such a command follows your permission rules.
 
