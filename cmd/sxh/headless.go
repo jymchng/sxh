@@ -1129,6 +1129,13 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			wait.mcp[id] = t.desc
 		}
 	}
+	wait.owed = &owedNotices{}
+	if r.cc != nil {
+		if r.cc.owed == nil {
+			r.cc.owed = wait.owed
+		}
+		wait.owed = r.cc.owed
+	}
 	done := map[string]bool{}
 	results := 0
 	calls, cost := 0, 0.0
@@ -1303,6 +1310,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					}
 				}
 				wait.noteMCP(e)
+				wait.owed.note(s, e)
 				if !bgStarted && startsBackground(s, e) {
 					bgStarted = true
 				}
@@ -1904,7 +1912,8 @@ func anyTrue(m map[string]bool) bool {
 }
 
 // bgWaitGrace is how long the run waits, once nothing of the session
-// runs, for the notification turn of the last background task.
+// runs, for the notification turn of the last background task when it
+// has not seen it yet (headless_owed.go).
 var bgWaitGrace = 2 * time.Second
 
 // bgWait is the run's wait for its session's background work after a
@@ -1928,6 +1937,9 @@ type bgWait struct {
 	// them and runs the turn of their notification (capture
 	// cc-2.1.353/mcp-autobg-print).
 	mcp map[string]string
+	// owed: the ended work whose notification is still to come
+	// (headless_owed.go).
+	owed *owedNotices
 }
 
 // noteMCP follows the MCP tasks of the session (mcp.task_started,
@@ -2130,7 +2142,8 @@ func withinDeadline(s *state.Session, now time.Time) bool {
 
 // over reports whether the wait is over: no background agent, command
 // or workflow of the session runs, no turn of it is queued or running, no wakeup of
-// a loop is due, and that has lasted bgWaitGrace.
+// a loop is due, and that has lasted bgWaitGrace, or no notification of
+// ended work is still to come.
 func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 	if !w.active {
 		return false
@@ -2147,6 +2160,9 @@ func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 		w.announce(items, wakeups)
 		w.quiet = time.Time{}
 		return false
+	}
+	if w.owed.settled() {
+		return true
 	}
 	if w.quiet.IsZero() {
 		w.quiet = time.Now()

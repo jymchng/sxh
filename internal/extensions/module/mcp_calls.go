@@ -67,7 +67,6 @@ const (
 // Input metadata of automatic inputs raised here (Services.EnqueueInput).
 const (
 	metaTrigger     = "trigger"
-	triggerMCPTask  = "mcp_task"
 	triggerMCPChan  = "mcp_channel"
 	metaMCPTaskID   = "mcp_task_id"
 	metaMCPServer   = "mcp_server"
@@ -778,7 +777,7 @@ func (m *Module) endTask(id string, r callOutcome, tool mcp.Tool) {
 	}
 	text := taskNotice(task, output, r.err)
 	if _, err := m.app.EnqueueInput(ctx, task.SessionID, text, application.SourceSystem, map[string]string{
-		metaTrigger: triggerMCPTask, metaMCPTaskID: task.ID, metaMCPServer: task.Server,
+		metaTrigger: application.TriggerMCPTask, metaMCPTaskID: task.ID, metaMCPServer: task.Server,
 	}); err != nil {
 		m.app.Logger().Warn("extensions: MCP task notice not delivered", "task", task.ID, "err", err)
 	}

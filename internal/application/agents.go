@@ -2084,6 +2084,10 @@ const MetaTrigger = "trigger"
 // notice in its parent session.
 const TriggerTaskNotification = "task_notification"
 
+// TriggerMCPTask is the MetaTrigger of the notice that an MCP call moved
+// to the background has ended (extensions module).
+const TriggerMCPTask = "mcp_task"
+
 // turnEnded reports a turn that will not run again: terminal, or
 // INTERRUPTED (which turn.Status.Terminal leaves out).
 func turnEnded(st turn.Status) bool { return st.Terminal() || st == turn.Interrupted }

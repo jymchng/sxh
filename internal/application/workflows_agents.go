@@ -208,7 +208,11 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 	}
 
 	cfg := map[string]string{}
-	for _, k := range []string{ConfigProvider, ConfigModel, ConfigEffort} {
+	// The entrypoint, as for any subagent (agents.go): a workflow's agent
+	// of a -p session is headless too. Its Bash text has no "You will be
+	// notified when it exits" and its requests say thinking.display
+	// "omitted" (Claude Code 2.1.358, live, parity run oddend/wf).
+	for _, k := range []string{ConfigProvider, ConfigModel, ConfigEffort, ConfigEntrypoint} {
 		if v := parent.Config[k]; v != "" {
 			cfg[k] = v
 		}

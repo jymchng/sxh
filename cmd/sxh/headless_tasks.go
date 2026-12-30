@@ -394,7 +394,7 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		// call's error), else "<server>/<tool> <status>"; a task the
 		// user stopped has no terminal summary, so its description.
 		task, notif := "completed", "completed"
-		summary := t.desc + " completed"
+		summary := t.desc // 2.1.358, live, parity run oddend/mcp ("… completed" in 2.1.337's bundle)
 		patch := map[string]any{"end_time": e.At().UnixMilli()}
 		switch p.Status {
 		case "failed":

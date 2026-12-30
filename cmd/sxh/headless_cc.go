@@ -123,6 +123,7 @@ type ccOut struct {
 	// beforeInit: the lines being written come before the init of the
 	// turn that has begun (ccMonitor).
 	beforeInit bool
+	owed       *owedNotices // the notifications still to come (headless_owed.go)
 	// bgEver: the run started background work (followIdle).
 	bgEver  bool
 	kidMsgs chan kidMsg
