@@ -10658,7 +10658,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "git -C \u003cws\u003e status --short"
+         "command": "echo leaving the worktree by a path of the shared checkout; git -C \u003cws\u003e status --short"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -11539,7 +11539,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "git -C \u003cws\u003e status --short"
+         "command": "echo leaving the worktree by a path of the shared checkout; git -C \u003cws\u003e status --short"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -11563,7 +11563,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
+         "command": "echo a folder kept in a variable, which is another worktree; D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -12444,7 +12444,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "git -C \u003cws\u003e status --short"
+         "command": "echo leaving the worktree by a path of the shared checkout; git -C \u003cws\u003e status --short"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -12468,7 +12468,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
+         "command": "echo a folder kept in a variable, which is another worktree; D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -12492,7 +12492,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "GIT_DIR=\u003cws\u003e/.git git status --short",
+         "command": "echo the repository named in the environment of the command; GIT_DIR=\u003cws\u003e/.git git status --short",
          "run_in_background": true
         },
         "name": "Bash",
@@ -13383,7 +13383,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "git -C \u003cws\u003e status --short"
+         "command": "echo leaving the worktree by a path of the shared checkout; git -C \u003cws\u003e status --short"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -13407,7 +13407,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
+         "command": "echo a folder kept in a variable, which is another worktree; D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -13431,7 +13431,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "GIT_DIR=\u003cws\u003e/.git git status --short",
+         "command": "echo the repository named in the environment of the command; GIT_DIR=\u003cws\u003e/.git git status --short",
          "run_in_background": true
         },
         "name": "Bash",
@@ -14341,7 +14341,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "git -C \u003cws\u003e status --short"
+         "command": "echo leaving the worktree by a path of the shared checkout; git -C \u003cws\u003e status --short"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -14365,7 +14365,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
+         "command": "echo a folder kept in a variable, which is another worktree; D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -14389,7 +14389,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "GIT_DIR=\u003cws\u003e/.git git status --short",
+         "command": "echo the repository named in the environment of the command; GIT_DIR=\u003cws\u003e/.git git status --short",
          "run_in_background": true
         },
         "name": "Bash",
@@ -15323,7 +15323,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "git -C \u003cws\u003e status --short"
+         "command": "echo leaving the worktree by a path of the shared checkout; git -C \u003cws\u003e status --short"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -15347,7 +15347,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
+         "command": "echo a folder kept in a variable, which is another worktree; D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -15371,7 +15371,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "GIT_DIR=\u003cws\u003e/.git git status --short",
+         "command": "echo the repository named in the environment of the command; GIT_DIR=\u003cws\u003e/.git git status --short",
          "run_in_background": true
         },
         "name": "Bash",
@@ -16329,7 +16329,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "git -C \u003cws\u003e status --short"
+         "command": "echo leaving the worktree by a path of the shared checkout; git -C \u003cws\u003e status --short"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -16353,7 +16353,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
+         "command": "echo a folder kept in a variable, which is another worktree; D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -16377,7 +16377,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "GIT_DIR=\u003cws\u003e/.git git status --short",
+         "command": "echo the repository named in the environment of the command; GIT_DIR=\u003cws\u003e/.git git status --short",
          "run_in_background": true
         },
         "name": "Bash",
@@ -17367,7 +17367,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "git -C \u003cws\u003e status --short"
+         "command": "echo leaving the worktree by a path of the shared checkout; git -C \u003cws\u003e status --short"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -17391,7 +17391,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
+         "command": "echo a folder kept in a variable, which is another worktree; D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
         },
         "name": "Bash",
         "type": "tool_use"
@@ -17415,7 +17415,7 @@
        {
         "id": "\u003ctoolu-id\u003e",
         "input": {
-         "command": "GIT_DIR=\u003cws\u003e/.git git status --short",
+         "command": "echo the repository named in the environment of the command; GIT_DIR=\u003cws\u003e/.git git status --short",
          "run_in_background": true
         },
         "name": "Bash",
@@ -18101,7 +18101,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks/638662.sock",
+   "messaging_socket_path": "/tmp/cc-socks/642525.sock",
    "model": "claude-opus-5-6",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -18979,7 +18979,7 @@
      {
       "id": "\u003ctoolu-id\u003e",
       "input": {
-       "command": "git -C \u003cws\u003e status --short"
+       "command": "echo leaving the worktree by a path of the shared checkout; git -C \u003cws\u003e status --short"
       },
       "name": "Bash",
       "type": "tool_use"
@@ -19041,7 +19041,7 @@
      {
       "id": "\u003ctoolu-id\u003e",
       "input": {
-       "command": "D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
+       "command": "echo a folder kept in a variable, which is another worktree; D=\u003cws\u003e/wt2; cd $D \u0026\u0026 git log --oneline"
       },
       "name": "Bash",
       "type": "tool_use"
@@ -19103,7 +19103,7 @@
      {
       "id": "\u003ctoolu-id\u003e",
       "input": {
-       "command": "GIT_DIR=\u003cws\u003e/.git git status --short",
+       "command": "echo the repository named in the environment of the command; GIT_DIR=\u003cws\u003e/.git git status --short",
        "run_in_background": true
       },
       "name": "Bash",
@@ -19545,11 +19545,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 2094,
-   "duration_ms": 6392,
+   "duration_api_ms": 813,
+   "duration_ms": 2469,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 690,
+   "first_content_frame_ms": 302,
    "is_error": false,
    "modelUsage": {
     "claude-opus-5-6": {
@@ -19643,7 +19643,7 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 605,
+   "time_to_request_ms": 236,
    "tool_calls": {
     "not_refused": {
      "may_change": 17,
@@ -19657,8 +19657,8 @@
     }
    },
    "total_cost_usd": 0.012599999999999998,
-   "ttft_ms": 692,
-   "ttft_stream_ms": 690,
+   "ttft_ms": 303,
+   "ttft_stream_ms": 301,
    "type": "result",
    "usage": {
     "cache_creation": {

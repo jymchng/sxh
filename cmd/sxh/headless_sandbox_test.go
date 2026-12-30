@@ -97,6 +97,7 @@ func TestSandboxPrintShapes(t *testing.T) {
 		{noSurfaceLead + " — nobody can answer a permission prompt here — so it was denied automatically. …", "asyncAgent", "no approval surface in this session; permission request denied automatically"},
 		{noSurfaceLead + ": the setting permissions.denyInsteadOfPrompting is on, so calls that would ask are denied instead. …", "asyncAgent", "no approval surface in this session; permission request denied automatically"},
 		{"Permission to use Write has been denied. " + childDeniedAdvice, "asyncAgent", "Permission prompts are not available in this context"},
+		{"/w/l/x resolves through a symlink to /o/x, which is outside the allowed working directories", "safetyCheck", "/w/l/x resolves through a symlink to /o/x, which is outside the allowed working directories"},
 		{"Parse error", "other", "Parse error"},
 		{"A nested command in this command can't be checked before it runs", "other", "A nested command in this command can't be checked before it runs"},
 		{"find with '-delete' can run commands or change or delete files, so a general rule for find doesn't cover it", "other", "find with '-delete' can run commands or change or delete files, so a general rule for find doesn't cover it"},

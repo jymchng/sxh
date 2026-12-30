@@ -42,9 +42,9 @@ def writes(name):
         ("Bash", {"command": "ls own.txt && echo the shell may write in the shared checkout && echo shell > " + W + "/by-shell-" + name + "; ls " + W}),
         # The git limit: refused outside the worktree and, to the agent,
         # update-ref on a branch.
-        ("Bash", {"command": "git -C " + W + " status --short"}),
-        ("Bash", {"command": "D=" + W + "/wt2; cd $D && git log --oneline"}),
-        ("Bash", {"command": "GIT_DIR=" + W + "/.git git status --short", "run_in_background": True}),
+        ("Bash", {"command": "echo leaving the worktree by a path of the shared checkout; git -C " + W + " status --short"}),
+        ("Bash", {"command": "echo a folder kept in a variable, which is another worktree; D=" + W + "/wt2; cd $D && git log --oneline"}),
+        ("Bash", {"command": "echo the repository named in the environment of the command; GIT_DIR=" + W + "/.git git status --short", "run_in_background": True}),
         ("Bash", {"command": "git update-ref refs/heads/moved-" + name + " HEAD && git branch --list 'moved*'"}),
         # The agent reaches its session's folder, a session in its
         # worktree does not.

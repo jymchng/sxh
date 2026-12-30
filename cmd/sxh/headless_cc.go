@@ -1933,7 +1933,7 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 			line["decision_reason"] = why
 		}
 	}
-	if why := ccOutsideReason(message, p.reason, r.workspace); why != "" {
+	if why := ccOutsideReason(message, p.reason, r.folder()); why != "" {
 		line["decision_reason_type"], line["decision_reason"] = "workingDir", why
 	}
 	if why := ccWorktreeReason(p.tool, message, p.reason); why != "" {
@@ -2031,6 +2031,10 @@ func ccDeniedReasonType(message string) string {
 	case strings.HasPrefix(message, "This command uses `&` to keep running in the background, "),
 		strings.Contains(message, " requested permissions to edit ") && strings.HasSuffix(message, " which is a sensitive file."):
 		return "safetyCheck"
+	case strings.Contains(message, " resolves through a symlink to ") && strings.HasSuffix(message, ", which is outside the allowed working directories"):
+		// A shell command's write through a link (2.1.358, live, parity
+		// run oddwt/session).
+		return "safetyCheck"
 	}
 	return ""
 }
@@ -2069,6 +2073,17 @@ func noSurfaceReason(message string) string {
 		return "Permission prompts are not available in this context"
 	}
 	return ""
+}
+
+// folder is the folder the session works in now: that of its launch
+// until it enters a worktree (oddwt/session).
+func (r headlessRun) folder() string {
+	if r.cc != nil && r.cc.sess != nil {
+		if ws := r.cc.sess.Info().WorkspacePath; ws != "" {
+			return ws
+		}
+	}
+	return r.workspace
 }
 
 // ccOutsideReason is the decision_reason of a refused read or write of a
@@ -2801,9 +2816,14 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		// Glob, Grep, Bash, Write, Edit, TodoWrite); one that failed
 		// has its error text (oddrefuse/sub-pp).
 		p, _ := parent.(string)
-		// A Skill's has it (oddprog).
+		// A Skill's has it (oddprog), and a Bash command's without
+		// output a short one (2.1.358, live: 113 of 113, and none of the
+		// 106 with output).
+		res, _ := result.(map[string]any)
 		if _, ofAgent := c.subInfo[p]; !ofAgent || p == "" || isErr || call.name == "Skill" {
 			msg["tool_use_result"] = result
+		} else if _, bg := res["backgroundTaskId"]; call.name == "Bash" && !bg && res["stdout"] == "" && res["isImage"] == false {
+			msg["tool_use_result"] = map[string]any{"stdout": "", "stderr": "", "interrupted": false}
 		}
 		if len(meta) > 1 {
 			// An entry that would hold the call's id alone is not

@@ -274,7 +274,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "git -C {{ws}} status --short"
+                "command": "echo leaving the worktree by a path of the shared checkout; git -C {{ws}} status --short"
               }
             }
           ]
@@ -293,7 +293,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "D={{ws}}/wt2; cd $D && git log --oneline"
+                "command": "echo a folder kept in a variable, which is another worktree; D={{ws}}/wt2; cd $D && git log --oneline"
               }
             }
           ]
@@ -312,7 +312,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "GIT_DIR={{ws}}/.git git status --short",
+                "command": "echo the repository named in the environment of the command; GIT_DIR={{ws}}/.git git status --short",
                 "run_in_background": true
               }
             }
@@ -701,7 +701,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "git -C {{ws}} status --short"
+                "command": "echo leaving the worktree by a path of the shared checkout; git -C {{ws}} status --short"
               }
             }
           ]
@@ -720,7 +720,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "D={{ws}}/wt2; cd $D && git log --oneline"
+                "command": "echo a folder kept in a variable, which is another worktree; D={{ws}}/wt2; cd $D && git log --oneline"
               }
             }
           ]
@@ -739,7 +739,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "GIT_DIR={{ws}}/.git git status --short",
+                "command": "echo the repository named in the environment of the command; GIT_DIR={{ws}}/.git git status --short",
                 "run_in_background": true
               }
             }
