@@ -81,6 +81,9 @@ func (t *notebookEdit) Validate(ctx context.Context, input json.RawMessage) stri
 	if err != nil || a.Path == "" {
 		return ""
 	}
+	if msg := nulInPath("NotebookEdit", "notebook_path", a.Path); msg != "" {
+		return msg
+	}
 	loc := t.ws.Locate(a.Path)
 	if msg := t.limit.refusal(ctx, loc); msg != "" {
 		return msg

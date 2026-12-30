@@ -774,11 +774,14 @@ func TestSubagentWorktreeRefusals(t *testing.T) {
 	})
 	t.Run("isolated", func(t *testing.T) {
 		h := start(t, allowTools)
-		_, wt := add(t, h)
+		root, wt := add(t, h)
 		res := agentRun(t, h, map[string]any{"isolation": "worktree"},
 			calls(toolCall("a", "EnterWorktree", map[string]any{"path": wt})),
 			calls(toolCall("b", "Bash", map[string]any{"command": "pwd"})))
-		check(t, res, []string{"was not made. This agent is isolated in the worktree "}, []string{"Entered worktree"})
+		check(t, res, []string{
+			"Entering \u201c" + wt + "\u201d would not give this agent write access there, so the switch was not made. This agent is isolated in the worktree " + root + "/.sxh-worktrees/agent-",
+			", so its writes are limited to that folder. This path is in a different worktree (" + wt + "). Edit the copy of this file under ",
+		}, []string{"Entered worktree"})
 	})
 	t.Run("in a worktree", func(t *testing.T) {
 		h := start(t, allowTools)
@@ -790,13 +793,57 @@ func TestSubagentWorktreeRefusals(t *testing.T) {
 		h.ws = wt
 		res := agentRun(t, h, nil,
 			calls(toolCall("a", "EnterWorktree", map[string]any{"path": wt})),
-			calls(toolCall("b", "EnterWorktree", map[string]any{"path": filepath.Join(wt, "nope")})),
 			calls(toolCall("c", "EnterWorktree", map[string]any{"path": wt2})),
 			calls(toolCall("d", "Bash", map[string]any{"command": "pwd"})))
 		check(t, res, []string{
 			"Cannot enter worktree: " + wt + " is the current working directory.",
-			"Cannot enter worktree: " + filepath.Join(wt, "nope") + " is not a linked worktree of " + root + ".",
 			"Entered worktree at \u201c" + wt2 + "\u201d on branch \u201cwt2\u201d. This agent's working directory and write access now point at the worktree; the previous directory was left untouched.",
 		}, []string{"Use ExitWorktree"})
 	})
+}
+
+// EnterWorktree of a path that is no worktree, where nothing asks first
+// (Claude Code 2.1.358 in bypassPermissions, live, 2026-12-30).
+func TestEnterWorktreePathTexts(t *testing.T) {
+	h := start(t, func(c *config.Config) { c.Permissions.AllowBypass = true })
+	gitRepo(t, h.ws)
+	root := realPath(t, h.ws)
+	kept, far := filepath.Join(root, ".sxh-worktrees"), realPath(t, t.TempDir())
+	for _, d := range []string{kept + "/plain", root + "/sub"} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := exec.Command("git", "-C", root, "worktree", "add", "-q", "-b", "wt", kept+"/wt").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if err := os.Symlink(far, kept+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	enter := func(paths ...string) (steps []fake.ScriptStep) {
+		for _, p := range paths {
+			steps = append(steps, calls(toolCall("c"+p, "EnterWorktree", map[string]any{"path": p})))
+		}
+		return steps
+	}
+	steps := enter(kept+"/none", root, kept+"/plain", root+"/sub", kept+"/link", kept+"/wt", far, kept+"/link")
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "p", Match: "^go$", Steps: append(steps, text("done"))}}})
+	sid := h.headlessSession("p", "controller")
+	h.setMode(sid, "bypassPermissions")
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	res := allToolResults(h.d.Fake())
+	notUnder := " is not under " + kept + ". Switching from this session is limited to worktrees managed by sxh (created under .sxh-worktrees/ of this repository)."
+	for _, want := range []string{
+		"Cannot enter worktree: " + kept + "/none: ENOENT: no such file or directory, realpath '" + kept + "/none'",
+		"Cannot enter worktree: " + root + " is the main working tree, not a linked worktree.",
+		"Cannot enter worktree: " + kept + "/plain is not a linked worktree of " + root + ".",
+		"Cannot enter worktree: " + root + "/sub is not a registered worktree of " + root + ". Run 'git -C " + root + " worktree list' to see registered worktrees.",
+		"Cannot enter worktree: " + kept + "/link" + notUnder,
+		"Entered worktree at \u201c" + kept + "/wt\u201d",
+		"Cannot enter worktree: " + far + notUnder,
+	} {
+		if !strings.Contains(res, want) {
+			t.Errorf("missing %q in:\n%s", want, res)
+		}
+	}
 }

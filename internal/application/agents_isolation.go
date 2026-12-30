@@ -80,10 +80,20 @@ func isolationWorktree(ctx context.Context, dir string, prepare func(workspace.W
 		return "", nil, fmt.Errorf("%s", strings.TrimPrefix(err.Error(), "workspace: "))
 	}
 	excludeWorktreeDir(ctx, top)
+	if !wt.Hook {
+		lockIsolation(ctx, top, wt.Path, name)
+	}
 	return wt.Path, map[string]string{
 		MetaWorktreeIsolation: "agent", MetaWorktreePath: wt.Path, MetaWorktreeBranch: wt.Branch,
 		MetaWorktreeRepo: top, MetaWorktreeName: name, MetaWorktreeBase: workspace.HeadCommit(ctx, wt.Path),
 	}, nil
+}
+
+// lockIsolation locks an isolated agent's worktree while the agent runs
+// (Claude Code 2.1.358, live, 2026-12-30: locked from the start, no
+// longer once the agent ended and left work in it). Best effort.
+func lockIsolation(ctx context.Context, repo, path, name string) {
+	_ = workspace.NewGit(repo).WorktreeLock(ctx, path, workspace.AgentLockReason(name, os.Getpid(), processStart))
 }
 
 // isolated reports whether sess is a subagent isolated in a worktree.
@@ -131,6 +141,7 @@ func (m *AgentsModule) settleIsolation(ctx context.Context, childID string) {
 	defer cancel()
 	files, commits, err := workspace.WorktreeChanges(gctx, path, sess.Metadata[MetaWorktreeBase])
 	if err != nil || files > 0 || commits > 0 {
+		_ = workspace.NewGit(isolationRepo(sess)).WorktreeUnlock(gctx, path)
 		return
 	}
 	branch := sess.Metadata[MetaWorktreeBranch]
@@ -215,5 +226,7 @@ func (m *AgentsModule) restoreIsolation(ctx context.Context, sessionID string) {
 		Branch: sess.Metadata[MetaWorktreeBranch], Path: path, SparsePaths: sparse, SymlinkDirs: links,
 	}); err != nil {
 		m.s.log.Warn("agents: recreate an agent worktree", "child", sessionID, "path", path, "err", err)
+		return
 	}
+	lockIsolation(gctx, isolationRepo(sess), path, sess.Metadata[MetaWorktreeName])
 }

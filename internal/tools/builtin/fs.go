@@ -101,6 +101,9 @@ func (t *writeFile) Validate(ctx context.Context, input json.RawMessage) string 
 	if err != nil || a.Path == "" {
 		return "" // Execute reports bad input
 	}
+	if msg := nulInPath("Write", "file_path", a.Path); msg != "" {
+		return msg
+	}
 	loc := t.ws.Locate(a.Path)
 	if msg := t.limit.refusal(ctx, loc); msg != "" {
 		return msg
@@ -109,6 +112,16 @@ func (t *writeFile) Validate(ctx context.Context, input json.RawMessage) string 
 		return msg
 	}
 	return "" // Execute refuses it, without the tags (as Claude Code)
+}
+
+// nulInPath is Claude Code 2.1.358's refusal of a path with a null byte
+// (live, 2026-12-30: Read, Write, Edit, NotebookEdit), before anything
+// else is looked at; "" for another path.
+func nulInPath(tool, param, path string) string {
+	if !strings.ContainsRune(path, 0) {
+		return ""
+	}
+	return tool + " " + param + " cannot contain null bytes (\\0). Remove the null byte and try again."
 }
 
 // writeLimit says why a session may not write the file at path ("" when
@@ -400,6 +413,9 @@ func (t *editFile) Validate(ctx context.Context, input json.RawMessage) string {
 	a, err := decodeEdit(input)
 	if err != nil || a.Path == "" {
 		return ""
+	}
+	if msg := nulInPath("Edit", "file_path", a.Path); msg != "" {
+		return msg
 	}
 	loc := t.ws.Locate(a.Path)
 	if msg := t.limit.refusal(ctx, loc); msg != "" {

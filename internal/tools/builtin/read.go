@@ -181,6 +181,9 @@ func (t *readFile) Validate(ctx context.Context, input json.RawMessage) string {
 	if err != nil || a.Path == "" {
 		return ""
 	}
+	if msg := nulInPath("Read", "file_path", a.Path); msg != "" {
+		return msg
+	}
 	if a.Pages != "" {
 		if _, msg := parsePages(a.Pages); msg != "" {
 			return msg

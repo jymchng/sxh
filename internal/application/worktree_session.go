@@ -210,6 +210,7 @@ func (m *workspaceModule) askWorktreeTrust(ctx context.Context, cc tools.CallCon
 		r, _ := wtError("Cannot enter worktree: %v", err)
 		return r, true
 	case !approved:
+		reason, _ = tools.CutBare(reason)
 		return tools.Result{Output: reason, IsError: true}, true
 	}
 	if err := t.TrustFolder(ctx, repo, "EnterWorktree"); err != nil {
@@ -242,7 +243,7 @@ func (m *workspaceModule) RefuseEnterWorktree(ctx context.Context, req builtin.W
 		if agent {
 			return wtEnterIsolatedText(ctx, SessionCwd(sess))
 		}
-		if worktreeSessionOf(sess) != nil {
+		if worktreeSessionOf(sess) != nil || launchWorktreeOf(sess) != nil {
 			return wtAlreadyIn
 		}
 		if (!gitRepositoryAt(sess.WorkspacePath) || m.toldNoRepository(ctx, sess)) && !workspace.HookMakesWorktrees(m.s.worktreeCtx(ctx, sess.ID, sess.WorkspacePath)) {
@@ -357,7 +358,7 @@ func gitRepositoryAt(dir string) bool {
 // a link in the managed folder that leads out of it, and a worktree
 // elsewhere for a session that is in a worktree already (switching). path
 // is as given, real where it leads.
-func unmanagedWorktree(ctx context.Context, top, path, real string, switching bool) string {
+func (m *workspaceModule) unmanagedWorktree(ctx context.Context, top, path, real string, switching bool) string {
 	repo := top
 	if common, err := workspace.GitCommonDir(ctx, top); err == nil && filepath.Base(common) == ".git" {
 		repo = filepath.Dir(common)
@@ -367,6 +368,9 @@ func unmanagedWorktree(ctx context.Context, top, path, real string, switching bo
 	inside := in(real, managed)
 	if m, err := filepath.EvalSymlinks(managed); err == nil {
 		inside = in(real, m)
+	}
+	if m.s.cfg != nil && m.s.cfg.DataDir != "" && in(real, workspace.RealPath(workspace.LaunchWorktreesDir(filepath.Join(m.s.cfg.DataDir, "worktrees"), repo))) {
+		inside = true // made by `sxh -w`, kept outside the repository
 	}
 	if inside || !switching && !in(path, managed) {
 		return ""
@@ -390,7 +394,10 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		return wtRefused("%s", wtEnterIsolatedText(ctx, SessionCwd(sess)))
 	}
 	prev := worktreeSessionOf(sess)
-	if prev != nil && req.Path == "" {
+	// A session started in a worktree (`-w`) is in a worktree session too
+	// (Claude Code 2.1.358, live, 2026-12-30).
+	switching := prev != nil || launchWorktreeOf(sess) != nil
+	if switching && req.Path == "" {
 		return wtError("%s", wtAlreadyIn)
 	}
 	cur := sess.WorkspacePath
@@ -428,7 +435,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		if err != nil {
 			return wtError("Cannot enter worktree: %s", err.Error())
 		}
-		if !found && prev == nil && !agent {
+		if !found && !switching && !agent {
 			// On first entry from the launch directory, a worktree of a
 			// repository nested inside it (multi-repo workspace).
 			if nested := nestedRepository(ctx, cur, p); nested != "" {
@@ -444,7 +451,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		if found && info.Path == repo {
 			return wtError("Cannot enter worktree: %s is the main working tree, not a linked worktree.", p)
 		}
-		if why := unmanagedWorktree(ctx, top, p, workspace.RealPath(p), prev != nil); !found && why != "" {
+		if why := m.unmanagedWorktree(ctx, top, p, workspace.RealPath(p), switching); !found && why != "" {
 			return wtError("%s", why)
 		}
 		if !found && (repo != top || strings.HasPrefix(p, filepath.Join(repo, builtin.WorktreeDir)+string(filepath.Separator))) {
@@ -463,7 +470,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 				return wtError("%s", why)
 			}
 		}
-		if why := unmanagedWorktree(ctx, top, p, info.Path, prev != nil || agent); why != "" {
+		if why := m.unmanagedWorktree(ctx, top, p, info.Path, switching || agent); why != "" {
 			return wtError("%s", why)
 		}
 		st.WorktreePath, st.Branch, st.EnteredExisting = info.Path, info.Branch, true
