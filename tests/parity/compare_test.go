@@ -234,3 +234,27 @@ func TestCronResultNormalized(t *testing.T) {
 		t.Errorf("another schedule reads the same: %q", c)
 	}
 }
+
+// TestScreenJoinsACutFolderPath: the trust dialog of a run in a long
+// folder shows the path over two rows behind a bar (parity run
+// oddrefuse/main-tuiset with a long -out). It compares equal to a path
+// that fits; anything else behind a bar is still a difference.
+func TestScreenJoinsACutFolderPath(t *testing.T) {
+	const folder = "/out/claude-code/run.tui/ws"
+	shape := func(screen string) string {
+		return ShapeOf(&Result{Workspace: folder, Screens: map[string]string{"trust": screen}}, ModeTUI).Screens["trust"]
+	}
+	want := shape(" Trust this folder?\n\n " + folder + "\n\n Files")
+	if got := shape(" Trust this folder?\n\n │ /out/claude-code/run.t  \n │ ui/ws\n\n Files"); got != want {
+		t.Errorf("cut path:\n%s\nwant\n%s", got, want)
+	}
+	for name, screen := range map[string]string{
+		"a character lost": " Trust this folder?\n\n │ /out/claude-code/run.t\n │ i/ws\n\n Files",
+		"another folder":   " Trust this folder?\n\n │ /out/claude-code/other.t\n │ ui/ws\n\n Files",
+		"text before it":   " Trust this folder?\n\n │ in\n │ /out/claude-code/run.t\n │ ui/ws x\n\n Files",
+	} {
+		if got := shape(screen); got == want || !strings.Contains(got, "│") {
+			t.Errorf("%s is hidden:\n%s", name, got)
+		}
+	}
+}

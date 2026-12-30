@@ -150,7 +150,10 @@ func midTurnEligible(t *turn.Turn) bool {
 
 // isTaskNotice reports whether a turn's input is a task notification the
 // daemon queued itself: a background process exit, a monitor event or
-// end, or a background subagent's completion notice.
+// end, a background subagent's completion notice, or the end of an MCP
+// call moved to the background (Claude Code 2.1.358 frames it like the
+// others: live, parity run oddend/mcp; a server's result must not read
+// as the user's words).
 func isTaskNotice(t *turn.Turn) bool {
 	if t.Kind() != turn.KindAgent {
 		return false
@@ -160,7 +163,8 @@ func isTaskNotice(t *turn.Turn) bool {
 		k := t.Metadata[procs.MetaKind]
 		return k == procs.KindMonitorEvent || k == procs.KindMonitorEnded
 	case SourceSystem:
-		return t.Metadata[procs.MetaKind] == procs.KindProcessExit || t.Metadata[procs.MetaKind] == TriggerModsHotReload
+		return t.Metadata[procs.MetaKind] == procs.KindProcessExit || t.Metadata[procs.MetaKind] == TriggerModsHotReload ||
+			t.Metadata[MetaTrigger] == TriggerMCPTask
 	case SourceSubagent:
 		return t.Metadata[MetaTrigger] == TriggerTaskNotification
 	}

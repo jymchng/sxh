@@ -267,7 +267,11 @@ func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor,
 	m.mu.Unlock()
 
 	rec := rt.snapshot()
-	err := m.deps.Store.InsertMonitor(ctx, &rec, Event{Type: EventMonitorStarted, Payload: monitorStartedPayload(rec)})
+	started := monitorStartedPayload(rec)
+	if rt.callID != "" {
+		started["call_id"] = rt.callID
+	}
+	err := m.deps.Store.InsertMonitor(ctx, &rec, Event{Type: EventMonitorStarted, Payload: started})
 	if err != nil {
 		rt.mu.Lock()
 		rt.ended = true
@@ -627,6 +631,26 @@ func (rt *monitorRT) end(reason, detail string, exitCode *int) {
 	payload := endedPayload(rec)
 	if exitCode != nil {
 		payload["exit_code"] = *exitCode
+	}
+	// What a client writes about the end (sxh -p's task_notification):
+	// the Monitor call, the command's output file, and the summary the
+	// model was told.
+	if rt.callID != "" {
+		payload["call_id"] = rt.callID
+	}
+	if rt.logPath != "" {
+		payload["output_file"] = rt.logPath
+	}
+	rt.mu.Lock()
+	produced := rt.sawStdout
+	rt.mu.Unlock()
+	switch reason {
+	case ReasonStreamEnded:
+		payload["summary"] = cutSummary(monitorSummary(rec.Description, TaskCompleted, exitCode, produced))
+	case ReasonScriptFailed:
+		payload["summary"] = cutSummary(monitorSummary(rec.Description, TaskFailed, exitCode, produced))
+	case ReasonStopped:
+		payload["summary"] = cutSummary(monitorSummary(rec.Description, TaskKilled, exitCode, produced))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	if err := m.deps.Store.UpdateMonitor(ctx, &rec, Event{Type: EventMonitorEnded, Payload: payload}); err != nil {

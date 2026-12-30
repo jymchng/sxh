@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sxh-io/sxh/internal/config"
+	"github.com/sxh-io/sxh/internal/domain/session"
 	"github.com/sxh-io/sxh/internal/observability"
 	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/runtime/agent"
@@ -208,5 +209,50 @@ func TestManagedBareDenyRemovesTools(t *testing.T) {
 	got := s.settingsMod().filterDenied(ctx, agent.TurnInfo{SessionID: sess.ID, WorkspacePath: work}, defs)
 	if len(got) != 1 || got[0].Name != "Read" {
 		t.Errorf("offered %v, want Read only", got)
+	}
+}
+
+// Whose words a print-mode refusal uses: a subagent its caller waits
+// for counts as the conversation that waits; a background subagent, a
+// teammate, a workflow's agent, and whatever such a one starts, as a
+// child (Claude Code 2.1.358 -p, live, parity runs oddprog and
+// oddrefuse).
+func TestDenySourceChild(t *testing.T) {
+	s := newPermissionSettingsServices(t)
+	ctx := context.Background()
+	work := t.TempDir()
+	root, err := s.SessionCreateWith(ctx, CreateOptions{Name: "p", WorkspacePath: work, AllowUntrusted: true,
+		Config: map[string]string{ConfigEntrypoint: EntrypointHeadless}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	below := func(parent string, kind session.Kind, meta map[string]string) string {
+		t.Helper()
+		c, err := s.SessionCreateWith(ctx, CreateOptions{Name: "c", WorkspacePath: work, AllowUntrusted: true, Metadata: meta,
+			Lineage: session.Lineage{Kind: kind, ParentSessionID: parent, ParentTurnID: "trn_p", ParentCallID: "call_1"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.ID
+	}
+	fg := below(root.ID, session.KindSubagent, map[string]string{MetaForeground: "1"})
+	bg := below(root.ID, session.KindSubagent, nil)
+	for _, c := range []struct {
+		name, id string
+		child    bool
+	}{
+		{"the main conversation", root.ID, false},
+		{"a foreground subagent", fg, false},
+		{"a foreground subagent of a foreground one", below(fg, session.KindSubagent, map[string]string{MetaForeground: "1"}), false},
+		{"a background subagent", bg, true},
+		{"a foreground subagent of a background one", below(bg, session.KindSubagent, map[string]string{MetaForeground: "1"}), true},
+		{"a background subagent of a foreground one", below(fg, session.KindSubagent, nil), true},
+		{"a workflow's agent", below(root.ID, session.KindSubagent, map[string]string{MetaForeground: "1", MetaWorkflowRunID: "wf_1"}), true},
+	} {
+		v := permissions.SettingsView{DenyInsteadOfPrompting: true, DenyByPrintMode: true}
+		s.denySource(ctx, c.id, &v)
+		if v.Child != c.child || !v.DenyByPrintMode || !v.NoApprovalSurface {
+			t.Errorf("%s: child %v (want %v), by print mode %v, nobody to ask %v", c.name, v.Child, c.child, v.DenyByPrintMode, v.NoApprovalSurface)
+		}
 	}
 }

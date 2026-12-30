@@ -6,7 +6,8 @@ import (
 )
 
 // Knowledge 06:146: Claude Code's toolStats of a subagent's run.
-// TodoWrite counts as another tool (2.1.358, live, parity run oddagent/fg);
+// TodoWrite, ToolSearch and TaskCreate count as other tools (2.1.358,
+// live, parity run oddagent/fg and probe oddcount of round 7);
 // Agent does not.
 func TestAgentToolStats(t *testing.T) {
 	var s agentToolStats
@@ -14,16 +15,16 @@ func TestAgentToolStats(t *testing.T) {
 		{"Read", `{}`}, {"Read", `{}`}, {"Glob", `{}`}, {"Grep", `{}`}, {"Bash", `{}`},
 		{"Edit", `{"old_string":"a\nb\nc","new_string":"a\nB\nB2\nc"}`},
 		{"Write", `{"content":"one\ntwo\n"}`},
-		{"WebFetch", `{}`}, {"TodoWrite", `{}`}, {"Agent", `{}`},
+		{"WebFetch", `{}`}, {"TodoWrite", `{}`}, {"ToolSearch", `{}`}, {"TaskCreate", `{}`}, {"Agent", `{}`},
 	} {
 		s.count(c.name, json.RawMessage(c.args))
 	}
-	want := agentToolStats{ReadCount: 2, SearchCount: 2, BashCount: 1, EditFileCount: 2, LinesAdded: 4, LinesRemoved: 1, OtherToolCount: 2}
+	want := agentToolStats{ReadCount: 2, SearchCount: 2, BashCount: 1, EditFileCount: 2, LinesAdded: 4, LinesRemoved: 1, OtherToolCount: 4}
 	if s != want {
 		t.Fatalf("stats = %+v, want %+v", s, want)
 	}
 	raw, _ := json.Marshal(s)
-	if string(raw) != `{"readCount":2,"searchCount":2,"bashCount":1,"editFileCount":2,"linesAdded":4,"linesRemoved":1,"otherToolCount":2}` {
+	if string(raw) != `{"readCount":2,"searchCount":2,"bashCount":1,"editFileCount":2,"linesAdded":4,"linesRemoved":1,"otherToolCount":4}` {
 		t.Fatalf("json = %s", raw)
 	}
 }

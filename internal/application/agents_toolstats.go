@@ -34,14 +34,11 @@ type agentToolStats struct {
 	OtherToolCount int `json:"otherToolCount"`
 }
 
-// statsIgnoredTools are not counted (Claude Code leaves out the tools
-// that only manage the run itself). TodoWrite is counted: 2.1.358, live,
-// parity run oddagent/fg (otherToolCount 1 for a run whose only other tool
-// was one TodoWrite).
-var statsIgnoredTools = map[string]bool{
-	"TaskCreate": true, "TaskUpdate": true, "TaskList": true, "TaskGet": true,
-	"ToolSearch": true, "SubagentHandback": true, "Agent": true, "Task": true,
-}
+// statsIgnoredTools are not counted: Agent (2.1.358, live, probe
+// oddcount of round 7: an agent whose only call was one ToolSearch, one
+// TaskCreate, one unknown tool or, in oddagent/fg, one TodoWrite has
+// otherToolCount 1; one whose only call was Agent has no toolStats).
+var statsIgnoredTools = map[string]bool{"SubagentHandback": true, "Agent": true, "Task": true}
 
 // count adds one tool call.
 func (s *agentToolStats) count(name string, args json.RawMessage) {

@@ -476,3 +476,23 @@ func TestMonitorEventCutAsClaudeCode(t *testing.T) {
 		t.Fatalf("line cap %d", c.MonitorMaxLineBytes)
 	}
 }
+
+// A monitor's events name the call that started it, and its end the
+// output file and the summary (feature monitor_end_summary): what sxh -p
+// writes as task_started and task_notification (Claude Code 2.1.358,
+// live, parity run oddend/mon).
+func TestMonitorEventsForClients(t *testing.T) {
+	h := newHarness(t, nil)
+	mon := h.monitor(MonitorSpec{Description: "deploy log", Command: "echo a", CallID: "call_7"})
+	h.waitMonitor(mon.ID, MonitorEnded)
+	started, ended := h.store.eventsOf(EventMonitorStarted), h.store.eventsOf(EventMonitorEnded)
+	if len(started) != 1 || started[0].Payload["call_id"] != "call_7" {
+		t.Errorf("started: %+v", started)
+	}
+	if len(ended) != 1 || ended[0].Payload["call_id"] != "call_7" || ended[0].Payload["summary"] != `Monitor "deploy log" stream ended` {
+		t.Fatalf("ended: %+v", ended)
+	}
+	if f, _ := ended[0].Payload["output_file"].(string); f == "" {
+		t.Error("the end names no output file")
+	}
+}

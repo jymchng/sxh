@@ -67,7 +67,6 @@ const (
 // Input metadata of automatic inputs raised here (Services.EnqueueInput).
 const (
 	metaTrigger     = "trigger"
-	triggerMCPTask  = "mcp_task"
 	triggerMCPChan  = "mcp_channel"
 	metaMCPTaskID   = "mcp_task_id"
 	metaMCPServer   = "mcp_server"
@@ -200,6 +199,23 @@ func (c *mcpCalls) held(ref *callRef) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return ref.elicits > 0
+}
+
+// runningIn reports whether a task of one of the sessions still runs.
+func (c *mcpCalls) runningIn(sessions []string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, t := range c.tasks {
+		if t.Status != TaskRunning {
+			continue
+		}
+		for _, id := range sessions {
+			if t.SessionID == id {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (c *mcpCalls) addTask(t *MCPTask) {
@@ -693,6 +709,8 @@ func (m *Module) moveToBackground(ctx context.Context, t *mcpTool, ref *callRef,
 		cancel()
 		m.calls.end(ref)
 		m.endTask(task.ID, r, t.tool)
+		// The server was kept for this call (idleSessionMCP).
+		m.idleSessionMCP(bg, task.SessionID)
 	}()
 	if ref.forMessage {
 		return movedForMessageResult(t, task)
@@ -702,7 +720,9 @@ func (m *Module) moveToBackground(ctx context.Context, t *mcpTool, ref *callRef,
 		"you'll receive a notification with the result when it completes. You can keep working in the meantime. "+
 		"To stop it, use %s with task_id %q. Note: it does not survive a restart of sxh-daemon.",
 		task.Description, secs, task.ID, "TaskStop", task.ID)
-	return tools.Result{Output: text, Data: map[string]any{
+	// A text block, as the result of a call that ended (2.1.358, live,
+	// parity run oddend/mcp).
+	return tools.Result{Output: text, Parts: []tools.Part{{Type: tools.PartText, Text: text}}, Data: map[string]any{
 		"server": t.server, "tool": t.tool.Name, "mcp_task_id": task.ID, "moved_to_background": true,
 	}}
 }
@@ -759,7 +779,7 @@ func (m *Module) endTask(id string, r callOutcome, tool mcp.Tool) {
 	}
 	text := taskNotice(task, output, r.err)
 	if _, err := m.app.EnqueueInput(ctx, task.SessionID, text, application.SourceSystem, map[string]string{
-		metaTrigger: triggerMCPTask, metaMCPTaskID: task.ID, metaMCPServer: task.Server,
+		metaTrigger: application.TriggerMCPTask, metaMCPTaskID: task.ID, metaMCPServer: task.Server,
 	}); err != nil {
 		m.app.Logger().Warn("extensions: MCP task notice not delivered", "task", task.ID, "err", err)
 	}

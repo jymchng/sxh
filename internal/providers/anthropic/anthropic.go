@@ -233,9 +233,10 @@ func (b block) MarshalJSON() ([]byte, error) {
 // tools (parity harness, 2026-12-09): Bash always states is_error; the
 // Agent tool's result is a list of text blocks, not a string.
 var resultShapes = map[string]struct{ errorSet, textBlocks bool }{
-	"Bash":  {errorSet: true},
-	"Agent": {textBlocks: true},
-	"Task":  {textBlocks: true},
+	"Bash":     {errorSet: true},
+	"Workflow": {errorSet: true}, // 2.1.358, live, parity run oddend/wf
+	"Agent":    {textBlocks: true},
+	"Task":     {textBlocks: true},
 	// 2.1.354 (live, zextra).
 	"SendMessage": {textBlocks: true},
 }

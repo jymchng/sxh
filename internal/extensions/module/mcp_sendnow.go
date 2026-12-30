@@ -2,11 +2,13 @@ package extmodule
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/agents"
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/mcp"
 	"github.com/sxh-io/sxh/internal/procs"
 	"github.com/sxh-io/sxh/internal/tools"
 )
@@ -82,7 +84,7 @@ func movedForMessageResult(t *mcpTool, task *MCPTask) tools.Result {
 		"it was not interrupted and keeps running; you'll receive a notification with the result when it completes. "+
 		"You can keep working in the meantime. To stop it, use %s with task_id %q. Note: it does not survive a restart of sxh-daemon.",
 		task.Description, task.ID, "TaskStop", task.ID)
-	return tools.Result{Output: text, Data: map[string]any{
+	return tools.Result{Output: text, Parts: []tools.Part{{Type: tools.PartText, Text: text}}, Data: map[string]any{
 		"server": t.server, "tool": t.tool.Name, "mcp_task_id": task.ID, "moved_to_background": true,
 		"for_message": true,
 	}}
@@ -99,6 +101,11 @@ func taskNotification(t MCPTask, output string, callErr error) procs.TaskNotific
 		n.Summary = fmt.Sprintf("MCP task %s (%s) failed.", t.ID, t.Description)
 		if callErr != nil {
 			output = oneLineText(callErr.Error(), 2000)
+			if errors.Is(callErr, mcp.ErrClosed) {
+				// The server went away during the call (2.1.358, live,
+				// probe oddendless/mcpdie); how it ended is in the log.
+				output = "Connection closed"
+			}
 		}
 		output = "Task failed: " + output
 	default:
