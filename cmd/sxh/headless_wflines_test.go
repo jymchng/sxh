@@ -96,3 +96,45 @@ func TestWorkflowLinesGather(t *testing.T) {
 		t.Errorf("lines:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// TestWorkflowEndBeforeItsRows: the end of a run comes before the last
+// row of its agent (parity run oddend/wfphase on a busy machine: the
+// line of the agent's end was lost).
+func TestWorkflowEndBeforeItsRows(t *testing.T) {
+	var out bytes.Buffer
+	f := daemonlink.NewFake()
+	calls := 0
+	agent := func(state string) map[string]any {
+		return map[string]any{"type": "workflow_agent", "index": 1, "label": "x", "state": state, "attempt": 1, "agentId": "x1"}
+	}
+	f.Handle("workflow.get", func(any) (any, error) {
+		calls++
+		return map[string]any{"workflow": map[string]any{"task_id": "w1", "status": "completed", "progress": []any{agent("done")}}}, nil
+	})
+	s := state.New()
+	s.Load(state.Snapshot{Session: state.SessionInfo{ID: "ses-1"}})
+	r := headlessRun{link: f, sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1")}
+	send := func(typ string, p map[string]any) {
+		e := f.Event(typ, p)
+		s.Apply(e)
+		r.ccTask(s, e)
+	}
+	send("workflow.started", map[string]any{"task_id": "w1", "call_id": "c1", "name": "w", "status": "running"})
+	send("workflow.progress", map[string]any{"task_id": "w1", "row": agent("start")})
+	send("workflow.ended", map[string]any{"task_id": "w1", "status": "completed", "agent_count": 1})
+	send("workflow.progress", map[string]any{"task_id": "w1", "row": agent("done")}) // too late: not again
+	var got []string
+	for _, m := range ndjson(t, out.String()) {
+		l := m["subtype"].(string)
+		if rows, _ := m["workflow_progress"].([]any); len(rows) == 1 {
+			l += " " + rows[0].(map[string]any)["state"].(string)
+		}
+		if l != "background_tasks_changed" {
+			got = append(got, l)
+		}
+	}
+	const want = "task_started, task_progress start, task_progress done, task_updated, task_notification"
+	if g := strings.Join(got, ", "); g != want || calls != 1 {
+		t.Errorf("%d lookups, lines:\n got %s\nwant %s", calls, g, want)
+	}
+}

@@ -1137,7 +1137,7 @@
     "user-agent": "\u003cproduct\u003e/\u003cversion\u003e (external, sdk-cli)",
     "x-api-key": "\u003cmasked\u003e",
     "x-app": "cli",
-    "x-claude-code-agent-id": "ad32ddf592725161f",
+    "x-claude-code-agent-id": "a91168075f2070fc3",
     "x-claude-code-session-id": "\u003cuuid\u003e",
     "x-stainless-arch": "x64",
     "x-stainless-lang": "js",
@@ -1556,7 +1556,7 @@
     "user-agent": "\u003cproduct\u003e/\u003cversion\u003e (external, sdk-cli)",
     "x-api-key": "\u003cmasked\u003e",
     "x-app": "cli",
-    "x-claude-code-agent-id": "a5bada1c2d1f1a1ac",
+    "x-claude-code-agent-id": "a179c4c37529cfc67",
     "x-claude-code-session-id": "\u003cuuid\u003e",
     "x-stainless-arch": "x64",
     "x-stainless-lang": "js",
@@ -2059,7 +2059,7 @@
         "cache_control": {
          "type": "ephemeral"
         },
-        "text": "\u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cbg-id\u003e\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/tool-use-id\u003e\n\u003coutput-file\u003e/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/w0t5yldmh.output\u003c/output-file\u003e\n\u003cstatus\u003ecompleted\u003c/status\u003e\n\u003csummary\u003eDynamic workflow \"probe queue\" completed\u003c/summary\u003e\n\u003cresult\u003e[\"Workflow report of the lead agent.\",\"Workflow agent report.\"]\u003c/result\u003e\n\u003cdiagnostics\u003ePer-agent results: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003csession\u003e/subagents/workflows/\u003cwf-id\u003e/journal.jsonl — one {\"type\":\"result\",...} line per completed agent with its full return value.\nIf the result above is empty or unexpected, Read this file BEFORE diagnosing — do not assume agents returned non-empty results.\nTo re-run with edited post-processing: Workflow({scriptPath: '\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003csession\u003e/workflows/scripts/w4-\u003cwf-id\u003e.js', resumeFromRunId: '\u003cwf-id\u003e'}) — agent() calls replay from cache up to the first one that failed or no longer matches (edited, added, removed, or in a different call order); that call and every later one run again. A call a usage limit refused usually runs again without ending reuse: finished calls after it still come from cache.\u003c/diagnostics\u003e\n\u003cusage\u003e\u003cagent_count\u003e2\u003c/agent_count\u003e\u003cagents_done\u003e2\u003c/agents_done\u003e\u003cagents_error\u003e0\u003c/agents_error\u003e\u003cagents_skipped\u003e0\u003c/agents_skipped\u003e\u003cagents_empty_result\u003e0\u003c/agents_empty_result\u003e\u003csubagent_tokens\u003e202\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e6119\u003c/duration_ms\u003e\u003c/usage\u003e\n\u003c/task-notification\u003e\n\u003c/system-reminder\u003e",
+        "text": "\u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cbg-id\u003e\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/tool-use-id\u003e\n\u003coutput-file\u003e/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/w59knwbnf.output\u003c/output-file\u003e\n\u003cstatus\u003ecompleted\u003c/status\u003e\n\u003csummary\u003eDynamic workflow \"probe queue\" completed\u003c/summary\u003e\n\u003cresult\u003e[\"Workflow report of the lead agent.\",\"Workflow agent report.\"]\u003c/result\u003e\n\u003cdiagnostics\u003ePer-agent results: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003csession\u003e/subagents/workflows/\u003cwf-id\u003e/journal.jsonl — one {\"type\":\"result\",...} line per completed agent with its full return value.\nIf the result above is empty or unexpected, Read this file BEFORE diagnosing — do not assume agents returned non-empty results.\nTo re-run with edited post-processing: Workflow({scriptPath: '\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003csession\u003e/workflows/scripts/w4-\u003cwf-id\u003e.js', resumeFromRunId: '\u003cwf-id\u003e'}) — agent() calls replay from cache up to the first one that failed or no longer matches (edited, added, removed, or in a different call order); that call and every later one run again. A call a usage limit refused usually runs again without ending reuse: finished calls after it still come from cache.\u003c/diagnostics\u003e\n\u003cusage\u003e\u003cagent_count\u003e2\u003c/agent_count\u003e\u003cagents_done\u003e2\u003c/agents_done\u003e\u003cagents_error\u003e0\u003c/agents_error\u003e\u003cagents_skipped\u003e0\u003c/agents_skipped\u003e\u003cagents_empty_result\u003e0\u003c/agents_empty_result\u003e\u003csubagent_tokens\u003e202\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e8123\u003c/duration_ms\u003e\u003c/usage\u003e\n\u003c/task-notification\u003e\n\u003c/system-reminder\u003e",
         "type": "text"
        }
       ],
@@ -2607,7 +2607,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks/331113.sock",
+   "messaging_socket_path": "/tmp/cc-socks/383217.sock",
    "model": "claude-opus-5-6",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -2794,9 +2794,9 @@
    "tasks": [
     {
      "description": "probe queue",
-     "run_id": "0my9raxec-3a5a409c",
-     "start_time": 1798612264596,
-     "task_id": "w0t5yldmh",
+     "run_id": "0my9sh165-976c6244",
+     "start_time": 1798614229037,
+     "task_id": "w59knwbnf",
      "task_type": "local_workflow"
     }
    ],
@@ -2807,10 +2807,10 @@
   {
    "description": "probe queue",
    "prompt": "export const meta = {name: 'w4', description: 'probe queue'}\nreturn await parallel([() =\u003e agent('oddendwq: go', {label:'x'}), () =\u003e agent('oddendwf: go', {label:'y'})])",
-   "run_id": "0my9raxec-3a5a409c",
+   "run_id": "0my9sh165-976c6244",
    "session_id": "\u003cuuid\u003e",
    "subtype": "task_started",
-   "task_id": "w0t5yldmh",
+   "task_id": "w59knwbnf",
    "task_type": "local_workflow",
    "tool_use_id": "\u003ctoolu-id\u003e",
    "type": "system",
@@ -2848,7 +2848,7 @@
     "scriptPath": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003csession\u003e/workflows/scripts/w4-\u003cwf-id\u003e.js",
     "status": "async_launched",
     "summary": "probe queue",
-    "taskId": "w0t5yldmh",
+    "taskId": "w59knwbnf",
     "taskType": "local_workflow",
     "transcriptDir": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003csession\u003e/subagents/workflows/\u003cwf-id\u003e",
     "workflowName": "w4"
@@ -2859,41 +2859,41 @@
   {
    "description": "x",
    "last_tool_name": "x",
-   "run_id": "0my9raxec-3a5a409c",
+   "run_id": "0my9sh165-976c6244",
    "session_id": "\u003cuuid\u003e",
    "subtype": "task_progress",
    "summary": "probe queue",
-   "task_id": "w0t5yldmh",
+   "task_id": "w59knwbnf",
    "tool_use_id": "\u003ctoolu-id\u003e",
    "type": "system",
    "usage": {
-    "duration_ms": 76,
+    "duration_ms": 71,
     "tool_uses": 0,
     "total_tokens": 0
    },
    "uuid": "\u003cuuid\u003e",
    "workflow_progress": [
     {
-     "agentId": "ad32ddf592725161f",
+     "agentId": "a91168075f2070fc3",
      "attempt": 1,
      "index": 1,
      "label": "x",
-     "lastProgressAt": 1798612264644,
+     "lastProgressAt": 1798614229085,
      "model": "claude-opus-5-6",
      "promptFramed": true,
      "promptPreview": "oddendwq: go",
-     "queuedAt": 1798612264639,
-     "startedAt": 1798612264644,
+     "queuedAt": 1798614229079,
+     "startedAt": 1798614229084,
      "state": "start",
      "type": "workflow_agent"
     },
     {
      "index": 2,
      "label": "y",
-     "lastProgressAt": 1798612264639,
+     "lastProgressAt": 1798614229079,
      "model": "claude-opus-5-6",
      "promptPreview": "oddendwf: go",
-     "queuedAt": 1798612264639,
+     "queuedAt": 1798614229079,
      "state": "start",
      "type": "workflow_agent"
     }
@@ -2932,45 +2932,45 @@
   {
    "description": "y",
    "last_tool_name": "y",
-   "run_id": "0my9raxec-3a5a409c",
+   "run_id": "0my9sh165-976c6244",
    "session_id": "\u003cuuid\u003e",
    "subtype": "task_progress",
    "summary": "probe queue",
-   "task_id": "w0t5yldmh",
+   "task_id": "w59knwbnf",
    "tool_use_id": "\u003ctoolu-id\u003e",
    "type": "system",
    "usage": {
-    "duration_ms": 3112,
+    "duration_ms": 4120,
     "tool_uses": 0,
     "total_tokens": 0
    },
    "uuid": "\u003cuuid\u003e",
    "workflow_progress": [
     {
-     "agentId": "ad32ddf592725161f",
+     "agentId": "a91168075f2070fc3",
      "attempt": 1,
      "index": 1,
      "label": "x",
-     "lastProgressAt": 1798612264644,
+     "lastProgressAt": 1798614229085,
      "model": "claude-opus-5-6",
      "promptFramed": true,
      "promptPreview": "oddendwq: go",
-     "queuedAt": 1798612264639,
-     "startedAt": 1798612264644,
+     "queuedAt": 1798614229079,
+     "startedAt": 1798614229084,
      "state": "start",
      "type": "workflow_agent"
     },
     {
-     "agentId": "a5bada1c2d1f1a1ac",
+     "agentId": "a179c4c37529cfc67",
      "attempt": 1,
      "index": 2,
      "label": "y",
-     "lastProgressAt": 1798612267685,
+     "lastProgressAt": 1798614233126,
      "model": "claude-opus-5-6",
      "promptFramed": true,
      "promptPreview": "oddendwf: go",
-     "queuedAt": 1798612264639,
-     "startedAt": 1798612264644,
+     "queuedAt": 1798614229079,
+     "startedAt": 1798614229084,
      "state": "start",
      "type": "workflow_agent"
     }
@@ -2980,49 +2980,49 @@
   {
    "description": "x",
    "last_tool_name": "x",
-   "run_id": "0my9raxec-3a5a409c",
+   "run_id": "0my9sh165-976c6244",
    "session_id": "\u003cuuid\u003e",
    "subtype": "task_progress",
    "summary": "probe queue",
-   "task_id": "w0t5yldmh",
+   "task_id": "w59knwbnf",
    "tool_use_id": "\u003ctoolu-id\u003e",
    "type": "system",
    "usage": {
-    "duration_ms": 4658,
+    "duration_ms": 5656,
     "tool_uses": 0,
     "total_tokens": 101
    },
    "uuid": "\u003cuuid\u003e",
    "workflow_progress": [
     {
-     "agentId": "ad32ddf592725161f",
+     "agentId": "a91168075f2070fc3",
      "attempt": 1,
-     "durationMs": 4607,
+     "durationMs": 5607,
      "index": 1,
      "label": "x",
-     "lastProgressAt": 1798612269252,
+     "lastProgressAt": 1798614234692,
      "model": "claude-opus-5-6",
      "promptFramed": true,
      "promptPreview": "oddendwq: go",
-     "queuedAt": 1798612264639,
+     "queuedAt": 1798614229079,
      "resultPreview": "Workflow report of the lead agent.",
-     "startedAt": 1798612264644,
+     "startedAt": 1798614229084,
      "state": "done",
      "tokens": 101,
      "toolCalls": 0,
      "type": "workflow_agent"
     },
     {
-     "agentId": "a5bada1c2d1f1a1ac",
+     "agentId": "a179c4c37529cfc67",
      "attempt": 1,
      "index": 2,
      "label": "y",
-     "lastProgressAt": 1798612267685,
+     "lastProgressAt": 1798614233126,
      "model": "claude-opus-5-6",
      "promptFramed": true,
      "promptPreview": "oddendwf: go",
-     "queuedAt": 1798612264639,
-     "startedAt": 1798612264644,
+     "queuedAt": 1798614229079,
+     "startedAt": 1798614229084,
      "state": "start",
      "type": "workflow_agent"
     }
@@ -3032,51 +3032,51 @@
   {
    "description": "y",
    "last_tool_name": "y",
-   "run_id": "0my9raxec-3a5a409c",
+   "run_id": "0my9sh165-976c6244",
    "session_id": "\u003cuuid\u003e",
    "subtype": "task_progress",
    "summary": "probe queue",
-   "task_id": "w0t5yldmh",
+   "task_id": "w59knwbnf",
    "tool_use_id": "\u003ctoolu-id\u003e",
    "type": "system",
    "usage": {
-    "duration_ms": 6141,
+    "duration_ms": 8149,
     "tool_uses": 0,
     "total_tokens": 202
    },
    "uuid": "\u003cuuid\u003e",
    "workflow_progress": [
     {
-     "agentId": "ad32ddf592725161f",
+     "agentId": "a91168075f2070fc3",
      "attempt": 1,
-     "durationMs": 4607,
+     "durationMs": 5607,
      "index": 1,
      "label": "x",
-     "lastProgressAt": 1798612269252,
+     "lastProgressAt": 1798614234692,
      "model": "claude-opus-5-6",
      "promptFramed": true,
      "promptPreview": "oddendwq: go",
-     "queuedAt": 1798612264639,
+     "queuedAt": 1798614229079,
      "resultPreview": "Workflow report of the lead agent.",
-     "startedAt": 1798612264644,
+     "startedAt": 1798614229084,
      "state": "done",
      "tokens": 101,
      "toolCalls": 0,
      "type": "workflow_agent"
     },
     {
-     "agentId": "a5bada1c2d1f1a1ac",
+     "agentId": "a179c4c37529cfc67",
      "attempt": 1,
-     "durationMs": 3047,
+     "durationMs": 4057,
      "index": 2,
      "label": "y",
-     "lastProgressAt": 1798612270732,
+     "lastProgressAt": 1798614237183,
      "model": "claude-opus-5-6",
      "promptFramed": true,
      "promptPreview": "oddendwf: go",
-     "queuedAt": 1798612264639,
+     "queuedAt": 1798614229079,
      "resultPreview": "Workflow agent report.",
-     "startedAt": 1798612264644,
+     "startedAt": 1798614229084,
      "state": "done",
      "tokens": 101,
      "toolCalls": 0,
@@ -3087,29 +3087,29 @@
   },
   {
    "patch": {
-    "end_time": 1798612270738,
+    "end_time": 1798614237187,
     "status": "completed"
    },
-   "run_id": "0my9raxec-3a5a409c",
+   "run_id": "0my9sh165-976c6244",
    "session_id": "\u003cuuid\u003e",
    "subtype": "task_updated",
-   "task_id": "w0t5yldmh",
+   "task_id": "w59knwbnf",
    "type": "system",
    "uuid": "\u003cuuid\u003e",
    "written_at": "\u003ctime\u003e"
   },
   {
-   "output_file": "/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/w0t5yldmh.output",
-   "run_id": "0my9raxec-3a5a409c",
+   "output_file": "/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/w59knwbnf.output",
+   "run_id": "0my9sh165-976c6244",
    "session_id": "\u003cuuid\u003e",
    "status": "completed",
    "subtype": "task_notification",
    "summary": "Dynamic workflow \"probe queue\" completed",
-   "task_id": "w0t5yldmh",
+   "task_id": "w59knwbnf",
    "tool_use_id": "\u003ctoolu-id\u003e",
    "type": "system",
    "usage": {
-    "duration_ms": 6119,
+    "duration_ms": 8123,
     "tool_uses": 0,
     "total_tokens": 202
    },
@@ -3185,7 +3185,7 @@
    "memory_paths": {
     "auto": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/memory/"
    },
-   "messaging_socket_path": "/tmp/cc-socks/331113.sock",
+   "messaging_socket_path": "/tmp/cc-socks/383217.sock",
    "model": "claude-opus-5-6",
    "original_cwd": "\u003cws\u003e",
    "output_style": "default",
@@ -3364,11 +3364,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 8394,
-   "duration_ms": 923,
+   "duration_api_ms": 11602,
+   "duration_ms": 2150,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 63,
+   "first_content_frame_ms": 90,
    "is_error": false,
    "modelUsage": {
     "claude-opus-5-6": {
@@ -3440,10 +3440,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 56,
+   "time_to_request_ms": 81,
    "total_cost_usd": 0.003,
-   "ttft_ms": 64,
-   "ttft_stream_ms": 63,
+   "ttft_ms": 91,
+   "ttft_stream_ms": 89,
    "type": "result",
    "usage": {
     "cache_creation": {
@@ -3472,11 +3472,11 @@
   },
   {
    "api_error_status": null,
-   "duration_api_ms": 8394,
-   "duration_ms": 37,
+   "duration_api_ms": 11602,
+   "duration_ms": 41,
    "fast_mode_disabled_reason": "sdk_opt_in_required",
    "fast_mode_state": "off",
-   "first_content_frame_ms": 32,
+   "first_content_frame_ms": 35,
    "is_error": false,
    "modelUsage": {
     "claude-opus-5-6": {
@@ -3501,7 +3501,7 @@
    "origin": {
     "kind": "task-notification",
     "producer": "session-task",
-    "runId": "0my9raxec-3a5a409c"
+    "runId": "0my9sh165-976c6244"
    },
    "permission_denials": [],
    "queued_turn_count": 0,
@@ -3536,10 +3536,10 @@
    },
    "subtype": "success",
    "terminal_reason": "completed",
-   "time_to_request_ms": 27,
+   "time_to_request_ms": 29,
    "total_cost_usd": 0.003,
-   "ttft_ms": 33,
-   "ttft_stream_ms": 32,
+   "ttft_ms": 36,
+   "ttft_stream_ms": 35,
    "type": "result",
    "usage": {
     "cache_creation": {

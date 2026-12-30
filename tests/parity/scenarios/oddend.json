@@ -67,7 +67,7 @@
               "text": "Workflow agent report."
             }
           ],
-          "delay_ms": 3000
+          "delay_ms": 4000
         }
       },
       {
@@ -84,7 +84,7 @@
               "text": "Workflow report of the lead agent."
             }
           ],
-          "delay_ms": 3000,
+          "delay_ms": 4000,
           "chunk_delay_ms": 300,
           "chunk_chars": 6
         }
@@ -214,7 +214,7 @@
               "text": "Workflow started."
             }
           ],
-          "delay_ms": 800
+          "delay_ms": 2000
         }
       },
       {
@@ -250,7 +250,7 @@
               "text": "Phased workflow started."
             }
           ],
-          "delay_ms": 800
+          "delay_ms": 2000
         }
       },
       {
@@ -286,7 +286,7 @@
               "text": "Queued workflow started."
             }
           ],
-          "delay_ms": 800
+          "delay_ms": 2000
         }
       },
       {
@@ -322,7 +322,7 @@
               "text": "Workflow with a last phase started."
             }
           ],
-          "delay_ms": 800
+          "delay_ms": 2000
         }
       },
       {
