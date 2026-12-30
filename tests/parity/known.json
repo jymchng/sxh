@@ -1297,5 +1297,15 @@
   "title": "An MCP task's note says how long it lives",
   "note": "Claude Code's MCP task ends with its process (\"it does not survive exiting this session\"); sxh's runs in the daemon and ends with that, so those words would be untrue, as with b-cron-session-only (docs/differences-from-cc.md, \"Session-only cron jobs\").",
   "location": "internal/extensions/module/mcp_calls.go"
+ },
+ {
+  "id": "c-bg-output-file-command",
+  "class": "c",
+  "field": "^body\\.messages\\[\\d+\\]\\.content$",
+  "cc_only": "^<output-file>/tmp/claude-\\d+/<ws-slug>/<uuid>/tasks/b[0-9a-z]{8}\\.output</output-file>$",
+  "sxh_only": "^<output-file><home>/\\.<product>/procs/prc_[0-9a-f]+\\.log</output-file>$",
+  "title": "A background command's notice: its output file",
+  "note": "See c-task-ids, whose texts were told apart by the ids the shapes now replace: Claude Code writes the file under /tmp/claude-<uid>, sxh in its own folder. The entry takes only that line of a notice sent as a message of one text (parity run oddbash, five of five runs on 2026-12-30).",
+  "location": "internal/procs"
  }
 ]

@@ -7,6 +7,7 @@
 - A command that read a named pipe could hang the session forever.
 - A prompt the API refused as too long, with only one answer before it, ended the turn with an error. The conversation is now summarized and the turn goes on.
 - stream-json: a message sent just as a background notification's turn began could be lost.
+- stream-json: the closing lines of a subagent's monitor could be missing on a slow machine.
 - stream-json: a background MCP call from an earlier message could end the run with `submit: conflict`.
 
 ### Print mode and the SDK

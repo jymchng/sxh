@@ -663,7 +663,7 @@
               "type": "tool_use",
               "name": "CronCreate",
               "input": {
-                "cron": "* * * * *",
+                "cron": "17 3 14 6 *",
                 "prompt": "p",
                 "recurring": false
               }

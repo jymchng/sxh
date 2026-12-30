@@ -627,7 +627,11 @@ func (r headlessRun) forwardSubagent(ctx context.Context, s *state.Session, e st
 		r.watchChild(ctx, s, p.Child, p.CallID)
 		return
 	}
+	late := r.childMonitors(ctx, s, p.Child)
 	r.forwardChild(ctx, p.Child, p.CallID, r.agentOf(s, p.Child))
+	for _, e := range late {
+		r.ccMonitor(s, e, p.Child)
+	}
 }
 
 // ownedByWorkflow stands for the call id of a workflow's agent
