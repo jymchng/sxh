@@ -891,7 +891,19 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// The runs of one input stream share their state (headless_idle.go).
 	s, shared := r.cc.streamState(r.followBG)
 	seenBefore := r.sdk.lastSeen()
+	// A reload forgets the workflows (the snapshot has none): those an
+	// earlier run of the stream saw are kept, or the run that follows
+	// the background work would not know one that still runs.
+	var workflows []state.Workflow
+	if shared {
+		for _, w := range s.Workflows() {
+			workflows = append(workflows, *w)
+		}
+	}
 	s.Load(snap)
+	if len(workflows) > 0 {
+		s.SeedWorkflows(workflows)
+	}
 	msgs := make(chan tea.Msg, 256)
 	sctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -1105,6 +1117,18 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// a notification turn is queued, the run goes on; the next turn of
 	// the session (the notification) becomes the run's turn.
 	var wait bgWait
+	if r.cc != nil && r.cc.tasks != nil {
+		// The MCP calls an earlier run of the input stream saw move to
+		// the background still count (Claude Code 2.1.358 follows one
+		// through a later turn and past the end of the input; live,
+		// parity run oddend/mcp-earlier-sdk).
+		for id, t := range r.cc.tasks.mcp {
+			if wait.mcp == nil {
+				wait.mcp = map[string]string{}
+			}
+			wait.mcp[id] = t.desc
+		}
+	}
 	done := map[string]bool{}
 	results := 0
 	calls, cost := 0, 0.0

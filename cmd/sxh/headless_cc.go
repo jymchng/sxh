@@ -120,6 +120,9 @@ type ccOut struct {
 	agents map[string]*state.Subagent // agentOf
 	state  *state.Session             // streamState
 	bgSeen time.Time                  // the last event about background work (run)
+	// beforeInit: the lines being written come before the init of the
+	// turn that has begun (ccMonitor).
+	beforeInit bool
 	// bgEver: the run started background work (followIdle).
 	bgEver  bool
 	kidMsgs chan kidMsg
@@ -616,7 +619,7 @@ func (r headlessRun) emit(v any) {
 		// requests to the daemon) is not built (PERF-BOOT-07).
 		return
 	}
-	if !c.initDone && c.init != nil && !earlyHook(v) {
+	if !c.initDone && c.init != nil && !earlyHook(v) && !c.beforeInit {
 		c.initDone = true
 		init := c.init()
 		c.init = nil

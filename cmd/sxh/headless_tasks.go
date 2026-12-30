@@ -49,6 +49,16 @@ type ccTaskState struct {
 	remote   map[string]bool
 	worktree map[string]string
 	mcp      map[string]ccMCPTask
+	// monitors: the running monitors, the session's and its subagents'.
+	monitors map[string]ccMonitorTask
+}
+
+// ccMonitorTask is a running monitor: its description, the call that
+// started it, when, and the subagent it belongs to ("" for the
+// session's own).
+type ccMonitorTask struct {
+	desc, callID, owner string
+	start               time.Time
 }
 
 // ccMCPTask is a running MCP task: Claude Code's description
@@ -70,7 +80,8 @@ func (c *ccOut) taskState() *ccTaskState {
 	if c.tasks == nil {
 		c.tasks = &ccTaskState{started: map[string]bool{}, ended: map[string]bool{}, progress: map[string]string{},
 			wfRows: map[string]string{}, wfCalls: map[string]string{},
-			remote: map[string]bool{}, worktree: map[string]string{}, mcp: map[string]ccMCPTask{}}
+			remote: map[string]bool{}, worktree: map[string]string{}, mcp: map[string]ccMCPTask{},
+			monitors: map[string]ccMonitorTask{}}
 	}
 	return c.tasks
 }
@@ -127,11 +138,19 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 			Child   string `json:"child_session_id"`
 			Process string `json:"process_id"`
 			Task    string `json:"task_id"`
+			Monitor string `json:"monitor_id"`
 		}
 		switch e.Type {
 		case "subagent.completed", "process.exited", "workflow.ended", "mcp.task_ended":
 			if e.Decode(&p) == nil {
+				if proc := s.Background().Process(p.Process); proc != nil && proc.StartedBy == procOfMonitor {
+					break // the monitor is the task
+				}
 				c.lastEnded = firstOf(p.Child, firstOf(p.Process, p.Task))
+			}
+		case "monitor.ended":
+			if e.Decode(&p) == nil && p.Monitor != "" {
+				c.lastEnded = p.Monitor
 			}
 		}
 		return
@@ -405,8 +424,8 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		}
 		id := firstOf(p.ID, p.ProcessID)
 		proc := s.Background().Process(id)
-		if proc == nil || ts.started[id] || s.Background().MonitorOfProcess(id) != nil {
-			return
+		if proc == nil || ts.started[id] || proc.StartedBy == procOfMonitor || s.Background().MonitorOfProcess(id) != nil {
+			return // a monitor's command: the monitor is the task
 		}
 		ts.started[id] = true
 		known := r.fgMoved(proc.CallID, id) // it goes on in the background
@@ -458,6 +477,8 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		}
 		r.emit(msg)
 		r.ccLiveTasks(s, e)
+	case "monitor.started", "monitor.ended":
+		r.ccMonitor(s, e, "")
 	case "workflow.progress":
 		r.ccWorkflowProgress(s, e)
 	case "workflow.started", "workflow.ended":
@@ -512,6 +533,95 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 	}
 }
 
+// procOfMonitor is the started_by of the command a monitor runs
+// (procs.StartedByMonitor).
+const procOfMonitor = "monitor"
+
+// ccMonitor writes the task lines of a monitor's start and end, as
+// Claude Code 2.1.358 (live, parity runs oddend and oddprog): a
+// local_bash task under the monitor's id and description, with the
+// Monitor call's id. owner is the subagent whose monitor it is ("" for
+// the session's own): its lines say owned_by_subagent, and the start
+// names the agent's task as parent_task_id. background_tasks_changed is
+// written before the start's line and after the end's, as for the
+// other tasks. s is the session's state.
+//
+// The end, by the monitor's reason:
+//   - its command ended: `Monitor "<description>" stream ended`, or
+//     `… ended without producing output (exit <n>)` when it wrote
+//     nothing; status completed;
+//   - its command failed: `… script failed (exit <n>)`, status failed;
+//   - it reached its time limit: the description alone, task status
+//     killed, notification status stopped;
+//   - it was stopped: `Monitor "<description>" stopped` (sxh's words:
+//     no run of Claude Code stopped one), killed and stopped.
+func (r headlessRun) ccMonitor(s *state.Session, e state.Event, owner string) {
+	ts := r.cc.taskState()
+	var p struct {
+		ID          string `json:"monitor_id"`
+		Description string `json:"description"`
+		Command     string `json:"command"`
+		CallID      string `json:"call_id"`
+		Reason      string `json:"reason"`
+		Summary     string `json:"summary"`
+		OutputFile  string `json:"output_file"`
+	}
+	if e.Decode(&p) != nil || p.ID == "" {
+		return
+	}
+	owned := func(msg map[string]any) map[string]any {
+		if owner != "" {
+			msg["owned_by_subagent"] = true
+		}
+		return msg
+	}
+	if e.Type == "monitor.started" {
+		if ts.started[p.ID] {
+			return
+		}
+		ts.started[p.ID] = true
+		m := ccMonitorTask{desc: firstOf(p.Description, p.Command), callID: p.CallID, owner: owner, start: e.At()}
+		ts.monitors[p.ID] = m
+		r.ccLiveTasks(s, e) // first, as for an agent
+		r.emit(owned(r.taskMsg("task_started", p.ID, e, map[string]any{"tool_use_id": m.callID, "description": m.desc,
+			"is_backgrounded": true, "task_type": "local_bash", "parent_task_id": owner})))
+		return
+	}
+	m, ok := ts.monitors[p.ID]
+	if !ok || ts.ended[p.ID] {
+		return
+	}
+	ts.ended[p.ID] = true
+	delete(ts.monitors, p.ID)
+	task, notif, summary := "completed", "completed", p.Summary
+	switch p.Reason {
+	case "stream_ended":
+	case "script_failed":
+		task, notif = "failed", "failed"
+	case "expired":
+		task, notif, summary = "killed", "stopped", m.desc
+	default:
+		task, notif = "killed", "stopped"
+	}
+	if summary == "" {
+		summary = m.desc
+	}
+	// The daemon records the end after it queued the end's notice (a
+	// monitor is active until then), so the turn of that notice may
+	// have begun: Claude Code writes the task's end, then that turn's
+	// init (2.1.358, live, oddend/mon and montimed).
+	r.cc.beforeInit = true
+	defer func() { r.cc.beforeInit = false }()
+	r.emit(r.taskMsg("task_updated", p.ID, e, map[string]any{"patch": map[string]any{"status": task, "end_time": e.At().UnixMilli()}}))
+	msg := owned(r.taskMsg("task_notification", p.ID, e, map[string]any{"tool_use_id": firstOf(p.CallID, m.callID), "status": notif, "summary": summary}))
+	msg["output_file"] = p.OutputFile
+	if d := e.At().Sub(m.start).Milliseconds(); d > 0 {
+		msg["duration_ms"] = d
+	}
+	r.emit(msg)
+	r.ccLiveTasks(s, e)
+}
+
 // ccLiveTasks writes background_tasks_changed when the set of live
 // background tasks changed: every running background subagent,
 // background command and workflow of the session.
@@ -541,6 +651,13 @@ func (r headlessRun) ccLiveTasks(s *state.Session, e state.Event) {
 	}
 	for id, t := range ts.mcp {
 		tasks = append(tasks, map[string]any{"task_id": id, "run_id": id, "task_type": "mcp_task", "description": t.desc, "start_time": t.start.UnixMilli()})
+	}
+	for id, m := range ts.monitors {
+		t := map[string]any{"task_id": id, "run_id": id, "task_type": "local_bash", "description": m.desc, "start_time": m.start.UnixMilli()}
+		if m.owner != "" {
+			t["parent_task_id"] = m.owner
+		}
+		tasks = append(tasks, t)
 	}
 	for _, w := range s.Workflows() {
 		if !w.Running() || !ts.started[w.TaskID] {

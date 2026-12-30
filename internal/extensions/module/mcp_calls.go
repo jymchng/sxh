@@ -202,6 +202,23 @@ func (c *mcpCalls) held(ref *callRef) bool {
 	return ref.elicits > 0
 }
 
+// runningIn reports whether a task of one of the sessions still runs.
+func (c *mcpCalls) runningIn(sessions []string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, t := range c.tasks {
+		if t.Status != TaskRunning {
+			continue
+		}
+		for _, id := range sessions {
+			if t.SessionID == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (c *mcpCalls) addTask(t *MCPTask) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -693,6 +710,8 @@ func (m *Module) moveToBackground(ctx context.Context, t *mcpTool, ref *callRef,
 		cancel()
 		m.calls.end(ref)
 		m.endTask(task.ID, r, t.tool)
+		// The server was kept for this call (idleSessionMCP).
+		m.idleSessionMCP(bg, task.SessionID)
 	}()
 	if ref.forMessage {
 		return movedForMessageResult(t, task)
