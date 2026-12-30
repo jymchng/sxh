@@ -139,12 +139,12 @@ func TestNoticesAfterACompactionBeforeAPrompt(t *testing.T) {
 		legacy, system string
 	}{
 		"automatic, nothing kept": {[]Message{user(sum), system(date), user("next"), system("tools", "env", tokens)},
-			"user: R(date), R(tokens), R(tools), R(env), summary, next", "user: summary | user: next | system: date, tools, env, tokens"},
+			"user: R(date), R(tokens), R(tools), R(env), summary\n, next", "user: summary\n | user: next | system: date, tools, env, tokens"},
 		"automatic, a round kept": {[]Message{user(sum), system(date), kept, user("next"), system("tools", "env", tokens)},
 			"user: R(date), summary | assistant: kept | user: R(tokens), R(tools), R(env), next",
 			"user: summary | system: date | assistant: kept | user: next | system: tools, env, tokens"},
 		"asked for": {[]Message{user(sum), user("record"), user("next"), system("tools", "env", tokens, date)},
-			"user: R(tools), R(env), R(tokens), R(date), summary, record, next", "user: summary | user: record | user: next | system: tools, env, tokens, date"},
+			"user: R(tools), R(env), R(tokens), R(date), summary\n, record, next", "user: summary\n | user: record | user: next | system: tools, env, tokens, date"},
 	} {
 		if got := flat(LegacyReminders(c.msgs)); got != c.legacy {
 			t.Errorf("%s, reminders:\n%s\nwant\n%s", name, got, c.legacy)

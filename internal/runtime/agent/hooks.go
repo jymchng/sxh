@@ -134,6 +134,10 @@ type CallState struct {
 	// not compact because the conversation is a single exchange: the
 	// turn then fails with Claude Code's text for that case.
 	TooLongSingleExchange bool
+	// TooLongFailure is set by an OnPromptTooLong hook whose attempt to
+	// make room failed: the text the turn then fails with, which says
+	// why.
+	TooLongFailure string
 	// ConversationTokens, set with TooLongSingleExchange, estimates the
 	// request's messages (the conversation's own content) for the
 	// error's text (TooLongSingleExchangeError).

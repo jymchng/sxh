@@ -601,12 +601,16 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	}
 	if _, err := m.summarizeAndCommit(ctx, cs.SessionID, cs.TurnID, cs.Iteration, cs.Provider, cs.ProviderName, cs.Request.Model, c, plan.items, nil, pre); err != nil {
 		if ctx.Err() == nil {
+			code := compactErrorText(err)
 			p := map[string]any{
 				"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "failed", "error": err.Error(),
-				"reactive": true,
+				"error_code": code, "reactive": true,
 			}
-			if _, tooLong := providers.PromptTooLong(err); tooLong {
-				p["error_code"] = CompactErrorExhausted
+			if code != CompactErrorExhausted {
+				// The turn's error says why no room was made (Claude Code
+				// 2.1.358, live, probes rf2 and rf3 of 2026-12-30); a
+				// summary request refused as too long adds nothing (rf4).
+				cs.TooLongFailure = PromptTooLongText + CompactionFailedSep + code
 			}
 			compactionFailed(ctx, ev, cs, p)
 			m.svc.Logger().Warn("reactive compaction failed", "session", cs.SessionID, "turn", cs.TurnID, "err", err, "cause", cause)

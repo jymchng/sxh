@@ -203,3 +203,51 @@ func TestL3RefusedInTheFirstTurn(t *testing.T) {
 		})
 	}
 }
+
+// A prompt refused as too long whose compaction fails ends the turn with
+// the reason in the error, unless the summary request was too long
+// itself; a compaction that left the starting prompt out says so to the
+// model (Claude Code 2.1.358, live, probes rf1 to rf5 of 2026-12-30).
+func TestL3RefusedPromptSaysWhatFailed(t *testing.T) {
+	bad := func(msg string) fake.Step {
+		return fake.ErrorStep{Err: &providers.Error{Provider: "fake", Kind: providers.ErrBadRequest, StatusCode: 400, Msg: msg}}
+	}
+	refused := bad("prompt is too long: 210000 tokens > 200000 maximum")
+	const note = "Note: part of the earlier conversation was too large to include and is NOT covered by this summary"
+	for name, c := range map[string]struct {
+		summary fake.Step
+		rounds  int
+		want    string // the turn's error; "": the turn goes on
+	}{
+		"no text":    {say("", 100), 1, "Prompt is too long · automatic compaction failed: summarization produced empty response"},
+		"API error":  {bad("summary not wanted"), 1, "Prompt is too long · automatic compaction failed: API Error: 400 summary not wanted"},
+		"too long":   {refused, 1, "Prompt is too long"},
+		"one round":  {say(summary, 100), 1, ""},
+		"two rounds": {say(summary, 100), 2, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t, daemontest.Options{Configure: knownWindow(200000)})
+			f := e.d.Fake()
+			var steps []fake.Step
+			for range c.rounds {
+				steps = append(steps, say("fine", 100))
+			}
+			f.SetSteps(append(steps, refused, c.summary, say("done", 100))...)
+			for i := range c.rounds {
+				e.run(t, fmt.Sprintf("question %d", i))
+			}
+			if c.want == "" {
+				e.run(t, "the last one")
+				if text := requestText(lastRequest(t, f)); strings.Contains(text, note) != (c.rounds == 1) {
+					t.Errorf("the note on what the summary leaves out, %d rounds:\n%s", c.rounds, text)
+				}
+				return
+			}
+			id := e.submit(t, "the last one")
+			e.wait(t, id, "FAILED")
+			if turn, err := e.c.TurnGet(ctx(t), e.sid, id); err != nil || turn.Metadata["error_text"] != c.want && turn.Error != c.want {
+				t.Errorf("error %q %v (%v), want %q", turn.Error, turn.Metadata, err, c.want)
+			}
+		})
+	}
+}

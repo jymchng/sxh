@@ -143,7 +143,7 @@ const SystemSeparator = "\n\n"
 //
 // msgs is not modified.
 func LegacyReminders(msgs []Message) []Message {
-	msgs = sinkNested(orderNotes(msgs))
+	msgs = endSummaries(sinkNested(orderNotes(msgs)))
 	out := make([]Message, 0, len(msgs))
 	// lastResult returns the index in out of the message whose last
 	// block is a plain tool result, or -1.
@@ -293,6 +293,50 @@ func joinSummary(msgs []Message) []Message {
 		m.Blocks = append(m.Blocks, u.Blocks...)
 	}
 	return append(msgs[:i], m)
+}
+
+// endSummaries ends a compaction's summary with a newline where the
+// next prompt's text follows it, in the same message or in the next user
+// message (they are sent as one): Claude Code 2.1.358, live, probes kor,
+// kow and parity run autocompact/refused (the summary that ends with the
+// note on the messages kept). msgs is not modified.
+func endSummaries(msgs []Message) []Message {
+	var out []Message
+	for i, m := range msgs {
+		if m.Role != RoleUser {
+			continue
+		}
+		for j, b := range m.Blocks {
+			tb, ok := b.(TextBlock)
+			if !ok || !strings.HasPrefix(tb.Text, summaryHead) {
+				continue
+			}
+			next := m.Blocks[j+1:]
+			for k := i + 1; len(next) == 0 && k < len(msgs) && (msgs[k].Role == RoleUser || msgs[k].Role == RoleSystem); k++ {
+				if msgs[k].Role == RoleUser {
+					next = msgs[k].Blocks
+				}
+			}
+			if len(next) == 0 || strings.HasSuffix(tb.Text, "\n") {
+				break
+			}
+			if _, text := next[0].(TextBlock); !text {
+				break
+			}
+			if out == nil {
+				out = append([]Message(nil), msgs...)
+			}
+			tb.Text += "\n"
+			m.Blocks = append([]ContentBlock(nil), m.Blocks...)
+			m.Blocks[j] = tb
+			out[i] = m
+			break
+		}
+	}
+	if out == nil {
+		return msgs
+	}
+	return out
 }
 
 // tokensFirst puts the tokens left before the other notices.
@@ -449,7 +493,7 @@ func dateToNotices(msgs []Message) []Message {
 // user prompt, becomes a system reminder: appended to the user message
 // before it, or else to the user message after it. msgs is not modified.
 func PlaceSystemMessages(msgs []Message) []Message {
-	msgs = sinkNested(hoistReminders(orderNotes(joinInterrupted(dateToNotices(msgs)))))
+	msgs = endSummaries(sinkNested(hoistReminders(orderNotes(joinInterrupted(dateToNotices(msgs))))))
 	misplaced := func(i int) bool {
 		for j := i + 1; j < len(msgs); j++ {
 			if msgs[j].Role != RoleSystem {

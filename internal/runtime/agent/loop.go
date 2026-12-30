@@ -551,6 +551,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			if tl, tooLong := providers.PromptTooLong(err); tooLong {
 				// Claude Code 2.1.346 says why the refusal stands.
 				switch {
+				case cs.TooLongFailure != "":
+					err = providers.WithErrorText(err, cs.TooLongFailure)
 				case reactiveAt == iteration && reactiveCount > 0:
 					err = providers.WithErrorText(err, TooLongAfterCompactionText(tl))
 				case cs.TooLongSingleExchange:

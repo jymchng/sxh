@@ -751,6 +751,7 @@ type compactionContent struct {
 	Automatic      bool     `json:"automatic"`
 	NoResume       bool     `json:"no_resume"`
 	Trigger        string   `json:"trigger"`
+	Truncated      bool     `json:"truncated"`
 }
 
 // text is the continuation message the model reads after the
@@ -767,6 +768,15 @@ func (c compactionContent) text() string {
 		strings.TrimSpace(summary)
 	if c.TranscriptPath != "" {
 		t += "\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: " + c.TranscriptPath
+	}
+	if c.Truncated {
+		// The summary does not cover the starting prompt
+		// (history.SummaryText).
+		t += "\n\nNote: part of the earlier conversation was too large to include and is NOT covered by this summary"
+		if c.TranscriptPath != "" {
+			t += " (the full transcript mentioned above still has it)"
+		}
+		t += ". If the task turns out to depend on something from that part, say so plainly rather than guessing at it."
 	}
 	// A print-mode /compact is manual: since Claude Code 2.1.347 the
 	// instruction to resume follows only a compaction in the middle of a

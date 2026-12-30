@@ -260,7 +260,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 			if rewritten {
 				sn = nil
 			}
-			s, u, covered, err := m.summarizeRange(ctx, sessionID, prov, model, c, its, sn)
+			s, u, covered, cut, err := m.summarizeRange(ctx, sessionID, prov, model, c, its, sn)
 			if err != nil {
 				// A summary request that was answered and cannot be used
 				// (no text) was paid for all the same: its usage counts
@@ -277,6 +277,7 @@ func (m *Module) summarizeAndCommit(ctx context.Context, sessionID, turnID strin
 				c.ThroughSeq = lastSeq(covered)
 			}
 			summary, usage, elapsed = s, u, time.Since(start)
+			c.Truncated = cut
 		}
 		coreDone = true
 		sc := c
@@ -465,8 +466,9 @@ func sameItems(a, b []conversation.Item) bool {
 // rounds it reads leaves it, up to summaryAttempts requests in all.
 //
 // It returns the summary and the items it stands for: items, or the
-// first part of them the last request read.
-func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov providers.Provider, model string, c Compaction, items, seen []conversation.Item) (string, *providers.Usage, []conversation.Item, error) {
+// first part of them the last request read, and whether that request
+// left the starting prompt out (Compaction.truncateStart).
+func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov providers.Provider, model string, c Compaction, items, seen []conversation.Item) (string, *providers.Usage, []conversation.Item, bool, error) {
 	read := items
 	if len(seen) > 0 {
 		read = seen
@@ -486,6 +488,7 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 		if whole != nil {
 			reading, attempt = whole, attempt-1
 		}
+		cut := false
 		sreq := SummaryRequest{
 			Provider: prov, Model: model, Messages: m.svc.HistoryMessages(reading),
 			Instructions: c.Instructions, MaxTokens: m.cfg.SummaryMaxTokens, Scope: c.Scope,
@@ -499,7 +502,7 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 			fork.Messages = p.Messages[:len(sreq.Messages)]
 			fork.PromptLast = !providers.DescribesSystemTurns(ctx, prov, model)
 			if c.truncateStart {
-				fork.Messages = truncatedStart(fork.Messages, p.UserContext)
+				fork.Messages, cut = truncatedStart(fork.Messages, p.UserContext)
 			}
 			r := BuildForkSummaryRequest(fork, p.System, p.SystemBlocks, p.Tools, p.Effort, p.Cache)
 			m.shapeFork(ctx, sessionID, p.ProviderName, &r)
@@ -512,7 +515,7 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 		}
 		summary, usage, err := Summarize(ctx, sreq)
 		if err == nil {
-			return summary, addUsage(spent, usage), items, nil
+			return summary, addUsage(spent, usage), items, cut, nil
 		}
 		lastErr = err
 		_, tooLong := providers.PromptTooLong(err)
@@ -523,7 +526,7 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 			continue
 		}
 		if !tooLong || ctx.Err() != nil || c.Scope == ScopeFrom {
-			return "", addUsage(spent, usage), nil, err
+			return "", addUsage(spent, usage), nil, false, err
 		}
 		// Read fewer rounds: the newer half of the model's rounds leaves
 		// the request (three of five, one of two), whatever the gap the
@@ -552,7 +555,7 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 	if lastErr == nil {
 		lastErr = errors.New("nothing to summarize")
 	}
-	return "", spent, nil, lastErr
+	return "", spent, nil, false, lastErr
 }
 
 // truncatedForRetry stands for the starting prompt in the summary
@@ -564,26 +567,27 @@ const truncatedForRetry = "[earlier conversation truncated for compaction retry]
 
 // truncatedStart replaces what stands before the model's first message
 // with that text; the user context (the instruction files) stays. An
-// earlier summary is not left out: msgs is returned as it is.
-func truncatedStart(msgs []providers.Message, userContext []string) []providers.Message {
+// earlier summary is not left out: msgs is returned as it is, and
+// false.
+func truncatedStart(msgs []providers.Message, userContext []string) ([]providers.Message, bool) {
 	var kept, date []providers.ContentBlock
 	for i, m := range msgs {
 		if m.Role == providers.RoleAssistant {
 			if i == 0 {
-				return msgs
+				return msgs, false
 			}
 			out := []providers.Message{{Role: providers.RoleUser, Blocks: append(kept, providers.TextBlock{Text: truncatedForRetry})}}
 			if len(date) > 0 {
 				out = append(out, providers.Message{Role: providers.RoleSystem, Blocks: date})
 			}
-			return append(out, msgs[i:]...)
+			return append(out, msgs[i:]...), true
 		}
 		for _, b := range m.Blocks {
 			tb, ok := b.(providers.TextBlock)
 			switch {
 			case !ok:
 			case strings.HasPrefix(tb.Text, summaryPreamble):
-				return msgs
+				return msgs, false
 			case m.Role == providers.RoleUser && slices.Contains(userContext, tb.Text):
 				kept = append(kept, tb)
 			case m.Role == providers.RoleSystem && strings.HasPrefix(tb.Text, "Today's date is "):
@@ -591,7 +595,7 @@ func truncatedStart(msgs []providers.Message, userContext []string) []providers.
 			}
 		}
 	}
-	return msgs
+	return msgs, false
 }
 
 // shapeFork gives a summary request that forks the conversation what
