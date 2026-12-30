@@ -65,6 +65,10 @@ type ccOut struct {
 	// the one that started it, those that joined it at its start and
 	// those it took in mid-turn (Claude Code's user_message_uuids).
 	userUUIDs []string
+	// startNamed: a message that started the turn has a uuid. Without
+	// one Claude Code's result leaves out the diagnostics of the first
+	// request (ccResultExtras).
+	startNamed bool
 	// uuidOnAssistant and uuidOnStart: the turn's first assistant line
 	// and first message_start event have named the user message.
 	uuidOnAssistant, uuidOnStart bool
@@ -126,7 +130,10 @@ type ccOut struct {
 	beforeInit bool
 	owed       *owedNotices // the notifications still to come (headless_owed.go)
 	// bgEver: the run started background work (followIdle).
-	bgEver  bool
+	bgEver bool
+	// aliveAt is when the clock of the keep_alive lines last started
+	// (headless_alive.go).
+	aliveAt time.Time
 	kidMsgs chan kidMsg
 	// subAdded: how many of them the result built last took (they are
 	// its last permission_denials).
@@ -1934,6 +1941,34 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 	r.emit(line)
 }
 
+// worktreePathRefusal reports the two refusals of an EnterWorktree
+// `path` that Claude Code 2.1.358 makes in its permission check (live,
+// 2026-12-30): they have a permission_denied line of type "other",
+// though the results' permission_denials do not list them, and a
+// tool_result_meta that says "invalid_input".
+func worktreePathRefusal(out string) bool {
+	switch toolUseErrorText(out) {
+	case out:
+		return false
+	case "Cannot enter worktree: the current directory is not in a git repository.",
+		"Cannot enter worktree: an agent can only switch to an existing one under .sxh-worktrees/ of this repository. Work there by full path instead.":
+		return true
+	}
+	return false
+}
+
+// ccWorktreeDenied writes the permission_denied line of such a refusal;
+// child is the subagent that made the call ("": the main conversation).
+func (r headlessRun) ccWorktreeDenied(callID, child, message string) {
+	line := map[string]any{"type": "system", "subtype": "permission_denied", "tool_name": "EnterWorktree", "tool_use_id": callID,
+		"decision_reason_type": "other", "decision_reason": message,
+		"message": message, "uuid": ccUUID(r.sid, "denied", callID), "session_id": r.sid, "written_at": ccTime(time.Now())}
+	if child != "" {
+		line["agent_id"] = child
+	}
+	r.emit(line)
+}
+
 // hookNoStderr stands in for the stderr of a hook that wrote none.
 const hookNoStderr = "No stderr output"
 
@@ -2478,6 +2513,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			r.ccFlushDenied(id, out)
 			c.toolResults++
 		}
+		worktreeRefused := isErr && worktreePathRefusal(out)
+		if worktreeRefused && parent == nil { // a subagent's: forwardItems
+			r.ccWorktreeDenied(id, "", toolUseErrorText(out))
+		}
 		block := map[string]any{"type": "tool_result", "tool_use_id": id, "content": out}
 		call := c.calls[id]
 		if call.name == "Bash" && !isErr && strings.TrimSpace(out) == "" {
@@ -2581,6 +2620,9 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				// issues, where the model reads sentences (Claude Code
 				// 2.1.358, live, parity runs oddread, oddbash, oddsearch).
 				result = issues
+			}
+			if worktreeRefused {
+				meta["permission_decision"] = map[string]any{"decision": "reject", "source": "invalid_input"}
 			}
 			if strings.Contains(out, "not available") || strings.Contains(out, "No such tool") {
 				meta["call_ended"] = "target_unavailable"

@@ -687,8 +687,10 @@ func (r headlessRun) forwardItems(cs *state.Session, k *ccKid, a *state.Subagent
 		switch it.Type {
 		case state.ItemToolCall, state.ItemToolResult:
 			if it.Type == state.ItemToolResult && r.cc != nil {
-				if id, out, _ := it.ToolResult(); denied[id].tool != "" {
+				if id, out, isErr := it.ToolResult(); denied[id].tool != "" {
 					r.ccChildDenied(cs, child, id, denied[id], out)
+				} else if isErr && !r.cc.written[it.ID] && worktreePathRefusal(out) {
+					r.ccWorktreeDenied(id, child, toolUseErrorText(out))
 				}
 			}
 			// The call's task_progress: after its line for a background
@@ -965,6 +967,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		r.cc.lastFailed = false
 		r.cc.userUUID = r.sdk.userUUID()
 		r.cc.userUUIDs = nil
+		r.cc.startNamed = r.cc.userUUID != ""
 		r.cc.uuidOnAssistant, r.cc.uuidOnStart = false, false // a new turn
 		r.warnCwdGone(s)
 		r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
@@ -1141,6 +1144,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			wait.mcp[id] = t.desc
 		}
 	}
+	if !r.idle {
+		r.aliveFrom(&wait, s)
+	}
 	wait.owed = &owedNotices{}
 	if r.cc != nil {
 		if r.cc.owed == nil {
@@ -1207,6 +1213,10 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	}
 	for {
 		select {
+		case <-r.aliveDue(&wait, s):
+			r.keepAlive()
+		case <-r.workflowDue():
+			r.workflowLines()
 		case <-idleWake:
 			if taken() {
 				wait.ticker.Stop()

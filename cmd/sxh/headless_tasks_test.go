@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/handback"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
@@ -189,7 +190,7 @@ func TestStreamJSONMCPAndRemoteTasks(t *testing.T) {
 		s.Apply(e)
 		r.ccEvent(s, e, "")
 	}
-	apply("mcp.task_started", map[string]any{"task_id": "mcpt_1", "server": "slow", "tool": "crunch", "description": "crunch numbers", "call_id": "call-7"})
+	apply("mcp.task_started", map[string]any{"task_id": "mcpt_1", "server": "slow", "tool": "crunch", "description": "crunch numbers", "call_id": "call-7", "started_at": 1})
 	apply("subagent.started", map[string]any{"child_session_id": "ses-r1", "call_id": "call-8", "description": "Port the parser",
 		"subagent_type": "general-purpose", "background": true, "depth": 1, "isolation": "remote", "remote": "box"})
 	apply("mcp.task_ended", map[string]any{"task_id": "mcpt_1", "status": "failed", "error": "boom"})
@@ -206,6 +207,7 @@ func TestStreamJSONMCPAndRemoteTasks(t *testing.T) {
 	if tasks := lines[0]["tasks"].([]any); len(tasks) != 1 || tasks[0].(map[string]any)["task_type"] != "mcp_task" {
 		t.Fatalf("background_tasks_changed: %v", lines[0])
 	}
+	tasks0 := lines[0]["tasks"].([]any)[0].(map[string]any)
 	if st := lines[3]; st["task_type"] != "remote_agent" || st["description"] != "Port the parser" || st["subagent_type"] != nil || st["spawn_depth"] != nil {
 		t.Fatalf("remote task_started: %v", st)
 	}
@@ -220,6 +222,10 @@ func TestStreamJSONMCPAndRemoteTasks(t *testing.T) {
 	}
 	if n := lines[5]; n["status"] != "failed" || n["summary"] != "slow/crunch" || n["mcp_task"].(map[string]any)["end_time"] == nil {
 		t.Fatalf("mcp task_notification: %v", n)
+	}
+	// It began when it became a task, whatever the call took before.
+	if at, _ := time.Parse(time.RFC3339Nano, lines[1]["written_at"].(string)); int64(tasks0["start_time"].(float64)) != at.UnixMilli() {
+		t.Fatalf("mcp task start_time %v, written at %v", tasks0["start_time"], at.UnixMilli())
 	}
 	if tasks := lines[6]["tasks"].([]any); len(tasks) != 1 {
 		t.Fatalf("one live task left: %v", lines[6])

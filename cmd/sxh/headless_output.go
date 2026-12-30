@@ -421,11 +421,13 @@ func (r headlessRun) ccResultExtras(res *ccResult, s *state.Session) {
 	res.TTFTMS, res.TTFTStreamMS, res.FirstContentFrameMS = ms(c.firstContent), ms(c.firstContent), ms(c.firstContent)
 	// Not for the turn of a notification either (2.1.358, live, parity
 	// run oddagent/sdk: its result has none of the three).
-	if r.sdk != nil && !r.sdk.scheduledFire() && !r.idle && !c.lastInterrupted && c.firstUsage != nil && !c.firstRequest.IsZero() {
+	if r.sdk != nil && c.startNamed && !r.sdk.scheduledFire() && !r.idle && !c.lastInterrupted && c.firstUsage != nil && !c.firstRequest.IsZero() {
 		// Not on a scheduled fire's result (Claude Code 2.1.351,
 		// parity scenario sdk/cron), nor on an interrupted turn's
 		// (sdk/foldint, sdk/requeue: a turn stopped after its first
-		// response has none of the three).
+		// response has none of the three), nor on that of a message
+		// without a uuid, also when one with a uuid joined it mid-turn
+		// (2.1.358, live 2026-12-30).
 		in, read, sent := c.firstUsage[0], c.firstUsage[1], c.firstRequest.UnixMilli()
 		res.FirstRequestInputTokens, res.FirstRequestCacheReadTokens, res.RequestSentWallMS = &in, &read, &sent
 	}

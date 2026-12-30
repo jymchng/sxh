@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.130 — 2026-12-30 — very long conversations, and the end of print mode
+
+- Workflow agents start in the order of their calls, and one agent of each prompt prefix goes first so that the others can use the prompt cache (`SXH_WORKFLOW_PREFIX_STAGGER_MS`, default 5000; 0 turns the wait off).
+- stream-json shows a queued workflow agent at once and gathers changes of one moment into one line; early progress rows are no longer lost.
+- SDK mode writes `keep_alive` lines once the host has closed its input and background work goes on.
+- `result` has the first request's figures only for messages with a uuid.
+- An MCP task's start time is when it moved to the background.
+- Subagents can neither make nor leave worktrees, and are told so in Claude Code's words.
+- Monitor and Bash descriptions are kept exactly as given.
+- Untitled sessions ask for a title again after the 1st, 2nd, 5th, 10th, 20th and 40th prompt, from the last six prompts.
+- Spinner tips start with the second turn; /btw is suggested only in turns over 30 seconds, until it has been used.
+
 ## v0.1.129 — 2026-12-30 — very long conversations, and the end of print mode
 
 ### Fixed

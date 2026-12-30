@@ -256,6 +256,12 @@ func (r headlessRun) sdkEvent(e state.Event, turnID string) {
 				}
 			}
 			r.cc.userUUIDs = kept
+			if !r.cc.startNamed {
+				r.cc.userUUID = ""
+				if n := len(kept); n > 0 {
+					r.cc.userUUID = kept[n-1]
+				}
+			}
 		}
 		c.lifecycle(back.uuid, "queued")
 		if w != nil {
@@ -479,6 +485,13 @@ func (r headlessRun) sdkTake(queued, turnID string, atStart bool) bool {
 			// The prompts that start a turn together: the result
 			// names the last (Claude Code 2.1.351, sdk3-join).
 			r.cc.userUUID = u.uuid
+			r.cc.startNamed = true
+		} else if !r.cc.startNamed {
+			// The turn's own message has no uuid: the lines from here
+			// on name the last it took in, the next assistant line
+			// included (2.1.358, live 2026-12-30).
+			r.cc.userUUID = u.uuid
+			r.cc.uuidOnAssistant, r.cc.uuidOnStart = false, false
 		}
 	}
 	return true

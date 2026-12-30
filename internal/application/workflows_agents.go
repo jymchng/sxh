@@ -51,6 +51,8 @@ type wfTrack struct {
 	lastSumm  string
 	onChange  func(tokens int64, calls int, tool, summary string)
 	callsSeen map[string]bool
+	// responding is called when the model begins to answer.
+	responding func()
 }
 
 func (t *wfTrack) report() {
@@ -65,6 +67,13 @@ func (t *wfTrack) report() {
 // workflowAgentHooks keep the trackers of running workflow agents.
 func (m *AgentsModule) workflowAgentHooks() *agent.Hooks {
 	return &agent.Hooks{
+		OnResponding: []func(context.Context, *agent.CallState){
+			func(_ context.Context, cs *agent.CallState) {
+				if t := m.wfTrackOf(cs.SessionID); t != nil && t.responding != nil {
+					t.responding()
+				}
+			},
+		},
 		AfterModelCall: []func(context.Context, *agent.CallState, *agent.ModelResult){
 			func(_ context.Context, cs *agent.CallState, res *agent.ModelResult) {
 				t := m.wfTrackOf(cs.SessionID)
@@ -282,7 +291,7 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 	if err != nil {
 		return workflow.AgentOutcome{Err: fmt.Errorf("could not create the agent's session: %v", err)}
 	}
-	track := &wfTrack{onChange: ev.Progress}
+	track := &wfTrack{onChange: ev.Progress, responding: ev.Responding}
 	m.wfMu.Lock()
 	if m.wfTracks == nil {
 		m.wfTracks = map[string]*wfTrack{}

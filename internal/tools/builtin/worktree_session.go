@@ -120,6 +120,26 @@ func worktreeNameIssue(msg string) string {
 	return "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"message\": " + s + ",\n    \"path\": [\n      \"name\"\n    ]\n  }\n]"
 }
 
+// worktreeInputIssue is what is wrong with EnterWorktree's input, "" for
+// nothing: a name that is no name (an empty one too), and a name and a
+// path together, both said when both are so (Claude Code 2.1.358, live,
+// 2026-12-30).
+func worktreeInputIssue(name *string, path string) string {
+	issue := ""
+	if name != nil {
+		if msg := WorktreeNameError(*name); msg != "" {
+			issue = worktreeNameIssue(msg)
+		}
+	}
+	if name == nil || *name == "" || path == "" {
+		return issue
+	}
+	if issue == "" {
+		return nameAndPathError
+	}
+	return strings.TrimSuffix(issue, "\n]") + ",\n" + strings.TrimPrefix(nameAndPathError, "InputValidationError: [\n")
+}
+
 // Validate implements tools.Validator: a call that cannot work is refused
 // before the user is asked about it (Claude Code 2.1.354, D354-80).
 func (t *enterWorktree) Validate(ctx context.Context, input json.RawMessage) string {
@@ -127,14 +147,21 @@ func (t *enterWorktree) Validate(ctx context.Context, input json.RawMessage) str
 	if !ok {
 		return ""
 	}
-	var in struct{ Name, Path string }
+	var in struct {
+		Name *string
+		Path string
+	}
 	if arg(input, &in) != nil {
 		return ""
 	}
-	if in.Name != "" && strings.TrimSpace(in.Path) != "" {
-		return nameAndPathError
+	req := WorktreeEnter{Path: strings.TrimSpace(in.Path)}
+	if in.Name != nil {
+		req.Name = *in.Name
 	}
-	return r.RefuseEnterWorktree(ctx, WorktreeEnter{Name: in.Name, Path: strings.TrimSpace(in.Path)})
+	if issue := worktreeInputIssue(in.Name, req.Path); issue != "" {
+		return issue
+	}
+	return r.RefuseEnterWorktree(ctx, req)
 }
 
 func (t *enterWorktree) Execute(ctx context.Context, input json.RawMessage) (tools.Result, error) {
@@ -152,13 +179,8 @@ func (t *enterWorktree) Execute(ctx context.Context, input json.RawMessage) (too
 	if in.Path != nil {
 		req.Path = strings.TrimSpace(*in.Path)
 	}
-	if req.Name != "" && req.Path != "" {
-		return tools.Result{Output: nameAndPathError, IsError: true}, nil
-	}
-	if in.Name != nil && req.Path == "" {
-		if msg := WorktreeNameError(req.Name); msg != "" {
-			return tools.Result{Output: worktreeNameIssue(msg), IsError: true}, nil
-		}
+	if issue := worktreeInputIssue(in.Name, req.Path); issue != "" {
+		return tools.Result{Output: issue, IsError: true}, nil
 	}
 	if t.m == nil {
 		return tools.Result{Output: "worktree sessions are not available in this daemon", IsError: true}, nil

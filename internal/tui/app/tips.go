@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
@@ -24,7 +25,9 @@ import (
 
 // Spinner tips, as Claude Code 2.1.337 shows them: while a turn runs, a
 // dim "⎿  Tip: …" line under the spinner (spinnerTipsEnabled, default
-// on). One tip is chosen per turn among the relevant ones whose
+// on). One is chosen when a turn ends, for the turns that follow: the
+// first turn of a session has none (2.1.358, live, 2026-12-30). It is
+// taken among the relevant ones whose
 // cooldown (sessions since it was last shown: numStartups minus its
 // tipsHistory entry of ~/.sxh.json) has passed, by priority then by the
 // longest time since shown; showing it records it in tipsHistory.
@@ -50,7 +53,6 @@ type Tip struct {
 // builtinTips are sxh's own tips (Claude Code's list advertises its own
 // commands and services).
 var builtinTips = []Tip{
-	{ID: "btw", Text: "Use /btw to ask a side question without interrupting the model", Cooldown: 5, Command: "btw"},
 	{ID: "model", Text: "Use /model to switch models and effort", Cooldown: 10, Command: "model"},
 	{ID: "config", Text: "Run /config to change settings", Cooldown: 10, Command: "config"},
 	{ID: "resume", Text: "Use /resume to pick up an earlier session", Cooldown: 10, Command: "resume"},
@@ -79,8 +81,10 @@ var tipIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
 // tipState is the tip chosen for each turn.
 type tipState struct {
-	byTurn  map[string]*Tip
-	picking string // the turn a pick is running for
+	next *Tip // chosen when the last turn ended
+	// btwTurn is the long turn that shows btwTip; mode what the running
+	// turn did at the last change (followTips).
+	btwTurn, mode string
 	// fileTips caches the tipsFile (read once per process, as Claude
 	// Code's).
 	filePath string
@@ -325,27 +329,22 @@ func (m *Model) tipsEnabled() bool {
 	return m.prefs.Bool(prefs.SpinnerTips, true) && m.builtinOn(builtinSpinnerTips)
 }
 
-// maybePickTip starts choosing the tip of the running turn.
-func (m *Model) maybePickTip() tea.Cmd {
-	t := m.s.ActiveTurn()
-	if t == nil || !m.tipsEnabled() {
-		return nil
-	}
-	st := tips(m)
-	if st.byTurn == nil {
-		st.byTurn = map[string]*Tip{}
-	}
-	if _, done := st.byTurn[t.ID]; done || st.picking == t.ID {
-		return nil
-	}
-	st.picking = t.ID
-	cands := m.tipCandidates(st)
-	var home sxhhome.Layout
-	hasHome := false
+// tipHome is the place of the global file, if this client has one.
+func (m *Model) tipHome() (sxhhome.Layout, bool) {
 	if m.o.Prefs != nil && m.o.Prefs.Home.Valid() {
-		home, hasHome = m.o.Prefs.Home, true
+		return m.o.Prefs.Home, true
 	}
-	turnID := t.ID
+	return sxhhome.Layout{}, false
+}
+
+// pickNextTip chooses the tip of the turns to come, when one has ended,
+// and records it as shown.
+func (m *Model) pickNextTip() tea.Cmd {
+	if !m.tipsEnabled() {
+		return nil
+	}
+	cands := m.tipCandidates(tips(m))
+	home, hasHome := m.tipHome()
 	return func() tea.Msg {
 		numStartups, history := 0, map[string]int{}
 		if hasHome {
@@ -367,16 +366,89 @@ func (m *Model) maybePickTip() tea.Cmd {
 			})
 		}
 		return later(func(m *Model) tea.Cmd {
-			st := tips(m)
-			if st.byTurn == nil {
-				st.byTurn = map[string]*Tip{}
-			}
-			st.byTurn[turnID] = tip
-			if st.picking == turnID {
-				st.picking = ""
-			}
+			tips(m).next = tip
 			return nil
 		})
+	}
+}
+
+// btwTip takes the place of the turn's tip once the turn is long, for
+// one who never used /btw.
+var btwTip = Tip{ID: "btw", Text: "Use /btw to ask a side question without interrupting the model"}
+
+// btwTipAfter is how long a turn runs before btwTip.
+const btwTipAfter = 30 * time.Second
+
+// spinnerMode is what the turn does: a tool, thinking, writing, or
+// waiting for the model.
+func (m *Model) spinnerMode(t *state.Turn) string {
+	if tool := runningTool(m.s, t.ID); tool != "" {
+		return "tool " + tool
+	}
+	if st := m.s.Stream(t.ID); st != nil {
+		switch {
+		case st.Text != "":
+			return "responding"
+		case st.Thinking != "":
+			return "thinking"
+		}
+	}
+	return "requesting"
+}
+
+// followTips picks a tip at the end of each turn, and shows btwTip when
+// a turn of more than btwTipAfter goes from one mode to another (Claude
+// Code draws its row anew only then: a command or an answer that goes on
+// changes nothing).
+func (m *Model) followTips(ended bool) tea.Cmd {
+	var cmds []tea.Cmd
+	if ended {
+		cmds = append(cmds, m.pickNextTip())
+	}
+	st, t := tips(m), m.s.ActiveTurn()
+	if t == nil {
+		return tea.Batch(cmds...)
+	}
+	mode := t.ID + " " + m.spinnerMode(t)
+	if mode == st.mode {
+		return tea.Batch(cmds...)
+	}
+	st.mode = mode
+	if st.btwTurn == t.ID || !m.tipsEnabled() || m.tipsExcludeDefault() {
+		return tea.Batch(cmds...)
+	}
+	start, now := m.turnStart(t), m.serverNow()
+	if now.Sub(start.Add(m.s.PausedBetween(start, now))) <= btwTipAfter {
+		return tea.Batch(cmds...)
+	}
+	home, hasHome := m.tipHome()
+	id := t.ID
+	return tea.Batch(append(cmds, func() tea.Msg {
+		if hasHome {
+			if g, err := home.ReadGlobal(); err == nil && g != nil && g.BtwUseCount > 0 {
+				return nil
+			}
+		}
+		return later(func(m *Model) tea.Cmd {
+			tips(m).btwTurn = id
+			return nil
+		})
+	})...)
+}
+
+// countBtw records a use of /btw.
+func (m *Model) countBtw() tea.Cmd {
+	home, ok := m.tipHome()
+	if !ok {
+		return nil
+	}
+	tips(m).btwTurn = ""
+	return func() tea.Msg {
+		_ = home.UpdateGlobal(func(g *sxhhome.Global) error {
+			g.BtwUseCount++
+			return nil
+		})
+		return nil
 	}
 }
 
@@ -389,7 +461,10 @@ func (m *Model) tipLines(w int) []string {
 	if t == nil || !m.tipsEnabled() {
 		return nil
 	}
-	tip := tips(m).byTurn[t.ID]
+	tip := tips(m).next
+	if tips(m).btwTurn == t.ID {
+		tip = &btwTip
+	}
 	if tip == nil {
 		return nil
 	}
@@ -412,10 +487,7 @@ func (m *Model) tipLines(w int) []string {
 
 func init() {
 	RegisterChangeHook(func(m *Model, ch state.Change) tea.Cmd {
-		if !ch.Turns && !ch.Session {
-			return nil
-		}
-		return m.maybePickTip()
+		return m.followTips(len(ch.TurnsEnded) > 0)
 	})
 	// Under the spinner, unless the task list takes that place (as in
 	// Claude Code).

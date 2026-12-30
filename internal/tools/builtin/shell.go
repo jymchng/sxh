@@ -440,10 +440,6 @@ func (t *executeShell) Execute(ctx context.Context, input json.RawMessage) (tool
 		// Live 2.1.358: a negative timeout is the default one.
 		a.Timeout = 0
 	}
-	a.Description = strings.TrimSpace(a.Description)
-	if len(a.Description) > 200 {
-		a.Description = strings.ToValidUTF8(a.Description[:200], "")
-	}
 	cc, _ := tools.CallFrom(ctx)
 	if a.RunInBackground && t.backgrounds() {
 		return t.startBackground(ctx, cc, a)

@@ -49,6 +49,7 @@ type Global struct {
 	TipLifetimeShownCounts map[string]int `json:"tipLifetimeShownCounts,omitempty"`
 	// Feature use counters.
 	PromptQueueUseCount int `json:"promptQueueUseCount,omitempty"`
+	BtwUseCount         int `json:"btwUseCount,omitempty"`
 	// MigrationVersion is Claude Code's key for the version its one-time
 	// migrations of this file reached. Claude Code 2.1.339 writes 15 at
 	// its first start; sxh's file starts at that level (it has nothing

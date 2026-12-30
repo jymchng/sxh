@@ -1273,7 +1273,7 @@
   "cc": "^/tmp/claude-\\d+/<ws-slug>/<uuid>/tasks/k[0-9a-z]{8}\\.output$",
   "sxh": "^$",
   "title": "An MCP task's output file",
-  "note": "Claude Code 2.1.358 names a file in its temporary folder, which is gone when the process has ended (looked for after the runs of 2026-12-30). sxh keeps an MCP call's result in the daemon until its notice is written and has no file for it. The notice to the model names no file in either program.",
+  "note": "Claude Code 2.1.358 names a file in its temporary folder that never exists: the folder, listed every 60 ms while the call ran and ended, stayed empty (probe of 2026-12-30). sxh does not name a file that does not exist; it keeps the result in the daemon until its notice is written. The notice to the model names no file in either program.",
   "location": "internal/extensions/module/mcp_calls.go"
  },
  {

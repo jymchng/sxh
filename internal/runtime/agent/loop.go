@@ -2303,6 +2303,7 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 			hold.publish(func() { l.store.Ephemeral(ctx, cs.SessionID, event.UsageEstimated, est) })
 		}
 		next := hold.pump(sctx, stream)
+		responding := false
 		consumeErr := func() error {
 			for {
 				ev, err := next(ctx)
@@ -2314,6 +2315,12 @@ func (l *Loop) callProvider(ctx context.Context, cs *CallState, itemID string) (
 						return nil
 					}
 					return retryable(err)
+				}
+				if !responding && ev.Kind != providers.EventError {
+					responding = true
+					for _, f := range l.cfg.Hooks.respondingHooks() {
+						f(ctx, cs)
+					}
 				}
 				switch ev.Kind {
 				case providers.EventDelta:
