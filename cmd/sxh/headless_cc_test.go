@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -80,6 +81,55 @@ func kinds(lines []map[string]any) string {
 		out = append(out, k)
 	}
 	return strings.Join(out, " ")
+}
+
+// Claude Code 2.1.358 (live, 2026-12-30): an EnterWorktree call that
+// would have asked is refused in the question's words; its
+// permission_denied line has the type "safetyCheck" and why it asks.
+func TestPrintEnterWorktreeRefusal(t *testing.T) {
+	d, link, caps, sid, ws := printDaemon(t)
+	ws, err := filepath.EvalSymlinks(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range [][]string{{"init", "-q"}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"}} {
+		if out, err := exec.Command("git", append([]string{"-C", ws}, a...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", a, err, out)
+		}
+	}
+	// As `sxh -p` configures its session.
+	if err := daemonlink.AttachOnly(context.Background(), link, sid, daemonlink.RoleApprover); err != nil {
+		t.Fatal(err)
+	}
+	if err := link.Call(context.Background(), "session.configure", map[string]any{"session_id": sid, "entrypoint": "sdk-cli",
+		"settings": json.RawMessage(`{"permissions":{"denyInsteadOfPrompting":true}}`)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	none := filepath.Join(ws, ".sxh-worktrees", "none")
+	args, _ := json.Marshal(map[string]any{"path": none})
+	d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "main", Match: "^enter$", Steps: []fake.ScriptStep{
+		{ToolCalls: []fake.ToolCall{{ID: "call_1", Name: "EnterWorktree", Args: args}}},
+		{Text: []string{"could not"}},
+	}}}})
+	var out bytes.Buffer
+	r := headlessRun{link: link, caps: caps, sid: sid, out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON,
+		denyPrompts: true, workspace: ws, cc: newCCOut(sid)}
+	if code := r.run(context.Background(), "enter", make(chan os.Signal)); code != exitOK {
+		t.Fatalf("exit %d: %s", code, out.String())
+	}
+	lines := ndjson(t, out.String())
+	if got := kinds(lines); got != "system/init assistant system/permission_denied user assistant result/success" {
+		t.Fatalf("lines: %s\n%s", got, out.String())
+	}
+	den := lines[2]
+	want := `Enter the worktree at "` + none + `"? This moves the session's working directory and write access there, and loads project configuration (CLAUDE.md, settings) from that location.`
+	if den["message"] != want || den["decision_reason_type"] != "safetyCheck" ||
+		den["decision_reason"] != `permission-root relocation to "`+none+"\" \u2014 a model-supplied worktree outside .sxh-worktrees/" {
+		t.Errorf("permission_denied: %v", den)
+	}
+	if got := lines[3]["message"].(map[string]any)["content"].([]any)[0].(map[string]any)["content"]; got != want {
+		t.Errorf("result: %v", got)
+	}
 }
 
 // HEAD-04, HEAD-05: stream-json against sxh-daemon is Claude Code's

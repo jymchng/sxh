@@ -90,6 +90,11 @@ var textRules = []struct {
 	{regexp.MustCompile(`\bsxh(-daemon)?/[0-9][0-9A-Za-z.+-]*`), "<product>/<version>"},
 	{regexp.MustCompile(`\bsxh\b`), "<product>"},
 	{regexp.MustCompile(`\.claude\b`), ".<product>"},
+	// Where the repository's worktrees are (.claude/worktrees and
+	// .sxh-worktrees, docs/differences-from-cc.md), and the id in an
+	// isolated agent's.
+	{regexp.MustCompile(`\.<product>-worktrees\b`), ".<product>/worktrees"},
+	{regexp.MustCompile(`\bagent-(a[0-9a-f]{16}|[0-9a-f]{8})\b`), "agent-<id>"},
 	{regexp.MustCompile(`cc_version=[0-9a-z.]+`), "cc_version=<version>"},
 	// A plan file's name ends with two random words
 	// (parity-model-which-model-vivid-shore.md): the prompt's words are

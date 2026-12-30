@@ -192,6 +192,11 @@ func SessionLockReason(name string, pid int, start time.Time) string {
 	return wtlock.Reason(name, pid, start.Unix())
 }
 
+// AgentLockReason is SessionLockReason for an isolated agent's worktree.
+func AgentLockReason(name string, pid int, start time.Time) string {
+	return wtlock.AgentReason(name, pid, start.Unix())
+}
+
 // WorktreeList lists linked worktrees (porcelain v1 rows).
 func (g *Git) WorktreeList(ctx context.Context) ([]WorktreeInfo, error) {
 	out, err := g.run(ctx, "worktree", "list", "--porcelain")

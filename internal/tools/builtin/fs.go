@@ -24,6 +24,7 @@ type writeFile struct {
 	// memoryFile reports a file of the session's memory directories
 	// (SetMemoryFiles); nil: none.
 	memoryFile func(ctx context.Context, sessionID, path string) bool
+	limit      writeLimit
 }
 
 func (t *writeFile) Definition() tools.Definition {
@@ -100,10 +101,64 @@ func (t *writeFile) Validate(ctx context.Context, input json.RawMessage) string 
 	if err != nil || a.Path == "" {
 		return "" // Execute reports bad input
 	}
-	if msg := t.refusal(ctx, t.ws.Locate(a.Path), a.Path); msg != errLoadedChanged {
+	if msg := nulInPath("Write", "file_path", a.Path); msg != "" {
+		return msg
+	}
+	loc := t.ws.Locate(a.Path)
+	if msg := t.limit.refusal(ctx, loc); msg != "" {
+		return msg
+	}
+	if msg := t.refusal(ctx, loc, a.Path); msg != errLoadedChanged {
 		return msg
 	}
 	return "" // Execute refuses it, without the tags (as Claude Code)
+}
+
+// nulInPath is Claude Code 2.1.358's refusal of a path with a null byte
+// (live, 2026-12-30: Read, Write, Edit, NotebookEdit), before anything
+// else is looked at; "" for another path.
+func nulInPath(tool, param, path string) string {
+	if !strings.ContainsRune(path, 0) {
+		return ""
+	}
+	return tool + " " + param + " cannot contain null bytes (\\0). Remove the null byte and try again."
+}
+
+// writeLimit says why a session may not write the file at path ("" when
+// it may); nil: no session is limited.
+type writeLimit func(ctx context.Context, sessionID, path string) string
+
+func (w writeLimit) refusal(ctx context.Context, loc workspace.Location) string {
+	cc, _ := tools.CallFrom(ctx)
+	if w == nil || cc.SessionID == "" {
+		return ""
+	}
+	return w(ctx, cc.SessionID, loc.Abs)
+}
+
+// SetWriteLimit installs on reg's Write, Edit and NotebookEdit the limit
+// of a session that works in a worktree of its own: Claude Code 2.1.358
+// refuses its writes to the shared checkout and to other worktrees
+// before the file is looked at and before permission is asked, in every
+// mode (docs/cc-parity/knowledge/03-tools.md).
+func SetWriteLimit(reg *tools.Registry, fn func(ctx context.Context, sessionID, path string) string) {
+	if reg == nil {
+		return
+	}
+	for _, name := range []string{"Write", "Edit", "NotebookEdit"} {
+		t, err := reg.Get(name)
+		if err != nil {
+			continue
+		}
+		switch t := t.(type) {
+		case *writeFile:
+			t.limit = fn
+		case *editFile:
+			t.limit = fn
+		case *notebookEdit:
+			t.limit = fn
+		}
+	}
 }
 
 // SetMemoryFiles installs the lookup of a session's memory files on
@@ -288,7 +343,10 @@ const (
 const NoteStateCurrent = noteStateCurrent
 
 // editFile performs exact string replacement inside a file.
-type editFile struct{ ws *workspace.Workspace }
+type editFile struct {
+	ws    *workspace.Workspace
+	limit writeLimit
+}
 
 func (t *editFile) Definition() tools.Definition {
 	return tools.Definition{
@@ -356,7 +414,14 @@ func (t *editFile) Validate(ctx context.Context, input json.RawMessage) string {
 	if err != nil || a.Path == "" {
 		return ""
 	}
-	_, msg := t.plan(ctx, t.ws.Locate(a.Path), a)
+	if msg := nulInPath("Edit", "file_path", a.Path); msg != "" {
+		return msg
+	}
+	loc := t.ws.Locate(a.Path)
+	if msg := t.limit.refusal(ctx, loc); msg != "" {
+		return msg
+	}
+	_, msg := t.plan(ctx, loc, a)
 	return msg
 }
 

@@ -20,7 +20,8 @@ import (
 // Worktree isolation of subagents (TOOL-53): a task call with isolation:
 // "worktree" runs its child session in a new git worktree of the parent's
 // repository, under <repo>/.sxh-worktrees/agent-<id> on branch
-// worktree-agent-<id> (Claude Code: .claude/worktrees/agent-<id>). When
+// worktree-agent-<id> (Claude Code: .claude/worktrees/agent-<id>), in the
+// repository's main folder also when the parent works in a worktree. When
 // the child's run ends, the worktree is removed if the child left it
 // unchanged (no uncommitted file, no commit after its base); otherwise it
 // stays and the result names it, as Claude Code's Agent result does
@@ -42,6 +43,17 @@ const (
 // "worktree" outside a repository (live, told/auto-agent-inputs).
 const noAgentWorktree = "Cannot create agent worktree: not in a git repository and no WorktreeCreate hooks are configured. Configure WorktreeCreate/WorktreeRemove hooks in settings.json to use worktree isolation with other VCS systems. A mod that hooks vcs.isolate can also work, if mods can run here and it loads."
 
+// worktreesHome is the folder whose .sxh-worktrees holds the worktrees
+// made for a session that works in the working tree at top: the
+// repository's main folder, also when top is a linked worktree (Claude
+// Code 2.1.358, live, 2026-12-30). The commit they start from is top's.
+func worktreesHome(top string) string {
+	if main := workspace.MainFolder(top); main != "" {
+		return main
+	}
+	return top
+}
+
 // isolationWorktree makes the worktree of an isolated subagent of a
 // session whose workspace is dir, and returns the metadata to record.
 // prepare fills the settings-driven fields of the spec (nil = none).
@@ -58,7 +70,7 @@ func isolationWorktree(ctx context.Context, dir string, prepare func(workspace.W
 	name := "agent-" + hex.EncodeToString(b[:])
 	spec := workspace.WorktreeSpec{
 		Repo: top, Name: name, Branch: builtin.WorktreeBranchPrefix + name,
-		Path: filepath.Join(top, builtin.WorktreeDir, name),
+		Path: filepath.Join(worktreesHome(top), builtin.WorktreeDir, name),
 	}
 	if prepare != nil {
 		spec = prepare(spec)
@@ -68,15 +80,39 @@ func isolationWorktree(ctx context.Context, dir string, prepare func(workspace.W
 		return "", nil, fmt.Errorf("%s", strings.TrimPrefix(err.Error(), "workspace: "))
 	}
 	excludeWorktreeDir(ctx, top)
+	if !wt.Hook {
+		lockIsolation(ctx, top, wt.Path, name)
+	}
 	return wt.Path, map[string]string{
 		MetaWorktreeIsolation: "agent", MetaWorktreePath: wt.Path, MetaWorktreeBranch: wt.Branch,
 		MetaWorktreeRepo: top, MetaWorktreeName: name, MetaWorktreeBase: workspace.HeadCommit(ctx, wt.Path),
 	}, nil
 }
 
+// lockIsolation locks an isolated agent's worktree while the agent runs
+// (Claude Code 2.1.358, live, 2026-12-30: locked from the start, no
+// longer once the agent ended and left work in it). Best effort.
+func lockIsolation(ctx context.Context, repo, path, name string) {
+	_ = workspace.NewGit(repo).WorktreeLock(ctx, path, workspace.AgentLockReason(name, os.Getpid(), processStart))
+}
+
 // isolated reports whether sess is a subagent isolated in a worktree.
 func isolated(sess *session.Session) bool {
 	return sess != nil && sess.Metadata[MetaWorktreeIsolation] == "agent" && sess.Metadata[MetaWorktreePath] != ""
+}
+
+// isolationRepo is the folder git runs in for the worktree of an isolated
+// subagent: the one it was started from, or, once that is gone (a
+// worktree removed before its agent ended), the repository's main folder.
+func isolationRepo(sess *session.Session) string {
+	repo, path := sess.Metadata[MetaWorktreeRepo], sess.Metadata[MetaWorktreePath]
+	if dirExists(repo) {
+		return repo
+	}
+	if i := strings.LastIndex(path, string(filepath.Separator)+builtin.WorktreeDir+string(filepath.Separator)); i > 0 && dirExists(path[:i]) {
+		return path[:i]
+	}
+	return repo
 }
 
 // settleMu serializes settleIsolation.
@@ -105,13 +141,14 @@ func (m *AgentsModule) settleIsolation(ctx context.Context, childID string) {
 	defer cancel()
 	files, commits, err := workspace.WorktreeChanges(gctx, path, sess.Metadata[MetaWorktreeBase])
 	if err != nil || files > 0 || commits > 0 {
+		_ = workspace.NewGit(isolationRepo(sess)).WorktreeUnlock(gctx, path)
 		return
 	}
 	branch := sess.Metadata[MetaWorktreeBranch]
 	if strings.HasPrefix(branch, "-") {
 		branch = ""
 	}
-	if _, err := workspace.RemoveWorktree(m.s.worktreeCtx(gctx, sess.ParentSessionID, sess.Metadata[MetaWorktreeRepo]), sess.Metadata[MetaWorktreeRepo], path, branch); err != nil {
+	if _, err := workspace.RemoveWorktree(m.s.worktreeCtx(gctx, sess.ParentSessionID, isolationRepo(sess)), isolationRepo(sess), path, branch); err != nil {
 		m.s.log.Warn("agents: remove an unchanged agent worktree", "child", childID, "path", path, "err", err)
 	}
 }
@@ -184,10 +221,12 @@ func (m *AgentsModule) restoreIsolation(ctx context.Context, sessionID string) {
 	gctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
 	_, sparse, links := m.s.worktreeSettings(m.s.sessionSettings(gctx, sess.ID, sess.WorkspacePath))
-	if _, err := workspace.CreateSessionWorktree(m.s.worktreeCtx(gctx, sess.ParentSessionID, sess.Metadata[MetaWorktreeRepo]), workspace.WorktreeSpec{
-		Repo: sess.Metadata[MetaWorktreeRepo], Name: sess.Metadata[MetaWorktreeName],
+	if _, err := workspace.CreateSessionWorktree(m.s.worktreeCtx(gctx, sess.ParentSessionID, isolationRepo(sess)), workspace.WorktreeSpec{
+		Repo: isolationRepo(sess), Name: sess.Metadata[MetaWorktreeName],
 		Branch: sess.Metadata[MetaWorktreeBranch], Path: path, SparsePaths: sparse, SymlinkDirs: links,
 	}); err != nil {
 		m.s.log.Warn("agents: recreate an agent worktree", "child", sessionID, "path", path, "err", err)
+		return
 	}
+	lockIsolation(gctx, isolationRepo(sess), path, sess.Metadata[MetaWorktreeName])
 }

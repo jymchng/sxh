@@ -2,6 +2,11 @@
 
 ## v0.1.130 — 2026-12-30 — very long conversations, and the end of print mode
 
+- An agent isolated in a worktree, and a session working in one (`-w`, EnterWorktree), can no longer Write, Edit or NotebookEdit in the shared checkout or another worktree of the repository, in any permission mode.
+- Worktrees made from inside a worktree go to the repository's main folder; earlier nested ones are still resumed and cleaned up.
+- Worktrees of `-w` sessions and isolated agents are locked (`git worktree lock`) while in use.
+- EnterWorktree asks about a path that does not exist; print mode refuses with the question and its reason.
+- stream-json: the results of EnterWorktree and ExitWorktree are objects.
 - Workflow agents start in the order of their calls, and one agent of each prompt prefix goes first so that the others can use the prompt cache (`SXH_WORKFLOW_PREFIX_STAGGER_MS`, default 5000; 0 turns the wait off).
 - stream-json shows a queued workflow agent at once and gathers changes of one moment into one line; the first and last progress rows are no longer lost on a busy machine.
 - SDK mode writes `keep_alive` lines once the host has closed its input and background work goes on.

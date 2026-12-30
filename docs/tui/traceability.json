@@ -3100,10 +3100,10 @@
     "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. No running-task check before remove (Claude Code refuses while a task may run in the worktree). | 2026-12-09 (worktree-agent-agents2): tmux kill/keep and the isolated-subagent refusals as Claude Code 2.1.337."
   },
   "TOOL-53": {
-    "impl": "internal/tools/builtin/task.go; internal/application/agents_isolation.go; internal/application/agents.go",
+    "impl": "internal/tools/builtin/task.go; internal/application/agents_isolation.go; internal/application/agents.go; internal/application/write_limit.go",
     "notes": "Audit and remaining differences: docs/cc-parity/tool-audit.md §2.13. Agent-definition frontmatter isolation is still reported as unsupported.",
     "status": "done",
-    "tests": "go test ./internal/agents -run TestTaskIsolationWorktree; go test ./internal/tools/builtin -run TestTaskIsolationInput"
+    "tests": "go test ./internal/agents -run TestTaskIsolationWorktree; go test ./internal/tools/builtin -run TestTaskIsolationInput; go test ./internal/agents -run TestIsolatedAgentWriteLimit"
   },
   "TOOL-54": {
     "status": "done",
@@ -7639,10 +7639,10 @@
     "tests": "internal/tui/transcript: TestWebFetchAgentIsOneToolCall; internal/tui/hub: TestWebFetchAgentHasNoPanelRowOrMessage; internal/application: TestCountWebFetchPages; internal/web: TestNormalizeDomainCaptureForms"
   },
   "TOOL-132": {
-    "impl": "internal/workspace/worktree_mounts.go; internal/application/worktree_session.go, bg_isolation.go; internal/workflow/runtime.go | 2026-12-30 (OWN-122, OWN-131, Claude Code 2.1.358): internal/application/worktree_session.go agentMayEnter; internal/tools/builtin/worktree_session.go worktreeInputIssue",
-    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094 | 2026-12-30 (OWN-122, OWN-131, Claude Code 2.1.358): what EnterWorktree and ExitWorktree tell a subagent",
+    "impl": "internal/workspace/worktree_mounts.go; internal/application/worktree_session.go, bg_isolation.go; internal/workflow/runtime.go | 2026-12-30 (OWN-122, OWN-131, Claude Code 2.1.358): internal/application/worktree_session.go agentMayEnter; internal/tools/builtin/worktree_session.go worktreeInputIssue | 2026-12-30 (OWN-122, Claude Code 2.1.358): internal/workspace/writelimit.go; internal/application/write_limit.go, agents_isolation.go, agents_sweep.go; internal/tools/builtin/fs.go SetWriteLimit; internal/permissions/worktree.go; cmd/sxh/headless_cc.go ccWorktreeReason, ccWorktreeParts; docs/protocol/workspace.md",
+    "notes": "Claude Code 2.1.352/2.1.353 (docs/cc-parity/diff-2.1.351-2.1.353.md); OWN-094 | 2026-12-30 (OWN-122, OWN-131, Claude Code 2.1.358): what EnterWorktree and ExitWorktree tell a subagent; the write limit of a session or subagent that works in a worktree, worktrees of a session in a worktree in the main folder, locks of -w and isolated agents, the question of EnterWorktree and its refusal in print mode",
     "status": "done",
-    "tests": "internal/agents: TestExitWorktreeKeepsAMountedWorktree; internal/application/settingskeys: TestSettingsWorktreeBgNoCommits; internal/workspace: TestMountedInside; internal/workflow: resume_continue_test.go; internal/agents: TestSubagentWorktreeRefusals"
+    "tests": "internal/agents: TestExitWorktreeKeepsAMountedWorktree; internal/application/settingskeys: TestSettingsWorktreeBgNoCommits; internal/workspace: TestMountedInside; internal/workflow: resume_continue_test.go; internal/agents: TestSubagentWorktreeRefusals, TestEnterWorktreePathTexts, TestIsolatedAgentWriteLimit, TestWorktreeSessionWriteLimit, TestLaunchWorktreeWriteLimit, TestWorktreesOfASessionInAWorktree; internal/workspace: TestWriteLimitRefusal; internal/tools/builtin: TestNullByteAndWriteLimit; internal/permissions: TestEnterWorktreeAsks, TestEnterWorktreeFromAWorktree; cmd/sxh: TestPrintEnterWorktreeRefusal, TestWorktreeResultMeta; tests/parity: TestRequestShapes (oddwt)"
   },
   "PERM-42": {
     "impl": "internal/permissions/mcpparam.go, warningnote.go, gittrust.go, rules.go, modechange.go; internal/tui/dialogs/permission_rm.go; internal/permissions/rulenotes.go, readonly.go, links.go, worktree.go; internal/application/worktree_session.go",

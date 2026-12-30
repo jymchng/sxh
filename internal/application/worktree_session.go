@@ -210,6 +210,7 @@ func (m *workspaceModule) askWorktreeTrust(ctx context.Context, cc tools.CallCon
 		r, _ := wtError("Cannot enter worktree: %v", err)
 		return r, true
 	case !approved:
+		reason, _ = tools.CutBare(reason)
 		return tools.Result{Output: reason, IsError: true}, true
 	}
 	if err := t.TrustFolder(ctx, repo, "EnterWorktree"); err != nil {
@@ -242,7 +243,7 @@ func (m *workspaceModule) RefuseEnterWorktree(ctx context.Context, req builtin.W
 		if agent {
 			return wtEnterIsolatedText(ctx, SessionCwd(sess))
 		}
-		if worktreeSessionOf(sess) != nil {
+		if worktreeSessionOf(sess) != nil || launchWorktreeOf(sess) != nil {
 			return wtAlreadyIn
 		}
 		if (!gitRepositoryAt(sess.WorkspacePath) || m.toldNoRepository(ctx, sess)) && !workspace.HookMakesWorktrees(m.s.worktreeCtx(ctx, sess.ID, sess.WorkspacePath)) {
@@ -286,20 +287,17 @@ func outsideManaged(ctx context.Context, sess *session.Session, path string) boo
 
 // agentMayEnter is why a subagent cannot switch to the worktree at path
 // ("" when it can): one that runs in the repository's main folder is in
-// no worktree to switch from, and one isolated in a worktree writes
-// there only (Claude Code 2.1.358, live, 2026-12-30). Claude Code says
-// "Entering … would not give this agent write access there, so the
-// switch was not made. This agent is isolated in the worktree …, so its
-// writes are limited to that folder.": it refuses such an agent's writes
-// to the shared checkout and to other worktrees, sxh does not, so the
-// text here does not say it.
-func agentMayEnter(sess *session.Session, repo, path string) string {
-	switch {
-	case isolated(sess):
-		own := sess.Metadata[MetaWorktreePath]
-		return fmt.Sprintf("The switch to %s was not made. This agent is isolated in the worktree %s and stays there. This path is in a different worktree (%s). Edit the copy of this file under %s instead.",
-			curlyQuote(path), own, path, own)
-	case filepath.Clean(sess.WorkspacePath) == repo:
+// no worktree to switch from, and one whose writes are limited to a
+// worktree (writeLimitOf: its own, or the one its session works in)
+// would not be able to write there (Claude Code 2.1.358, live,
+// 2026-12-30).
+func (m *workspaceModule) agentMayEnter(ctx context.Context, sess *session.Session, repo, path string) string {
+	if l, ok := m.s.writeLimitOf(ctx, sess); ok {
+		if why := l.Refusal(path); why != "" {
+			return fmt.Sprintf("Entering %s would not give this agent write access there, so the switch was not made. %s", curlyQuote(path), why)
+		}
+	}
+	if filepath.Clean(sess.WorkspacePath) == repo {
 		return fmt.Sprintf("Cannot enter worktree: the current working directory %s is the repository root, not an isolated worktree — switching is only available to sessions whose working directory is inside a worktree of this repository.", repo)
 	}
 	return ""
@@ -360,7 +358,7 @@ func gitRepositoryAt(dir string) bool {
 // a link in the managed folder that leads out of it, and a worktree
 // elsewhere for a session that is in a worktree already (switching). path
 // is as given, real where it leads.
-func unmanagedWorktree(ctx context.Context, top, path, real string, switching bool) string {
+func (m *workspaceModule) unmanagedWorktree(ctx context.Context, top, path, real string, switching bool) string {
 	repo := top
 	if common, err := workspace.GitCommonDir(ctx, top); err == nil && filepath.Base(common) == ".git" {
 		repo = filepath.Dir(common)
@@ -370,6 +368,9 @@ func unmanagedWorktree(ctx context.Context, top, path, real string, switching bo
 	inside := in(real, managed)
 	if m, err := filepath.EvalSymlinks(managed); err == nil {
 		inside = in(real, m)
+	}
+	if m.s.cfg != nil && m.s.cfg.DataDir != "" && in(real, workspace.RealPath(workspace.LaunchWorktreesDir(filepath.Join(m.s.cfg.DataDir, "worktrees"), repo))) {
+		inside = true // made by `sxh -w`, kept outside the repository
 	}
 	if inside || !switching && !in(path, managed) {
 		return ""
@@ -393,7 +394,10 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		return wtRefused("%s", wtEnterIsolatedText(ctx, SessionCwd(sess)))
 	}
 	prev := worktreeSessionOf(sess)
-	if prev != nil && req.Path == "" {
+	// A session started in a worktree (`-w`) is in a worktree session too
+	// (Claude Code 2.1.358, live, 2026-12-30).
+	switching := prev != nil || launchWorktreeOf(sess) != nil
+	if switching && req.Path == "" {
 		return wtError("%s", wtAlreadyIn)
 	}
 	cur := sess.WorkspacePath
@@ -421,11 +425,17 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(SessionCwd(sess), p)
 		}
+		p = filepath.Clean(p)
+		if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
+			// Reached in bypassPermissions or once it was allowed
+			// (Claude Code 2.1.358, live, 2026-12-30).
+			return wtError("Cannot enter worktree: %s: ENOENT: no such file or directory, realpath '%s'", p, p)
+		}
 		info, found, err := workspace.FindWorktree(ctx, top, p)
 		if err != nil {
 			return wtError("Cannot enter worktree: %s", err.Error())
 		}
-		if !found && prev == nil && !agent {
+		if !found && !switching && !agent {
 			// On first entry from the launch directory, a worktree of a
 			// repository nested inside it (multi-repo workspace).
 			if nested := nestedRepository(ctx, cur, p); nested != "" {
@@ -438,8 +448,15 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 			}
 		}
 		repo := workspace.RepoKey(ctx, top)
-		if !found && repo != top {
-			// From inside a worktree (2.1.358, live, 2026-12-30).
+		if found && info.Path == repo {
+			return wtError("Cannot enter worktree: %s is the main working tree, not a linked worktree.", p)
+		}
+		if why := m.unmanagedWorktree(ctx, top, p, workspace.RealPath(p), switching); !found && why != "" {
+			return wtError("%s", why)
+		}
+		if !found && (repo != top || strings.HasPrefix(p, filepath.Join(repo, builtin.WorktreeDir)+string(filepath.Separator))) {
+			// From inside a worktree, and a folder kept with the
+			// worktrees (2.1.358, live, 2026-12-30).
 			return wtError("Cannot enter worktree: %s is not a linked worktree of %s.", req.Path, repo)
 		}
 		if !found {
@@ -449,11 +466,11 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 			return wtError("Cannot enter worktree: %s is the current working directory.", info.Path)
 		}
 		if agent {
-			if why := agentMayEnter(sess, repo, info.Path); why != "" {
+			if why := m.agentMayEnter(ctx, sess, repo, info.Path); why != "" {
 				return wtError("%s", why)
 			}
 		}
-		if why := unmanagedWorktree(ctx, top, filepath.Clean(p), info.Path, prev != nil || agent); why != "" {
+		if why := m.unmanagedWorktree(ctx, top, p, info.Path, switching || agent); why != "" {
 			return wtError("%s", why)
 		}
 		st.WorktreePath, st.Branch, st.EnteredExisting = info.Path, info.Branch, true
@@ -468,9 +485,14 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		// (Claude Code 2.1.358, live, tests/parity/told/auto-worktree:
 		// "feat/one" is worktrees/feat+one on worktree-feat+one).
 		flat := strings.ReplaceAll(name, "/", "+")
-		path := filepath.Join(top, builtin.WorktreeDir, flat)
+		path := filepath.Join(worktreesHome(top), builtin.WorktreeDir, flat)
 		branch := builtin.WorktreeBranchPrefix + flat
-		if info, found, _ := workspace.FindWorktree(ctx, top, path); found {
+		info, found, _ := workspace.FindWorktree(ctx, top, path)
+		if nested := filepath.Join(top, builtin.WorktreeDir, flat); !found && nested != path {
+			// Made by an earlier version, inside the worktree top.
+			info, found, _ = workspace.FindWorktree(ctx, top, nested)
+		}
+		if found {
 			st.WorktreePath, st.Branch = info.Path, info.Branch
 			verb, note = "Resumed", wtResumed
 		} else {
@@ -531,11 +553,17 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	}
 	// Claude Code 2.1.351 to 2.1.353 (captures cc-2.1.353/worktree-quotes):
 	// the path and the branch in curly quotes.
+	out := fmt.Sprintf("%s worktree at %s%s.%s %s", verb, curlyQuote(st.WorktreePath), onBranchText(st.Branch), note, now)
+	// Claude Code 2.1.358 (live, parity run oddwt).
+	use := map[string]any{"worktreePath": st.WorktreePath, "message": out}
+	if st.Branch != "" {
+		use["worktreeBranch"] = st.Branch
+	}
 	return tools.Result{
-		Output: fmt.Sprintf("%s worktree at %s%s.%s %s", verb, curlyQuote(st.WorktreePath), onBranchText(st.Branch), note, now),
+		Output: out,
 		Data: map[string]any{
 			"worktree_path": st.WorktreePath, "worktree_branch": st.Branch, "original_cwd": st.OriginalPath,
-			"entered_existing": st.EnteredExisting,
+			"entered_existing": st.EnteredExisting, tools.DataToolUseResult: use,
 		},
 	}, nil
 }
@@ -662,6 +690,19 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		"action": req.Action, "original_cwd": st.OriginalPath, "restored_cwd": back,
 		"worktree_path": st.WorktreePath, "worktree_branch": st.Branch,
 	}
+	// The same facts as Claude Code 2.1.358's tool_use_result (live,
+	// parity run oddwt, probe ewrm); the results that leave the worktree
+	// say them.
+	use := map[string]any{"action": req.Action, "originalCwd": st.OriginalPath, "worktreePath": st.WorktreePath,
+		"restoredCwd": back, "originalCwdMissing": back != st.OriginalPath}
+	if st.Branch != "" {
+		use["worktreeBranch"] = st.Branch
+	}
+	left := func(out string) (tools.Result, error) {
+		use["message"] = out
+		data[tools.DataToolUseResult] = use
+		return tools.Result{Output: out, Data: data}, nil
+	}
 	if tmuxName != "" {
 		data["tmux_session_name"] = tmuxName
 		// The tmux session is this worktree's: once left, the name goes.
@@ -673,7 +714,7 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		if tmuxName != "" {
 			tmuxNote = " Tmux session " + tmuxName + " is still running; reattach with `tmux attach -t` and that name."
 		}
-		return tools.Result{Output: fmt.Sprintf("Exited worktree. Your work is preserved at %s%s. %s%s", curlyQuote(st.WorktreePath), onBranchText(st.Branch), backNote, tmuxNote), Data: data}, nil
+		return left(fmt.Sprintf("Exited worktree. Your work is preserved at %s%s. %s%s", curlyQuote(st.WorktreePath), onBranchText(st.Branch), backNote, tmuxNote))
 	}
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 	defer cancel()
@@ -715,7 +756,8 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 		kept = " " + BranchNotDeletedText(branch)
 		data["branch_kept"] = true
 	}
-	return tools.Result{Output: fmt.Sprintf("Exited and removed worktree at %s.%s %s%s", curlyQuote(st.WorktreePath), discarded, backNote, kept), Data: data}, nil
+	use["removed"], use["discardedFiles"], use["discardedCommits"] = true, files, commits
+	return left(fmt.Sprintf("Exited and removed worktree at %s.%s %s%s", curlyQuote(st.WorktreePath), discarded, backNote, kept))
 }
 
 // BranchNotDeletedText is what ExitWorktree says when git kept the

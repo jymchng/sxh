@@ -518,6 +518,39 @@
   "location": "internal/ccprompt (no attribution)"
  },
  {
+  "id": "b-attribution-shift-git",
+  "class": "b",
+  "run": "^oddwt/",
+  "field": "^body\\.messages\\[0\\]\\.content(\\(len\\)|\\[\\d+\\]\\.text)$",
+  "cc_only": "^(<system-reminder>|</system-reminder>|Attribution for git commits and pull requests you create from here on .*|- End git commit messages with:|Co-Authored-By: Claude .* <noreply@anthropic\\.com>|- End pull request descriptions with:|🤖 Generated with \\[<product>\\]\\(https://claude\\.com/claude-code\\)|3|)$",
+  "sxh_only": "^(parity oddwt (agent|session): go|oddwtkid: go|2|)$",
+  "title": "In a git repository the prompt follows the git status without the attribution reminder between them (owner decision, see b-attribution)",
+  "note": "[git status, attribution, prompt] in Claude Code, [git status, prompt] in sxh: the prompt is compared one place earlier, and the line break that ends the last reminder before the prompt is the git status's in sxh. The git status itself is equal. The entry takes only the lines of those blocks.",
+  "location": "internal/ccprompt (no attribution)"
+ },
+ {
+  "id": "b-worktree-leave-hint",
+  "class": "b",
+  "run": "^oddwt/session\\.",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[0\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[0\\]\\.content|tool_use_result\\.message))$",
+  "cc": "^(Created|Entered) worktree at .* Use ExitWorktree to leave mid-session, or exit the session to be prompted\\.$",
+  "sxh": "^(Created|Entered) worktree at .* Use ExitWorktree to leave mid-session\\.$",
+  "title": "EnterWorktree's result does not promise a question at exit (owner decision)",
+  "note": "sxh sessions outlive their clients, so nothing is asked when a session in a worktree is left (docs/differences-from-cc.md, b-w20-worktree-sendmessage); the sentence ends at \"mid-session.\".",
+  "location": "internal/application/worktree_session.go"
+ },
+ {
+  "id": "b-worktree-result-parts",
+  "class": "b",
+  "run": "^oddwt/session\\.",
+  "field": "^stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_result_meta\\[0\\]\\.parts\\[[01]\\]\\.length$",
+  "cc": "^\\d+$",
+  "sxh": "^\\d+$",
+  "title": "The lengths of the parts of EnterWorktree's result",
+  "note": "parts[0] holds the worktree's path (.claude/worktrees or .sxh-worktrees, in run folders of different lengths), parts[1] the sentence of b-worktree-leave-hint: 119 characters in Claude Code, 83 in sxh. The kinds are equal and compared; the lengths are in TestWorktreeResultMeta.",
+  "location": "cmd/sxh/headless_cc.go ccWorktreeParts"
+ },
+ {
   "id": "b-attribution-legacy",
   "class": "b",
   "field": "^body\\.messages\\[0\\]\\.content(\\(len\\)|\\[\\d+\\]\\.cache_control)$",
@@ -636,7 +669,7 @@
  {
   "id": "c-agent-progress-path",
   "class": "c",
-  "run": "^((oddagent|oddrefuse)/|oddprog\\.)",
+  "run": "^((oddagent|oddrefuse)/|oddprog\\.|oddwt/agent\\.)",
   "field": "^stdout\\[system/task_progress#\\d+\\]\\.usage\\.total_tokens$",
   "cc": "^\\d+$",
   "sxh": "^\\d+$",
@@ -647,7 +680,7 @@
  {
   "id": "c-agent-result-ids",
   "class": "c",
-  "run": "^(oddagent/fg|oddprog)\\.",
+  "run": "^(oddagent/fg|oddprog|oddwt/agent)\\.",
   "field": "^stdout\\[user\\(tool_result\\)#\\d+\\]\\.(tool_result_meta\\[\\d+\\]\\.parts\\[\\d+\\]\\.length|tool_use_result\\.totalDurationMs)$",
   "cc": "^\\d+$",
   "sxh": "^\\d+$",

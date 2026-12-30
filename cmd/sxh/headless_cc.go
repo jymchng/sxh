@@ -1895,6 +1895,9 @@ func (r headlessRun) ccChildDenied(cs *state.Session, child, callID string, d cc
 	if why := ccOutsideReason(message, d.reason, r.workspace); why != "" {
 		line["decision_reason_type"], line["decision_reason"] = "workingDir", why
 	}
+	if why := ccWorktreeReason(name, message, d.reason); why != "" {
+		line["decision_reason_type"], line["decision_reason"] = "safetyCheck", why
+	}
 	r.emit(line)
 }
 
@@ -1933,6 +1936,9 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 	if why := ccOutsideReason(message, p.reason, r.workspace); why != "" {
 		line["decision_reason_type"], line["decision_reason"] = "workingDir", why
 	}
+	if why := ccWorktreeReason(p.tool, message, p.reason); why != "" {
+		line["decision_reason_type"], line["decision_reason"] = "safetyCheck", why
+	}
 	if p.hookAsk != "" {
 		// A PreToolUse hook's "ask" nobody could answer (live 2.1.358,
 		// oddhooks/pre-ask).
@@ -1967,6 +1973,17 @@ func (r headlessRun) ccWorktreeDenied(callID, child, message string) {
 		line["agent_id"] = child
 	}
 	r.emit(line)
+}
+
+// ccWorktreeReason is the decision_reason of a refused EnterWorktree
+// call that would have asked, type "safetyCheck" (Claude Code 2.1.358,
+// live, 2026-12-30): why the daemon asked, while the message is the
+// question; "" for another refusal.
+func ccWorktreeReason(tool, message, reason string) string {
+	if tool != "EnterWorktree" || !strings.Contains(message, `Enter the worktree at "`) || !strings.Contains(reason, "permission-root relocation to ") {
+		return ""
+	}
+	return reason
 }
 
 // hookNoStderr stands in for the stderr of a hook that wrote none.
@@ -2221,6 +2238,11 @@ func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMe
 				r["bytes"] = *c.Read.Bytes
 			}
 		}
+	case "ExitWorktree":
+		// Live 2.1.358, parity run oddwt.
+		if strings.HasPrefix(text, "No-op: there is no active EnterWorktree session to exit.") {
+			refusal("no_worktree")
+		}
 	case "Grep":
 		if strings.HasPrefix(text, "Path does not exist: ") {
 			refusal("path_not_found")
@@ -2242,6 +2264,7 @@ func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMe
 	if (name == "ToolSearch" || name == "SendMessage" || name == "Agent" || name == "Task") && !ccAllowedByRule(content) {
 		delete(decision, "reason_type")
 	}
+	ccWorktreeDecision(name, decision, content)
 	meta["permission_decision"] = decision
 }
 
@@ -2711,6 +2734,7 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				// probe sm of round 7: --allowedTools SendMessage).
 				delete(decision, "reason_type")
 			}
+			ccWorktreeDecision(call.name, decision, it.Content)
 			if call.name == "CronCreate" && !ccAllowedByRule(it.Content) {
 				// live 2.1.358, sdk/cron; "rule" with an allow rule
 				// that names the tool (oddend/once).
@@ -2737,6 +2761,11 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			}
 			if call.name == "Agent" || call.name == "Task" {
 				if parts := ccAgentParts(out); parts != nil {
+					meta["parts"] = parts
+				}
+			}
+			if call.name == "EnterWorktree" {
+				if parts := ccWorktreeParts(out); parts != nil {
 					meta["parts"] = parts
 				}
 			}
@@ -4281,6 +4310,31 @@ func ccAgentResult(res map[string]any, a *state.Subagent) {
 	if a.WorktreeBranch != "" {
 		res["worktreeBranch"] = a.WorktreeBranch
 	}
+}
+
+// ccWorktreeDecision takes the reason_type off a call of EnterWorktree
+// or ExitWorktree that the tool itself let run: no rule names it and the
+// mode did not decide ("mode" stays in bypassPermissions; Claude Code
+// 2.1.358, live, parity run oddwt and probes p_*).
+func ccWorktreeDecision(name string, decision map[string]any, content json.RawMessage) {
+	if (name == "EnterWorktree" || name == "ExitWorktree") && decision["reason_type"] == "rule" && !ccAllowedByRule(content) {
+		delete(decision, "reason_type")
+	}
+}
+
+// ccWorktreeParts is tool_result_meta's "parts" of an EnterWorktree that
+// moved the session: which worktree, then what that means (Claude Code
+// 2.1.358, live, parity run oddwt); an agent's is one part.
+func ccWorktreeParts(out string) []map[string]any {
+	if !strings.HasPrefix(out, "Created worktree at ") && !strings.HasPrefix(out, "Entered worktree at ") && !strings.HasPrefix(out, "Resumed worktree at ") {
+		return nil
+	}
+	n := func(s string) int { return len(utf16.Encode([]rune(s))) }
+	i := strings.Index(out, " The session is now working in the worktree.")
+	if i < 0 {
+		return []map[string]any{{"kind": "other", "length": n(out)}}
+	}
+	return []map[string]any{{"kind": "other", "length": n(out[:i])}, {"kind": "wording", "length": n(out[i:])}}
 }
 
 // ccAgentParts is tool_result_meta's "parts" of a finished agent's

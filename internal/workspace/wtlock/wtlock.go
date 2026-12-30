@@ -19,13 +19,24 @@ import (
 	"strings"
 )
 
-// Prefix starts the reason of every lock sxh makes.
-const Prefix = "sxh session "
+// Prefix starts the reason of a session's lock, AgentPrefix that of an
+// isolated agent's (Claude Code 2.1.358: "claude agent agent-<id> (pid
+// <n> start <n>)", live, 2026-12-30).
+const (
+	Prefix      = "sxh session "
+	AgentPrefix = "sxh agent "
+)
 
 // Reason is the reason of a session's lock: the name the worktree was
 // asked for, and the process that holds it with its start time.
 func Reason(name string, pid int, startUnix int64) string {
 	return fmt.Sprintf("%s%s (pid %d start %d)", Prefix, name, pid, startUnix)
+}
+
+// AgentReason is the reason of the lock on an isolated agent's worktree
+// while the agent runs.
+func AgentReason(name string, pid int, startUnix int64) string {
+	return fmt.Sprintf("%s%s (pid %d start %d)", AgentPrefix, name, pid, startUnix)
 }
 
 func git(ctx context.Context, repo string, args ...string) (string, error) {
@@ -66,7 +77,9 @@ func State(ctx context.Context, repo, path string) (reason string, locked bool) 
 }
 
 // Ours reports a lock sxh made.
-func Ours(reason string) bool { return strings.HasPrefix(reason, Prefix) }
+func Ours(reason string) bool {
+	return strings.HasPrefix(reason, Prefix) || strings.HasPrefix(reason, AgentPrefix)
+}
 
 // Foreign is the error of a removal that meets a lock sxh did not make.
 type Foreign struct{ Path, Reason string }
