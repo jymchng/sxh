@@ -95,7 +95,9 @@ rules += seq(N + " montimed", [("Monitor", {"command": "sleep 300", "description
                                             "timeout_ms": 5000, "persistent": False})], "Timed monitor started.")
 rules += seq(N + " rec", [("CronCreate", {"cron": "* * * * *", "prompt": "oddend fired: again", "recurring": True})], "Scheduled for every minute.")
 
-ENV = {"CLAUDE_AUTO_BACKGROUND_TASKS": "1", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "1500"}
+ENV = {"CLAUDE_AUTO_BACKGROUND_TASKS": "1", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "1500",
+       # McpTaskCheck in print runs, a server flag of Claude Code (docs/differences-from-cc.md).
+       "SXH_MCP_TASK_CHECK_PRINT": "1"}
 ARGS = ["--mcp-config", "slow.json", "--allowedTools", "Bash,mcp__slow,Monitor,Workflow,CronCreate"]
 FILES = {"slow.py": SLOW, "slow.json": json.dumps({"mcpServers": {"slow": {"command": "python3", "args": ["slow.py"]}}})}
 
@@ -109,6 +111,10 @@ def variants(tags):
     return vs
 
 
+# The CI shape test runs one of each kind; the others are for the full
+# comparison.
+CI = {"montimed", "monquiet-sdk", "wfphase", "mcp-earlier-sdk"}
+
 s = {
     "name": "oddend",
     "description": "The end of the input with background work that is not an agent or a command: a Monitor, a workflow, an MCP call moved to the background (also one of an earlier turn), a task scheduled once.",
@@ -119,6 +125,8 @@ s = {
          "sdk": sdk(N + " mcp: go", N + " quick: go")},
     ],
 }
+for v in s["variants"]:
+    v["ci"] = v["name"] in CI
 with open("%s/oddend.json" % out, "w") as f:
     json.dump(s, f, indent=2)
     f.write("\n")

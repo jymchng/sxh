@@ -592,10 +592,8 @@ func (r headlessRun) ccMonitor(s *state.Session, e state.Event, owner string) {
 	case "stream_ended":
 	case "script_failed":
 		task, notif = "failed", "failed"
-	case "expired":
+	default: // its time limit, or stopped (oddend/montimed, oddprog)
 		task, notif, summary = "killed", "stopped", m.desc
-	default:
-		task, notif = "killed", "stopped"
 	}
 	if summary == "" {
 		summary = m.desc

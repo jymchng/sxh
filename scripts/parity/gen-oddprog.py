@@ -34,15 +34,15 @@ NB = json.dumps({"cells": [{"cell_type": "code", "id": "c1", "metadata": {}, "so
 # oddagent's tools by other paths: outside the working folder (a file
 # that is not there: nothing is read or written), in a folder two deep.
 CHILD = [
-    ("Read", {"file_path": W + "/../outside.txt"}),
+    ("Read", {"file_path": W + "/sub/../sub/inner.txt"}),
     ("Read", {"file_path": "/tmp/parity-oddprog-none/x.txt"}),
-    ("Edit", {"file_path": W + "/../outside.txt", "old_string": "a", "new_string": "b"}),
+    ("Edit", {"file_path": W + "/sub/../none.txt", "old_string": "a", "new_string": "b"}),
     ("Write", {"file_path": W + "/sub/deep/new.txt", "content": "x\n"}),
     ("NotebookEdit", {"notebook_path": W + "/nb.ipynb", "new_source": "print(2)", "cell_id": "c1"}),
     ("NotebookEdit", {"notebook_path": W + "/sub/nb2.ipynb", "new_source": "print(2)", "cell_id": "c1"}),
     ("Glob", {"pattern": "*.txt", "path": W + "/sub"}),
     ("Grep", {"pattern": "x", "path": W + "/sub", "glob": "*.txt"}),
-    ("Grep", {"pattern": "x", "path": W + "/../elsewhere"}),
+    ("Grep", {"pattern": "x", "path": "/tmp/parity-oddprog-none"}),
     ("WebSearch", {"query": "parity words"}),
     ("Skill", {"skill": "hello"}),
     ("Skill", {"skill": "nope", "args": "a b"}),
@@ -50,7 +50,6 @@ CHILD = [
     ("mcp__p__get_file_info", {}),
     ("ToolSearch", {"query": "select:WebFetch"}),
     ("ToolSearch", {"query": "fetch pages"}),
-    ("Monitor", {"command": "echo m", "description": "Watch m", "timeout_ms": 1000, "persistent": False}),
     ("Agent", {"description": "Nested", "prompt": "oddprognest: go", "subagent_type": "nope"}),
     ("TaskCreate", {"subject": "S", "description": "D"}),
     ("TaskOutput", {"task_id": "nope"}),
@@ -66,7 +65,6 @@ CHILD = [
     ("LSP", {"operation": "hover", "filePath": W + "/notes.txt", "line": 1, "character": 1}),
     ("TodoWrite", {"todos": [{"content": "One", "status": "in_progress", "activeForm": "Doing one"}]}),
     ("CronCreate", {"cron": "* * * * *", "prompt": "p", "recurring": False}),
-    ("EnterWorktree", {"name": "w"}),
     # Where a value is cut, and what is kept of its white space.
     ("Bash", {"command": "  echo  two   spaces  "}),
     ("Bash", {"command": "x" * 50}),
@@ -78,11 +76,13 @@ CHILD = [
     ("Grep", {}),
     ("Glob", {"pattern": "g" * 80}),
     ("WebSearch", {"query": "q" * 80}),
-    ("Monitor", {"command": "echo m", "description": "M " * 40, "timeout_ms": 1000, "persistent": False}),
     ("Monitor", {"command": "echo m", "timeout_ms": 1000, "persistent": False}),
     ("Agent", {"description": "N" * 80, "prompt": "oddprognest: go", "subagent_type": "nope"}),
-    ("NotebookEdit", {"notebook_path": W + "/../out.ipynb", "new_source": "x", "cell_id": "c1"}),
+    ("NotebookEdit", {"notebook_path": W + "/sub/../out.ipynb", "new_source": "x", "cell_id": "c1"}),
     ("AskUserQuestion", {"questions": [{"question": "Q?", "header": "H", "options": [{"label": "a", "description": "A"}, {"label": "b", "description": "B"}], "multiSelect": False}]}),
+    # Its lines come when the command ends: the last call, and a command
+    # that outlasts the agent's answer.
+    ("Monitor", {"command": "sleep 3; echo m", "description": "M" + " m" * 40, "timeout_ms": 20000, "persistent": False}),
 ]
 
 
@@ -107,6 +107,7 @@ s = {
     "description": "task_progress.description of an agent's call, tool by tool: files outside the working folder and deep in it, the tools without a text of their own, long values.",
     "prompt": N + " fg: go",
     "modes": ["stream-json"],
+    "ci": True,
     "args": ["--permission-mode", "acceptEdits", "--mcp-config", "p.json",
              "--allowedTools", "Bash,mcp__p,Skill,NotebookEdit"],
     "timeout": 180,

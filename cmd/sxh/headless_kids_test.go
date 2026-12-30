@@ -152,6 +152,7 @@ func TestCallActivity(t *testing.T) {
 		{"Read", `{"file_path":"/w/notes.txt"}`, "Reading notes.txt"},
 		{"Read", `{"file_path":"/w/sub/inner.txt"}`, "Reading sub/inner.txt"},
 		{"Read", `{"file_path":"/elsewhere/x.txt"}`, "Reading /elsewhere/x.txt"},
+		{"Read", `{"file_path":"/w/sub/../sub/a.txt"}`, "Reading sub/a.txt"},
 		{"Read", `{"file_path":"/w/../outside.txt"}`, "Reading /w/../outside.txt"},
 		{"Read", `{"file_path":"/w/` + strings.Repeat("long", 30) + `.txt"}`, "Reading " + strings.Repeat("long", 30) + ".txt"},
 		{"Write", `{"file_path":"/w/sub/deep/new.txt","content":"x"}`, "Writing sub/deep/new.txt"},

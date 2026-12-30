@@ -1,0 +1,1035 @@
+{
+  "name": "oddprog",
+  "description": "task_progress.description of an agent's call, tool by tool: files outside the working folder and deep in it, the tools without a text of their own, long values.",
+  "prompt": "parity oddprog fg: go",
+  "modes": [
+    "stream-json"
+  ],
+  "ci": true,
+  "args": [
+    "--permission-mode",
+    "acceptEdits",
+    "--mcp-config",
+    "p.json",
+    "--allowedTools",
+    "Bash,mcp__p,Skill,NotebookEdit"
+  ],
+  "timeout": 180,
+  "files": {
+    "notes.txt": "alpha\n",
+    "sub/inner.txt": "x\n",
+    "nb.ipynb": "{\"cells\": [{\"cell_type\": \"code\", \"id\": \"c1\", \"metadata\": {}, \"source\": [\"print(1)\"], \"outputs\": [], \"execution_count\": null}], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}",
+    "sub/nb2.ipynb": "{\"cells\": [{\"cell_type\": \"code\", \"id\": \"c1\", \"metadata\": {}, \"source\": [\"print(1)\"], \"outputs\": [], \"execution_count\": null}], \"metadata\": {}, \"nbformat\": 4, \"nbformat_minor\": 5}",
+    "p.py": "import sys, json\nfor line in sys.stdin:\n    m = json.loads(line)\n    if \"id\" not in m:\n        continue\n    if m[\"method\"] == \"initialize\":\n        r = {\"protocolVersion\": m[\"params\"][\"protocolVersion\"], \"capabilities\": {\"tools\": {}}, \"serverInfo\": {\"name\": \"p\", \"version\": \"1\"}}\n    elif m[\"method\"] == \"tools/list\":\n        r = {\"tools\": [{\"name\": \"ping\", \"description\": \"Ping\", \"inputSchema\": {\"type\": \"object\", \"properties\": {}}},\n                       {\"name\": \"get_file_info\", \"title\": \"File info\", \"description\": \"Info\", \"inputSchema\": {\"type\": \"object\", \"properties\": {}}}]}\n    elif m[\"method\"] == \"tools/call\":\n        r = {\"content\": [{\"type\": \"text\", \"text\": \"pong\"}]}\n    else:\n        r = {}\n    sys.stdout.write(json.dumps({\"jsonrpc\": \"2.0\", \"id\": m[\"id\"], \"result\": r}) + \"\\n\")\n    sys.stdout.flush()\n",
+    "p.json": "{\"mcpServers\": {\"p\": {\"command\": \"python3\", \"args\": [\"p.py\"]}}}",
+    ".claude/skills/hello/SKILL.md": "---\nname: hello\ndescription: Says hello\n---\nSay hello.\n"
+  },
+  "script": {
+    "rules": [
+      {
+        "name": "notice",
+        "match": {
+          "last": "<task-notification>",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Lead saw it."
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprognest-final",
+        "match": {
+          "prompt": "oddprognest",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Nested report."
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild00",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/sub/../sub/inner.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild01",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "/tmp/parity-oddprog-none/x.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild02",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 2,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Edit",
+              "input": {
+                "file_path": "{{ws}}/sub/../none.txt",
+                "old_string": "a",
+                "new_string": "b"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild03",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 3,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Write",
+              "input": {
+                "file_path": "{{ws}}/sub/deep/new.txt",
+                "content": "x\n"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild04",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 4,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "NotebookEdit",
+              "input": {
+                "notebook_path": "{{ws}}/nb.ipynb",
+                "new_source": "print(2)",
+                "cell_id": "c1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild05",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 5,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "NotebookEdit",
+              "input": {
+                "notebook_path": "{{ws}}/sub/nb2.ipynb",
+                "new_source": "print(2)",
+                "cell_id": "c1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild06",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 6,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "*.txt",
+                "path": "{{ws}}/sub"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild07",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 7,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "x",
+                "path": "{{ws}}/sub",
+                "glob": "*.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild08",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 8,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "x",
+                "path": "/tmp/parity-oddprog-none"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild09",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 9,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "WebSearch",
+              "input": {
+                "query": "parity words"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild10",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 10,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Skill",
+              "input": {
+                "skill": "hello"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild11",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 11,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Skill",
+              "input": {
+                "skill": "nope",
+                "args": "a b"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild12",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 12,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__p__ping",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild13",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 13,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__p__get_file_info",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild14",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 14,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "ToolSearch",
+              "input": {
+                "query": "select:WebFetch"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild15",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 15,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "ToolSearch",
+              "input": {
+                "query": "fetch pages"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild16",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 16,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Nested",
+                "prompt": "oddprognest: go",
+                "subagent_type": "nope"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild17",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 17,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "TaskCreate",
+              "input": {
+                "subject": "S",
+                "description": "D"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild18",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 18,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "TaskOutput",
+              "input": {
+                "task_id": "nope"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild19",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 19,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "TaskStop",
+              "input": {
+                "task_id": "nope"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild20",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 20,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "SendMessage",
+              "input": {
+                "to": "nobody",
+                "message": "hi"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild21",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 21,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Frobnicate",
+              "input": {
+                "x": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild22",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 22,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo one\necho two"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild23",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 23,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long "
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild24",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 24,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo d",
+                "description": "D word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild25",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 25,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {
+                "file_path": "{{ws}}/longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong.txt"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild26",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 26,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {
+                "pattern": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild27",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 27,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "WebFetch",
+              "input": {
+                "url": "https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "prompt": "t"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild28",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 28,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "LSP",
+              "input": {
+                "operation": "hover",
+                "filePath": "{{ws}}/notes.txt",
+                "line": 1,
+                "character": 1
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild29",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 29,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "TodoWrite",
+              "input": {
+                "todos": [
+                  {
+                    "content": "One",
+                    "status": "in_progress",
+                    "activeForm": "Doing one"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild30",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 30,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "CronCreate",
+              "input": {
+                "cron": "* * * * *",
+                "prompt": "p",
+                "recurring": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild31",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 31,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "  echo  two   spaces  "
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild32",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 32,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild33",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 33,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild34",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 34,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo \u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild35",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 35,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {
+                "command": "echo hi",
+                "description": ""
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild36",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 36,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Bash",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild37",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 37,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Read",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild38",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 38,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Grep",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild39",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 39,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Glob",
+              "input": {
+                "pattern": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild40",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 40,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "WebSearch",
+              "input": {
+                "query": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild41",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 41,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Monitor",
+              "input": {
+                "command": "echo m",
+                "timeout_ms": 1000,
+                "persistent": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild42",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 42,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN",
+                "prompt": "oddprognest: go",
+                "subagent_type": "nope"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild43",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 43,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "NotebookEdit",
+              "input": {
+                "notebook_path": "{{ws}}/sub/../out.ipynb",
+                "new_source": "x",
+                "cell_id": "c1"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild44",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 44,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "AskUserQuestion",
+              "input": {
+                "questions": [
+                  {
+                    "question": "Q?",
+                    "header": "H",
+                    "options": [
+                      {
+                        "label": "a",
+                        "description": "A"
+                      },
+                      {
+                        "label": "b",
+                        "description": "B"
+                      }
+                    ],
+                    "multiSelect": false
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild45",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 45,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Monitor",
+              "input": {
+                "command": "sleep 3; echo m",
+                "description": "M m m m m m m m m m m m m m m m m m m m m m m m m m m m m m m m m m m m m m m m m",
+                "timeout_ms": 20000,
+                "persistent": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddprogchild-final",
+        "match": {
+          "prompt": "oddprogchild",
+          "step": 46,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Child report."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddprog fg00",
+        "match": {
+          "prompt": "parity oddprog fg",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Agent",
+              "input": {
+                "description": "Do it",
+                "prompt": "oddprogchild: do the list",
+                "subagent_type": "general-purpose",
+                "run_in_background": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddprog fg-final",
+        "match": {
+          "prompt": "parity oddprog fg",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Agent done."
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

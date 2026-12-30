@@ -101,6 +101,7 @@ func TestUnavailableSearchTools(t *testing.T) {
 	for name, want := range map[string]string{
 		"Glob": "<tool_use_error>Error: No such tool available: Glob. Glob is not available in this session — find files with `find` via the Bash tool instead.</tool_use_error>",
 		"Grep": "<tool_use_error>Error: No such tool available: Grep. Grep is not available in this session — search file contents with `grep` via the Bash tool instead.</tool_use_error>",
+		"LSP":  "<tool_use_error>Error: No such tool available: LSP. LSP is disabled for this session, in subagents as well as here.</tool_use_error>",
 		"Nope": "<tool_use_error>Error: No such tool available: Nope</tool_use_error>",
 	} {
 		if got := UnavailableToolText(name); got != want {

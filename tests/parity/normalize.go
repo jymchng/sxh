@@ -101,6 +101,15 @@ var textRules = []struct {
 	// CronCreate's result: the job's random id, and its next run, which
 	// is the minute after the one the run happened to reach.
 	{regexp.MustCompile(`(Scheduled [a-z-]+ task )[0-9a-f]{8}\b`), "${1}<job>"},
+	// Background tasks in texts: Claude Code names a command or a monitor
+	// b, an MCP call k and a workflow w with 8 base-36 characters, sxh
+	// prc_, mon_ and mcpt_ with hex digits (a workflow as Claude Code).
+	// Only where the words around say that it is an id.
+	{regexp.MustCompile(`<task-id>([bkw][0-9a-z]{8}|(prc|mon|mcpt)_[0-9a-f]+)</task-id>`), "<task-id><bg-id></task-id>"},
+	{regexp.MustCompile(`(Monitor started \(task |moved to the background as task |MCP task |Workflow launched in background\. Task ID: |TaskStop with task_id ")([bkw][0-9a-z]{8}|(mon|mcpt)_[0-9a-f]+)\b`), "${1}<bg-id>"},
+	// A workflow's run, and its files in the session's folder.
+	{regexp.MustCompile(`\bwf_[0-9a-f]{8}-[0-9a-f]{3}\b`), "<wf-id>"},
+	{regexp.MustCompile(`(/projects/<ws-slug>/)(<uuid>|<ses-id>)(/(subagents/)?workflows/)`), "${1}<session>${3}"},
 	{regexp.MustCompile(`(Next run: )[A-Z][a-z]{2} \d{1,2} \d{1,2}:\d{2}[ap]m`), "${1}<when>"},
 }
 

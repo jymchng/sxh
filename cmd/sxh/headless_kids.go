@@ -258,8 +258,7 @@ func callActivity(name string, args json.RawMessage, cwd string) string {
 		return s
 	}
 	file := func(p string) string {
-		if rel, err := filepath.Rel(cwd, p); cwd != "" && p != "" && err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) &&
-			filepath.Clean(p) == p {
+		if rel, err := filepath.Rel(cwd, p); cwd != "" && p != "" && err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return rel
 		}
 		return p

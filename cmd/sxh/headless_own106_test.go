@@ -170,28 +170,36 @@ func TestHeadlessTaskMessages354(t *testing.T) {
 	}
 	send("workflow.started", map[string]any{"task_id": "w1", "call_id": "c1", "name": "w", "description": "probe", "status": "running", "script_path": script, "output_file": "/o"})
 	send("workflow.progress", map[string]any{"task_id": "w1", "row": map[string]any{"type": "workflow_phase", "index": 1, "title": "one"}})
+	// An agent that waits, and the tokens of its last answer, write no
+	// line of their own.
+	send("workflow.progress", map[string]any{"task_id": "w1", "row": map[string]any{"type": "workflow_agent", "index": 1, "label": "a", "state": "start"}})
 	send("workflow.progress", row("start", 0))
 	send("workflow.progress", row("start", 0))
 	send("workflow.progress", row("start", 1))
+	last := row("progress", 1)
+	last["row"].(map[string]any)["tokens"] = 101
+	send("workflow.progress", last)
 	send("workflow.progress", row("done", 1))
 	send("workflow.ended", map[string]any{"task_id": "w1", "status": "completed"})
 	send("subagent.started", map[string]any{"child_session_id": "k1", "call_id": "c2", "subagent_type": "general-purpose", "description": "child", "prompt": "do it"})
 	send("subagent.completed", map[string]any{"child_session_id": "k1", "call_id": "c2", "status": "failed", "error": "agent: raw",
 		"failure": map[string]any{"text": "Agent terminated early due to an API error: API Error: 400 bad (error type unknown)", "message": "API Error: 400 bad", "details": "error type unknown"}})
 	lines := ndjson(t, out.String())
-	want := "system/background_tasks_changed system/task_started system/task_progress system/task_progress system/task_progress system/task_progress " +
+	// No line for the phase alone: Claude Code 2.1.358 gathers it with
+	// the agent that begins (parity run oddend/wfphase).
+	want := "system/background_tasks_changed system/task_started system/task_progress system/task_progress system/task_progress " +
 		"system/task_updated system/task_notification system/background_tasks_changed system/task_started user system/task_updated system/task_notification"
 	if got := kinds(lines); got != want {
 		t.Fatalf("messages\n%s\nwant\n%s", got, want)
 	}
-	if lines[1]["prompt"] != "return 1" || lines[3]["description"] != "one: a" || lines[3]["last_tool_name"] != "a" ||
-		toJSON(lines[4]["workflow_agent_tool_calls"]) != `[{"index":1,"toolCalls":1}]` || lines[4]["workflow_progress"] != nil || lines[7]["output_file"] != "/o" {
+	if lines[1]["prompt"] != "return 1" || lines[2]["description"] != "one: a" || lines[2]["last_tool_name"] != "a" ||
+		toJSON(lines[3]["workflow_agent_tool_calls"]) != `[{"index":1,"toolCalls":1}]` || lines[3]["workflow_progress"] != nil || lines[6]["output_file"] != "/o" {
 		t.Errorf("workflow: %s", out.String())
 	}
-	if m := lines[10]; m["parent_tool_use_id"] != "c2" || !strings.Contains(toJSON(m), "do it") {
+	if m := lines[9]; m["parent_tool_use_id"] != "c2" || !strings.Contains(toJSON(m), "do it") {
 		t.Errorf("prompt: %v", m)
 	}
-	if m := lines[12]; m["summary"] != "Agent terminated early due to an API error: API Error: 400 bad (error type unknown)" ||
+	if m := lines[11]; m["summary"] != "Agent terminated early due to an API error: API Error: 400 bad (error type unknown)" ||
 		toJSON(m["failure"]) != `{"details":"error type unknown","message":"API Error: 400 bad"}` {
 		t.Errorf("failure: %v", m)
 	}

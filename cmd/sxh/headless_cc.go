@@ -1891,6 +1891,9 @@ func (r headlessRun) ccChildDenied(cs *state.Session, child, callID string, d cc
 			line["decision_reason"] = why
 		}
 	}
+	if why := ccOutsideReason(message, d.reason, r.workspace); why != "" {
+		line["decision_reason_type"], line["decision_reason"] = "workingDir", why
+	}
 	r.emit(line)
 }
 
@@ -1925,6 +1928,9 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 		if why := ccDeniedReason(message, t); why != "" {
 			line["decision_reason"] = why
 		}
+	}
+	if why := ccOutsideReason(message, p.reason, r.workspace); why != "" {
+		line["decision_reason_type"], line["decision_reason"] = "workingDir", why
 	}
 	if p.hookAsk != "" {
 		// A PreToolUse hook's "ask" nobody could answer (live 2.1.358,
@@ -2015,6 +2021,27 @@ func noSurfaceReason(message string) string {
 		return "no approval surface in this session; permission request denied automatically"
 	case childDeniedAdvice:
 		return "Permission prompts are not available in this context"
+	}
+	return ""
+}
+
+// ccOutsideReason is the decision_reason of a refused read or write of a
+// file outside the working folders, type "workingDir" (Claude Code
+// 2.1.358, live, probe oddcount/main of round 7, in the default and
+// acceptEdits modes; an agent's too, parity run oddprog); "" for another
+// text. reason is why the daemon asked: an edit in the folder ws is
+// refused in the same words because no mode or rule allows it, or
+// because the file is a settings file.
+func ccOutsideReason(message, reason, ws string) string {
+	if message != reason {
+		return ""
+	}
+	for _, verb := range []string{"read from ", "write to "} {
+		p, ok := strings.CutPrefix(message, "sxh requested permissions to "+verb)
+		p, _, cut := strings.Cut(p, ", but you haven't granted it yet.")
+		if ok && cut && p != ws && !strings.HasPrefix(p, strings.TrimSuffix(ws, "/")+"/") {
+			return "Path is outside allowed working directories"
+		}
 	}
 	return ""
 }
@@ -2183,7 +2210,7 @@ func ccErrorMeta(meta map[string]any, name, out, mode string, content json.RawMe
 	if readOnlyTool(name) && decision["source"] != "hook" {
 		decision["reason_type"] = ccReadReason(mode, content)
 	}
-	if (name == "ToolSearch" || name == "SendMessage") && !ccAllowedByRule(content) {
+	if (name == "ToolSearch" || name == "SendMessage" || name == "Agent" || name == "Task") && !ccAllowedByRule(content) {
 		delete(decision, "reason_type")
 	}
 	meta["permission_decision"] = decision
@@ -2207,6 +2234,13 @@ func ccAcceptDecision(mode string, content json.RawMessage) map[string]any {
 	case by.AllowedBy == "sandbox":
 		// sandbox.autoAllowBashIfSandboxed, in dontAsk mode too (live).
 		reason = "other"
+	case (mode == "acceptEdits" || mode == "dontAsk") && by.AllowedBy != "":
+		// A rule, or a command read as harmless, not the mode (live
+		// 2.1.358, parity run oddprog: a Skill, an MCP call and a
+		// Monitor of an acceptEdits run).
+		if by.AllowedBy != "rule" {
+			reason = "subcommandResults"
+		}
 	case mode != "default" && mode != "":
 		reason = "mode"
 	case by.AllowedBy == "read_only", by.AllowedBy == "rule_parts":
@@ -2702,7 +2736,8 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 		// Glob, Grep, Bash, Write, Edit, TodoWrite); one that failed
 		// has its error text (oddrefuse/sub-pp).
 		p, _ := parent.(string)
-		if _, ofAgent := c.subInfo[p]; !ofAgent || p == "" || isErr {
+		// A Skill's has it (oddprog).
+		if _, ofAgent := c.subInfo[p]; !ofAgent || p == "" || isErr || call.name == "Skill" {
 			msg["tool_use_result"] = result
 		}
 		if len(meta) > 1 {
@@ -4225,7 +4260,9 @@ func ccAgentParts(out string) []map[string]any {
 			parts = append(parts, map[string]any{"kind": kind, "length": n(s)})
 		}
 	}
-	add("note", out[:i])
+	// The note's part is there without a note too, 0 long (probe
+	// oddcount of round 7).
+	parts = append(parts, map[string]any{"kind": "note", "length": n(out[:i])})
 	add("wording", out[i:j])
 	k := strings.LastIndex(out[j:], "\nagentId: ")
 	if k < 0 {
@@ -4245,8 +4282,8 @@ func ccAgentParts(out string) []map[string]any {
 // any), modelsUsed (when several) and toolStats {readCount, searchCount,
 // bashCount, editFileCount, linesAdded, linesRemoved, otherToolCount}.
 // They win over what the session's agent state gave: they are the
-// run's own figures. toolStats is all zeros for a run without tools,
-// as in Claude Code, once the daemon reports totals at all.
+// run's own figures. toolStats is left out for a run that called no tool
+// it counts (2.1.358, live, probe oddcount/no and ag of round 7).
 func ccAgentTotals(res map[string]any, content json.RawMessage) {
 	if res["status"] != "completed" {
 		return
@@ -4291,7 +4328,12 @@ func ccAgentTotals(res map[string]any, content json.RawMessage) {
 	}
 	stats := map[string]int64{}
 	_ = json.Unmarshal(c.ToolStats, &stats)
-	if len(c.ToolStats) > 0 || c.DurationMs != nil {
+	counted := false
+	for _, n := range stats {
+		counted = counted || n != 0
+	}
+	delete(res, "toolStats")
+	if counted {
 		out := map[string]any{}
 		for _, k := range []string{"readCount", "searchCount", "bashCount", "editFileCount", "linesAdded", "linesRemoved", "otherToolCount"} {
 			out[k] = stats[k]
