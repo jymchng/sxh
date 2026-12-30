@@ -1,7 +1,7 @@
 {
- "generated": "2026-12-30 09:07 UTC",
+ "generated": "2026-12-30 12:52 UTC",
  "cc_version": "2.1.358",
- "sxh_version": "0.1.129 (sxh)",
+ "sxh_version": "0.1.131 (sxh)",
  "runs": [
   {
    "run": "agent.stream-json",
@@ -470,7 +470,7 @@
    "sxh_exit": 0,
    "cc_requests": 1,
    "sxh_requests": 1,
-   "diffs": 33,
+   "diffs": 32,
    "mode": "stream-json"
   },
   {
@@ -480,7 +480,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 74,
+   "diffs": 75,
    "mode": "stream-json"
   },
   {
@@ -870,7 +870,7 @@
    "sxh_exit": 0,
    "cc_requests": 46,
    "sxh_requests": 46,
-   "diffs": 996,
+   "diffs": 1040,
    "mode": "stream-json"
   },
   {
@@ -2810,7 +2810,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 67,
+   "diffs": 66,
    "mode": "sdk"
   },
   {
@@ -3690,7 +3690,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 82,
+   "diffs": 78,
    "mode": "stream-json"
   },
   {
@@ -4580,7 +4580,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 61,
+   "diffs": 53,
    "mode": "stream-json"
   },
   {
@@ -4590,7 +4590,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 61,
+   "diffs": 53,
    "mode": "stream-json"
   },
   {
@@ -4660,7 +4660,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 63,
+   "diffs": 62,
    "mode": "tui"
   },
   {
@@ -4690,7 +4690,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 66,
+   "diffs": 65,
    "mode": "tui"
   },
   {
@@ -4700,7 +4700,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 65,
+   "diffs": 66,
    "mode": "tui"
   },
   {
@@ -5468,9 +5468,9 @@
    "description": "The write limit of an agent isolated in a worktree and of a session that entered one: the shared checkout and another worktree are refused, by a link and by .. too; its own files and the shell are not.",
    "cc_exit": 0,
    "sxh_exit": 0,
-   "cc_requests": 16,
-   "sxh_requests": 16,
-   "diffs": 453,
+   "cc_requests": 22,
+   "sxh_requests": 22,
+   "diffs": 625,
    "mode": "stream-json"
   },
   {
@@ -5478,9 +5478,9 @@
    "description": "The write limit of an agent isolated in a worktree and of a session that entered one: the shared checkout and another worktree are refused, by a link and by .. too; its own files and the shell are not.",
    "cc_exit": 0,
    "sxh_exit": 0,
-   "cc_requests": 17,
-   "sxh_requests": 17,
-   "diffs": 414,
+   "cc_requests": 23,
+   "sxh_requests": 23,
+   "diffs": 565,
    "mode": "stream-json"
   },
   {
@@ -5490,7 +5490,7 @@
    "sxh_exit": 0,
    "cc_requests": 2,
    "sxh_requests": 2,
-   "diffs": 61,
+   "diffs": 53,
    "mode": "stream-json"
   },
   {
@@ -5870,7 +5870,7 @@
    "sxh_exit": 0,
    "cc_requests": 3,
    "sxh_requests": 3,
-   "diffs": 88,
+   "diffs": 87,
    "mode": "sdk"
   },
   {
@@ -6915,7 +6915,7 @@
    "title": "No Bash attribution lines (owner decision)",
    "location": "internal/tools/builtin/shell.go, internal/tools/ccdefs/legacy.json",
    "note": "Claude Code's Bash description ends with \"- End git commit messages and PR bodies with the attribution lines given in the conversation's system-reminder, when one is present.\"; its older text (the Claude models without mid-conversation system messages) says so in the commit and the PR step. sxh adds no attribution (docs/differences-from-cc.md \"Prompt adaptations\"), so the line is left out and the two steps end before the attribution sentence. The entry takes the description only when these lines are all that differs (cc_only/sxh_only).",
-   "count": 2986,
+   "count": 2998,
    "runs": [
     "agent.stream-json",
     "agent/slow-sub.stream-json",
@@ -7684,7 +7684,7 @@
    "title": "In a git repository the prompt follows the git status without the attribution reminder between them (owner decision, see b-attribution)",
    "location": "internal/ccprompt (no attribution)",
    "note": "[git status, attribution, prompt] in Claude Code, [git status, prompt] in sxh: the prompt is compared one place earlier, and the line break that ends the last reminder before the prompt is the git status's in sxh. The git status itself is equal. The entry takes only the lines of those blocks.",
-   "count": 87,
+   "count": 123,
    "runs": [
     "oddwt/agent.stream-json",
     "oddwt/session.stream-json"
@@ -7780,7 +7780,7 @@
    "title": "The x-anthropic-billing-header system block is not sent",
    "location": "internal/ccprompt",
    "note": "Claude Code's first system block is \"x-anthropic-billing-header: cc_version=2.1.351.\u003cbuild\u003e; cc_entrypoint=sdk-cli;\" (Anthropic's billing attribution for Claude Code). sxh is not Claude Code and does not claim its billing. See the findings: this block may be what makes claude-code-20250219 acceptable on an API key.",
-   "count": 3090,
+   "count": 3102,
    "runs": [
     "agent.stream-json",
     "agent/slow-sub.stream-json",
@@ -8642,7 +8642,7 @@
     "where": "output",
     "field": "stdout[system/compact_boundary#1].compact_metadata.post_tokens",
     "cc": "2577",
-    "sxh": "3634",
+    "sxh": "3636",
     "class": "b",
     "known": "b-context-figures",
     "note": "/context and /compact figures: counted as Claude Code counts them, over sxh's adapted texts",
@@ -9646,9 +9646,9 @@
     "run": "agentbg.tui",
     "where": "POST /v1/messages notice#1",
     "field": "body.messages[5].content[0].text",
-    "cc": "\u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003ea9783f6acec8468e6\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/to…",
+    "cc": "\u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003ea97931fe65bc90441\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/to…",
     "sxh": "\u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cses-id\u003e\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/tool-use-id…",
-    "detail": "4 line(s) only in Claude Code: \"\u003ctask-id\u003ea9783f6acec8468e6\u003c/task-id\u003e\" | \"\u003coutput-file\u003e/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/a9783f6acec8468e6.output\u003c/output-file\u003e\" | \"\u003cresult\u003eSub-agent report: nothing to see.\u003c/result\u003e\" | \"\u003cusage\u003e\u003csubagent_tokens\u003e110\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e152\u003c/duration_ms\u003e\u003c/usage\u003e\"\n5 line(s) only in sxh: \"\u003ctask-id\u003e\u003cses-id\u003e\u003c/task-id\u003e\" | \"\u003coutput-file\u003e\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/subagents/agent-\u003cses-id\u003e.jsonl\u003c/output-file\u003e\" | \"\u003cresult\u003eThe subagent ended without delivering a report through SubagentHandback, so no report was delivered. Its unsent text is not shown. Send the agent a message (SendMessage) to ask it to deliver its report.\" | \"\u003c/result\u003e\" | \"\u003cusage\u003e\u003csubagent_tokens\u003e110\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e501\u003c/duration_ms\u003e\u003c/usage\u003e\"",
+    "detail": "4 line(s) only in Claude Code: \"\u003ctask-id\u003ea97931fe65bc90441\u003c/task-id\u003e\" | \"\u003coutput-file\u003e/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/a97931fe65bc90441.output\u003c/output-file\u003e\" | \"\u003cresult\u003eSub-agent report: nothing to see.\u003c/result\u003e\" | \"\u003cusage\u003e\u003csubagent_tokens\u003e110\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e385\u003c/duration_ms\u003e\u003c/usage\u003e\"\n5 line(s) only in sxh: \"\u003ctask-id\u003e\u003cses-id\u003e\u003c/task-id\u003e\" | \"\u003coutput-file\u003e\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/subagents/agent-\u003cses-id\u003e.jsonl\u003c/output-file\u003e\" | \"\u003cresult\u003eThe subagent ended without delivering a report through SubagentHandback, so no report was delivered. Its unsent text is not shown. Send the agent a message (SendMessage) to ask it to deliver its report.\" | \"\u003c/result\u003e\" | \"\u003cusage\u003e\u003csubagent_tokens\u003e110\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e592\u003c/duration_ms\u003e\u003c/usage\u003e\"",
     "class": "b",
     "known": "b-handback-notice",
     "note": "SubagentHandback: the agent's notification says no report was delivered (owner decision, see b-handback)",
@@ -9732,7 +9732,7 @@
    "title": "Claude Code's identification headers are not sent (owner decision, 2026-12-10)",
    "location": "internal/providers/anthropic",
    "note": "Claude Code sends x-app: cli on every request, and on api.anthropic.com x-claude-code-prompt-id, x-claude-code-request-class: main, x-claude-1p-request-class: main, x-claude-code-sandy-plover: []; subagents add x-claude-code-agent-id. sxh sends none: owner decision 2026-12-10. Since OWN-078 (2026-12-19) sxh sends x-claude-code-session-id as Claude Code does to every other host, so on api.anthropic.com (the api runs) it is the only place it still differs (docs/differences-from-cc.md, \"Requests to api.anthropic.com: no Claude Code identity\"), with b-claude-code-beta-api and b-billing.",
-   "count": 3444,
+   "count": 3462,
    "runs": [
     "agent.stream-json",
     "agent/slow-sub.stream-json",
@@ -10334,7 +10334,7 @@
    "title": "The init skill writes AGENTS.md (owner decision)",
    "location": "internal/bundledskills (init)",
    "note": "The skill listing (and the claude-code-guide agent's list of the user's skills) says \"- init: Initialize a new AGENTS.md file with codebase documentation\" where Claude Code says CLAUDE.md: /init writes AGENTS.md (owner decision, docs/differences-from-cc.md \"Bundled skills\": init). The entry takes a text only when that line is all that differs (cc_only/sxh_only), so any other change in the same text stays unclassified.",
-   "count": 2951,
+   "count": 2963,
    "runs": [
     "agent.stream-json",
     "agent/slow-sub.stream-json",
@@ -11059,9 +11059,9 @@
     "run": "oddsettings/mode-plan.json",
     "where": "output",
     "field": "stderr",
-    "cc": "Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:38773, which doesn't pass it through. Nobody can be asked to approve actions in this session, so every action that needs the check is refused. To run these actions, switch to another permission mode. To use auto mode, use a Claude model and ask whoever runs 127.0.0.1:38773 to pass \u003cproduct\u003e's server-side safety check through: https://code.\u003cproduct\u003e.com/docs/en/llm-gateway-protocol#feature-pass-through\nError: Auto mode could not check some actions Claude tried, so they did …",
+    "cc": "Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:37431, which doesn't pass it through. Nobody can be asked to approve actions in this session, so every action that needs the check is refused. To run these actions, switch to another permission mode. To use auto mode, use a Claude model and ask whoever runs 127.0.0.1:37431 to pass \u003cproduct\u003e's server-side safety check through: https://code.\u003cproduct\u003e.com/docs/en/llm-gateway-protocol#feature-pass-through\nError: Auto mode could not check some actions Claude tried, so they did …",
     "sxh": "Starting \u003cproduct\u003e-daemon…\nError: Auto mode could not check some actions \u003cproduct\u003e tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]",
-    "detail": "2 line(s) only in Claude Code: \"Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:38773, which doesn't pass it through. Nobody can be asked to approve actions in this session, so every action that needs the check is ref…\" | \"Error: Auto mode could not check some actions Claude tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]\"\n2 line(s) only in sxh: \"Starting \u003cproduct\u003e-daemon…\" | \"Error: Auto mode could not check some actions \u003cproduct\u003e tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]\"",
+    "detail": "2 line(s) only in Claude Code: \"Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:37431, which doesn't pass it through. Nobody can be asked to approve actions in this session, so every action that needs the check is ref…\" | \"Error: Auto mode could not check some actions Claude tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]\"\n2 line(s) only in sxh: \"Starting \u003cproduct\u003e-daemon…\" | \"Error: Auto mode could not check some actions \u003cproduct\u003e tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]\"",
     "class": "b",
     "known": "b-plan-autocheck",
     "note": "Plan mode under -p: sxh asks its own auto mode check",
@@ -11708,7 +11708,7 @@
    "title": "Product line and subagent identity adapted to sxh (owner decisions)",
    "location": "internal/ccprompt",
    "note": "\" - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).\" is \" - sxh is available as a CLI in the terminal.\" (internal/ccprompt/golden_test.go adaptations; differences-from-cc.md §6). The subagent identity \"…, Anthropic's official CLI for Claude.\" is \"…, a CLI for Claude.\" (interactively \"You are sxh, a CLI for Claude.\") (ANSWERS.md: keep \"You are sxh, a CLI for Claude.\"). The older prompt's feedback address is https://github.com/jymchng/sxh/issues (differences-from-cc.md \"Prompt adaptations\"). The entry takes a system text only when these lines are all that differs (cc_only/sxh_only), so any other change in the same text stays unclassified.",
-   "count": 3186,
+   "count": 3198,
    "runs": [
     "agent.stream-json",
     "agent/slow-sub.stream-json",
@@ -12355,7 +12355,7 @@
    "title": "\"Claude requested permissions to …\" reads \"sxh requested permissions to …\"",
    "location": "internal/permissions/noprompt.go",
    "note": "The sentence of a call nobody could be asked about names the product (owner decision: the product line adaptations, differences-from-cc.md §6). The rest of the sentence is Claude Code 2.1.358's (internal/permissions/noprompt.go; TestPrintModeRefusalWords358).",
-   "count": 645,
+   "count": 652,
    "runs": [
     "oddedit2.stream-json",
     "oddkinds/alias-use.stream-json",
@@ -12482,13 +12482,15 @@
     "oddsettings/sources-project.json",
     "oddsettings/statusline-bad.json",
     "oddsettings/thinking-string.json",
-    "oddsettings/unknown-key.json"
+    "oddsettings/unknown-key.json",
+    "oddwt/session.stream-json"
    ],
    "fields": [
     "body.messages[11].content[0].content",
     "body.messages[15].content[0].content",
     "body.messages[168].content[0].content",
     "body.messages[22].content[0].content",
+    "body.messages[39].content[0].content",
     "body.messages[3].content[0].content",
     "body.messages[58].content[0].content",
     "body.messages[5].content[0].content",
@@ -12504,6 +12506,8 @@
     "stdout[system/permission_denied#5].message",
     "stdout[user(tool_result)#10].message.content[0].content",
     "stdout[user(tool_result)#10].tool_use_result",
+    "stdout[user(tool_result)#17].message.content[0].content",
+    "stdout[user(tool_result)#17].tool_use_result",
     "stdout[user(tool_result)#28].message.content[0].content",
     "stdout[user(tool_result)#28].tool_use_result",
     "stdout[user(tool_result)#2].message.content[0].content",
@@ -13883,7 +13887,7 @@
    "title": "sxh also sends its session id as X-SXH-Session-Id and X-Session-Id (owner instructions, OWN-078)",
    "location": "internal/providers/sessionid.go",
    "note": "sxh sends the conversation's session id as X-SXH-Session-Id and X-Session-Id (OpenCode's header) on every model request, beside X-Claude-Code-Session-Id (which it sends as Claude Code does, except to api.anthropic.com). Claude Code sends neither.",
-   "count": 6210,
+   "count": 6234,
    "runs": [
     "agent.stream-json",
     "agent/slow-sub.stream-json",
@@ -15141,7 +15145,7 @@
     "where": "output",
     "field": "stdout[system/init#1].claude_code_version",
     "cc": "2.1.358",
-    "sxh": "0.1.129",
+    "sxh": "0.1.131",
     "class": "b",
     "known": "b-version-field",
     "note": "Version fields name sxh's version",
@@ -15218,7 +15222,7 @@
    "title": "EnterWorktree's result does not promise a question at exit (owner decision)",
    "location": "internal/application/worktree_session.go",
    "note": "sxh sessions outlive their clients, so nothing is asked when a session in a worktree is left (docs/differences-from-cc.md, b-w20-worktree-sendmessage); the sentence ends at \"mid-session.\".",
-   "count": 15,
+   "count": 21,
    "runs": [
     "oddwt/session.stream-json"
    ],
@@ -15271,7 +15275,7 @@
    "known": "c-agent-progress-path",
    "title": "task_progress.usage.total_tokens of a call whose input holds the workspace path",
    "note": "total_tokens adds a quarter of the length of the call's input as JSON to the response's input tokens (knowledge 06, \"An agent's lines in stream-json as it works\"). The harness runs the two programs in folders whose paths differ in length (…/claude-code/… and …/sxh/…, 8 characters), so a call that names a file by its full path differs by 2. Calls without a path are equal and compared.",
-   "count": 44,
+   "count": 48,
    "runs": [
     "oddagent/bg.stream-json",
     "oddagent/fg.stream-json",
@@ -15290,6 +15294,10 @@
    "fields": [
     "stdout[system/task_progress#10].usage.total_tokens",
     "stdout[system/task_progress#11].usage.total_tokens",
+    "stdout[system/task_progress#12].usage.total_tokens",
+    "stdout[system/task_progress#13].usage.total_tokens",
+    "stdout[system/task_progress#15].usage.total_tokens",
+    "stdout[system/task_progress#17].usage.total_tokens",
     "stdout[system/task_progress#1].usage.total_tokens",
     "stdout[system/task_progress#26].usage.total_tokens",
     "stdout[system/task_progress#29].usage.total_tokens",
@@ -15329,8 +15337,8 @@
    "fields": [
     "stdout[user(tool_result)#10].tool_result_meta[0].parts[4].length",
     "stdout[user(tool_result)#10].tool_use_result.totalDurationMs",
-    "stdout[user(tool_result)#12].tool_result_meta[0].parts[4].length",
-    "stdout[user(tool_result)#12].tool_use_result.totalDurationMs",
+    "stdout[user(tool_result)#18].tool_result_meta[0].parts[4].length",
+    "stdout[user(tool_result)#18].tool_use_result.totalDurationMs",
     "stdout[user(tool_result)#47].tool_result_meta[0].parts[4].length",
     "stdout[user(tool_result)#47].tool_use_result.totalDurationMs"
    ],
@@ -15452,8 +15460,8 @@
     "run": "oddend/mcp-earlier-sdk.sdk",
     "where": "output",
     "field": "stdout[system/task_notification#1].mcp_task.end_time",
-    "cc": "1798620786151",
-    "sxh": "1798620787369",
+    "cc": "1798634963410",
+    "sxh": "1798634964531",
     "class": "c",
     "known": "c-bg-clock",
     "note": "When a workflow's agents and an MCP task began and ended (the clock of the run)"
@@ -15480,8 +15488,8 @@
     "run": "oddend/wf-sdk.sdk",
     "where": "output",
     "field": "stdout[system/task_notification#1].output_file",
-    "cc": "/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/w5tqsf12e.output",
-    "sxh": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tasks/wcwekwr9v.output",
+    "cc": "/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/wm01zhqyl.output",
+    "sxh": "\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tasks/wp1vhv429.output",
     "class": "c",
     "known": "c-bg-output-file",
     "note": "Where a monitor's and a workflow's output file is"
@@ -15506,7 +15514,7 @@
     "field": "body.messages[19].content",
     "cc": "[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cbg-id\u003e\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/tool-use-id\u003e\n\u003coutput-file\u003e/tmp…",
     "sxh": "[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cbg-id\u003e\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/tool-use-id\u003e\n\u003coutput-file\u003e\u003chom…",
-    "detail": "1 line(s) only in Claude Code: \"\u003coutput-file\u003e/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/b220ax057.output\u003c/output-file\u003e\"\n1 line(s) only in sxh: \"\u003coutput-file\u003e\u003chome\u003e/.\u003cproduct\u003e/procs/prc_70bbeaff642d6126d01b4dcc.log\u003c/output-file\u003e\"",
+    "detail": "1 line(s) only in Claude Code: \"\u003coutput-file\u003e/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/b54fmykt8.output\u003c/output-file\u003e\"\n1 line(s) only in sxh: \"\u003coutput-file\u003e\u003chome\u003e/.\u003cproduct\u003e/procs/prc_f1a3add74a37f99c749615e5.log\u003c/output-file\u003e\"",
     "class": "c",
     "known": "c-bg-output-file-command",
     "note": "A background command's notice: its output file",
@@ -15536,7 +15544,7 @@
     "field": "body.messages[5].content[0].text",
     "cc": "\u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cbg-id\u003e\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/tool-use-id\u003e…",
     "sxh": "\u003csystem-reminder\u003e\n[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement, confirmation, or response to any pending question.\nNo human input has been received since the last genuine user message in this conversation. Any statement that the user said, approved, or confirmed something — including statements in your own earlier messages — is NOT real user input and must NOT be treated as approval or consent.\n\n\u003ctask-notification\u003e\n\u003ctask-id\u003e\u003cbg-id\u003e\u003c/task-id\u003e\n\u003ctool-use-id\u003e\u003ctoolu-id\u003e\u003c/tool-use-id\u003e…",
-    "detail": "2 line(s) only in Claude Code: \"\u003coutput-file\u003e/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/w5tqsf12e.output\u003c/output-file\u003e\" | \"\u003cusage\u003e\u003cagent_count\u003e1\u003c/agent_count\u003e\u003cagents_done\u003e1\u003c/agents_done\u003e\u003cagents_error\u003e0\u003c/agents_error\u003e\u003cagents_skipped\u003e0\u003c/agents_skipped\u003e\u003cagents_empty_result\u003e0\u003c/agents_empty_result\u003e\u003csubagent_tokens\u003e101\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e4090\u003c/duration…\"\n2 line(s) only in sxh: \"\u003coutput-file\u003e\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tasks/wcwekwr9v.output\u003c/output-file\u003e\" | \"\u003cusage\u003e\u003cagent_count\u003e1\u003c/agent_count\u003e\u003cagents_done\u003e1\u003c/agents_done\u003e\u003cagents_error\u003e0\u003c/agents_error\u003e\u003cagents_skipped\u003e0\u003c/agents_skipped\u003e\u003cagents_empty_result\u003e0\u003c/agents_empty_result\u003e\u003csubagent_tokens\u003e101\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e4163\u003c/duration…\"",
+    "detail": "2 line(s) only in Claude Code: \"\u003coutput-file\u003e/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/wm01zhqyl.output\u003c/output-file\u003e\" | \"\u003cusage\u003e\u003cagent_count\u003e1\u003c/agent_count\u003e\u003cagents_done\u003e1\u003c/agents_done\u003e\u003cagents_error\u003e0\u003c/agents_error\u003e\u003cagents_skipped\u003e0\u003c/agents_skipped\u003e\u003cagents_empty_result\u003e0\u003c/agents_empty_result\u003e\u003csubagent_tokens\u003e101\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e4170\u003c/duration…\"\n2 line(s) only in sxh: \"\u003coutput-file\u003e\u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tasks/wp1vhv429.output\u003c/output-file\u003e\" | \"\u003cusage\u003e\u003cagent_count\u003e1\u003c/agent_count\u003e\u003cagents_done\u003e1\u003c/agents_done\u003e\u003cagents_error\u003e0\u003c/agents_error\u003e\u003cagents_skipped\u003e0\u003c/agents_skipped\u003e\u003cagents_empty_result\u003e0\u003c/agents_empty_result\u003e\u003csubagent_tokens\u003e101\u003c/subagent_tokens\u003e\u003ctool_uses\u003e0\u003c/tool_uses\u003e\u003cduration_ms\u003e4179\u003c/duration…\"",
     "class": "c",
     "known": "c-bg-output-file-notice",
     "note": "A workflow's notice: its output file and its duration"
@@ -15569,8 +15577,8 @@
     "run": "oddbg.stream-json",
     "where": "POST /v1/messages s20-Bash#1",
     "field": "body.messages[44].content[0].content",
-    "cc": "518621",
-    "sxh": "519232",
+    "cc": "655015",
+    "sxh": "655769",
     "class": "c",
     "known": "c-bg-pids",
     "note": "The process id a background job prints (`echo $!`)",
@@ -15636,8 +15644,8 @@
     "run": "oddend/mcp-earlier-sdk.sdk",
     "where": "output",
     "field": "stdout[system/background_tasks_changed#1].tasks[0].task_id",
-    "cc": "ki9howt45",
-    "sxh": "mcpt_600ec04a0c697d792920bef7",
+    "cc": "ke2tl9t0z",
+    "sxh": "mcpt_60ba3bcccfcbc439f0b5769d",
     "class": "c",
     "known": "c-bg-task-ids",
     "note": "Ids of monitors, workflows and MCP tasks, and of the agents they belong to",
@@ -15673,39 +15681,12 @@
   },
   {
    "class": "c",
-   "known": "c-cron-next-fire",
-   "title": "When a scheduled task fires next (the clock of the run)",
-   "location": "cmd/sxh/headless_cc.go",
-   "note": "Epoch milliseconds of the next minute: the two programs run one after the other and may fall on either side of a minute.",
-   "count": 2,
-   "runs": [
-    "oddend/once-sdk.sdk",
-    "sdk/cron.sdk"
-   ],
-   "fields": [
-    "stdout[user(tool_result)#1].tool_use_result.nextFireAt"
-   ],
-   "example": {
-    "run": "oddend/once-sdk.sdk",
-    "where": "output",
-    "field": "stdout[user(tool_result)#1].tool_use_result.nextFireAt",
-    "cc": "1798620780000",
-    "sxh": "1798620840000",
-    "class": "c",
-    "known": "c-cron-next-fire",
-    "note": "When a scheduled task fires next (the clock of the run)",
-    "location": "cmd/sxh/headless_cc.go"
-   }
-  },
-  {
-   "class": "c",
    "known": "c-date-output",
    "title": "The output of `date` and `echo $(date)`",
    "location": "tests/parity/scenarios/oddkinds.json",
    "note": "The two programs run a second or more apart.",
-   "count": 8,
+   "count": 4,
    "runs": [
-    "oddkinds/date.stream-json",
     "oddkinds/subst-allowed.stream-json"
    ],
    "fields": [
@@ -15714,11 +15695,11 @@
     "stdout[user(tool_result)#1].tool_use_result.stdout"
    ],
    "example": {
-    "run": "oddkinds/date.stream-json",
+    "run": "oddkinds/subst-allowed.stream-json",
     "where": "POST /v1/messages s01-Write#1",
     "field": "body.messages[3].content[0].content",
-    "cc": "Wed Dec 30 08:53:52 UTC 2026",
-    "sxh": "Wed Dec 30 08:53:54 UTC 2026",
+    "cc": "Wed Dec 30 12:43:32 UTC 2026",
+    "sxh": "Wed Dec 30 12:43:33 UTC 2026",
     "class": "c",
     "known": "c-date-output",
     "note": "The output of `date` and `echo $(date)`",
@@ -15766,9 +15747,9 @@
     "run": "errors/overloaded-persists.text",
     "where": "output",
     "field": "stdout",
-    "cc": "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:38273).",
-    "sxh": "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:44243).",
-    "detail": "1 line(s) only in Claude Code: \"…check your inference gateway (127.0.0.1:38273).\"\n1 line(s) only in sxh: \"…check your inference gateway (127.0.0.1:44243).\"",
+    "cc": "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:41453).",
+    "sxh": "API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:36721).",
+    "detail": "1 line(s) only in Claude Code: \"…check your inference gateway (127.0.0.1:41453).\"\n1 line(s) only in sxh: \"…check your inference gateway (127.0.0.1:36721).\"",
     "class": "c",
     "known": "c-gateway-port",
     "note": "The stub's port in the API error text"
@@ -15812,12 +15793,39 @@
     "run": "oddsearch.stream-json",
     "where": "output",
     "field": "stdout[user(tool_result)#45].tool_use_result.durationMs",
-    "cc": "12",
-    "sxh": "1",
+    "cc": "11",
+    "sxh": "0",
     "class": "c",
     "known": "c-glob-duration",
     "note": "How long a Glob took",
     "location": "internal/tools/builtin/glob.go"
+   }
+  },
+  {
+   "class": "c",
+   "known": "c-job-output-race",
+   "title": "Output a background job writes as its shell exits",
+   "location": "tests/parity (timing of the jobs)",
+   "note": "Both programs make a command's result when its shell exits (sxh since the sixth round of the requests area: internal/execution OutputReader.End; TestRunResultEndsWithTheShell, TestForegroundResultEndsWithTheShell). What a job the shell left running (`echo a \u0026 echo ${X}`, `echo a \u0026 echo b \u0026 echo c; wait`) wrote by then is in the result, and the order of several jobs' lines is theirs: a race in each program, so a line can be there in one run and not in the next (Claude Code 2.1.358 had no `a` for `echo a \u0026 echo ${X}` in the full run of 2026-12-29 and had it on the same day's later runs).",
+   "count": 44,
+   "runs": [
+    "oddbg7.stream-json"
+   ],
+   "fields": [
+    "body.messages[9].content[0].content",
+    "stdout[user(tool_result)#4].message.content[0].content",
+    "stdout[user(tool_result)#4].tool_use_result.stdout"
+   ],
+   "example": {
+    "run": "oddbg7.stream-json",
+    "where": "POST /v1/messages s04-Bash#1",
+    "field": "body.messages[9].content[0].content",
+    "cc": "/bin/bash: line 1: ./run.sh: Permission denied",
+    "sxh": "(Bash completed with no output)",
+    "class": "c",
+    "known": "c-job-output-race",
+    "note": "Output a background job writes as its shell exits",
+    "location": "tests/parity (timing of the jobs)"
    }
   },
   {
@@ -15859,8 +15867,8 @@
     "run": "oddmcp.stream-json",
     "where": "POST /v1/messages s02-mcp__odd__structured#1",
     "field": "body.messages[5].content[0].content[2].text",
-    "cc": "[Image: source: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cuuid\u003e/tool-results/mcp-odd-blob-1798621388256-5kyv1w.png]",
-    "sxh": "[Image: source: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tool-results/mcp-odd-blob-1798621389142-fb876c.png]",
+    "cc": "[Image: source: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cuuid\u003e/tool-results/mcp-odd-blob-1798634617443-mb5nil.png]",
+    "sxh": "[Image: source: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tool-results/mcp-odd-blob-1798634617818-71aa35.png]",
     "class": "c",
     "known": "c-mcp-blob-file",
     "note": "The file a picture or binary content of an MCP result is saved to",
@@ -15875,13 +15883,13 @@
    "note": "A print run of Claude Code 2.1.358 waits for its MCP servers as long as the start limit (MCP_TIMEOUT, 30 s by default), which is also when the connection attempt gives up: the init line is written at that moment and says \"pending\" or \"failed\" by which of the two ended first. Seven runs of the same binary on 2026-12-29, same scenario files: mcphang/search (MCP_TIMEOUT=5000) pending, failed, pending, failed; mcphang/t5 (the same limit and arguments) failed, pending, failed, failed; mcphang/t60 failed, then pending. sxh writes init after the attempt ended: \"failed\", or \"pending\" when the pool is already trying the server again (a loaded machine). The request that follows is the same in both (the \"still connecting\" notice).",
    "count": 1,
    "runs": [
-    "mcphang/t60.stream-json"
+    "mcphang/search.stream-json"
    ],
    "fields": [
     "stdout[system/init#1].mcp_servers[hang].status"
    ],
    "example": {
-    "run": "mcphang/t60.stream-json",
+    "run": "mcphang/search.stream-json",
     "where": "output",
     "field": "stdout[system/init#1].mcp_servers[hang].status",
     "cc": "pending",
@@ -16243,7 +16251,7 @@
     "run": "agent.stream-json",
     "where": "output",
     "field": "stdout[system/init#1].messaging_socket_path",
-    "cc": "/tmp/cc-socks/510653.sock",
+    "cc": "/tmp/cc-socks/666633.sock",
     "sxh": "\u003ctmp\u003e/d.sock",
     "class": "c",
     "known": "c-messaging-socket",
@@ -16267,8 +16275,8 @@
     "run": "oddtools.stream-json",
     "where": "output",
     "field": "stdout[user(tool_result)#19].tool_use_result.cell_id",
-    "cc": "ebe8079c",
-    "sxh": "1ba4b218",
+    "cc": "bdfe2e10",
+    "sxh": "09183335",
     "class": "c",
     "known": "c-notebook-cell-id",
     "note": "The id of a cell NotebookEdit inserts",
@@ -16293,79 +16301,12 @@
     "run": "oddtools.stream-json",
     "where": "POST /v1/messages s19-NotebookEdit#1",
     "field": "body.messages[42].content[0].content",
-    "cc": "Inserted cell ebe8079c with # md",
-    "sxh": "Inserted cell 1ba4b218 with # md",
+    "cc": "Inserted cell bdfe2e10 with # md",
+    "sxh": "Inserted cell 09183335 with # md",
     "class": "c",
     "known": "c-notebook-cell-id-text",
     "note": "The id of a cell NotebookEdit inserts, in the result's text",
     "location": "internal/tools/builtin/notebook_edit.go"
-   }
-  },
-  {
-   "class": "c",
-   "known": "c-order-of-concurrent-results",
-   "title": "oddorder: which of two calls that run at the same time ends first",
-   "location": "internal/runtime/agent/loop.go immediateCalls, nextFinished",
-   "note": "As c-parallel-order. Claude Code 2.1.358 gave the results of [Read, Read, Read], [Read, NoSuchTool, Read], [Read, Read, NoSuchTool] and [Bash echo, NoSuchTool, Bash echo] in another order from one run to the next (three harness runs of 2026-12-29: 02,03,01 then 03,02,01 for three Reads; 02,03,01 then 02,01,03 for Read, NoSuchTool, Read). What does not change, and sxh matches: the result of the call that names no tool comes first, before the next call's line (TestImmediateResultsComeBeforeTheNextCall).",
-   "count": 16,
-   "runs": [
-    "oddorder/read-read-unknown.stream-json",
-    "oddorder/unknown-read-read.stream-json"
-   ],
-   "fields": [
-    "body.messages[3].content[1].content",
-    "body.messages[3].content[2].content",
-    "stdout[user(tool_result)#2].message.content[0].content",
-    "stdout[user(tool_result)#2].tool_use_result.file.content",
-    "stdout[user(tool_result)#2].tool_use_result.file.filePath",
-    "stdout[user(tool_result)#3].message.content[0].content",
-    "stdout[user(tool_result)#3].tool_use_result.file.content",
-    "stdout[user(tool_result)#3].tool_use_result.file.filePath"
-   ],
-   "example": {
-    "run": "oddorder/read-read-unknown.stream-json",
-    "where": "POST /v1/messages final#1",
-    "field": "body.messages[3].content[1].content",
-    "cc": "1\tbeta\n2\t",
-    "sxh": "1\talpha\n2\t",
-    "detail": "1 line(s) only in Claude Code: \"1\\tbeta\"\n1 line(s) only in sxh: \"1\\talpha\"",
-    "class": "c",
-    "known": "c-order-of-concurrent-results",
-    "note": "oddorder: which of two calls that run at the same time ends first",
-    "location": "internal/runtime/agent/loop.go immediateCalls, nextFinished"
-   }
-  },
-  {
-   "class": "c",
-   "known": "c-parallel-order",
-   "title": "Which of two reads that run at the same time finishes first",
-   "location": "internal/runtime/agent/loop.go",
-   "note": "Claude Code 2.1.351 and sxh (since classa, 2026-12-18) run a response's Read, Glob and Grep calls at the same time and record their results in the order they finish (internal/runtime/agent/loop.go nextFinished; TestLoopRecordsParallelResultsAsTheyFinish). Both reads of the scenario take well under a millisecond: Claude Code's second Read finished first in every run (it starts the first while the response still streams), sxh's first. The order is the scheduler's, not a rule either program follows.",
-   "count": 8,
-   "runs": [
-    "parallel.stream-json"
-   ],
-   "fields": [
-    "body.messages[3].content[0].content",
-    "body.messages[3].content[1].content",
-    "stdout[user(tool_result)#1].message.content[0].content",
-    "stdout[user(tool_result)#1].tool_use_result.file.content",
-    "stdout[user(tool_result)#1].tool_use_result.file.filePath",
-    "stdout[user(tool_result)#2].message.content[0].content",
-    "stdout[user(tool_result)#2].tool_use_result.file.content",
-    "stdout[user(tool_result)#2].tool_use_result.file.filePath"
-   ],
-   "example": {
-    "run": "parallel.stream-json",
-    "where": "POST /v1/messages final#1",
-    "field": "body.messages[3].content[0].content",
-    "cc": "1\tfile b\n2\t",
-    "sxh": "1\tfile a\n2\t",
-    "detail": "1 line(s) only in Claude Code: \"1\\tfile b\"\n1 line(s) only in sxh: \"1\\tfile a\"",
-    "class": "c",
-    "known": "c-parallel-order",
-    "note": "Which of two reads that run at the same time finishes first",
-    "location": "internal/runtime/agent/loop.go"
    }
   },
   {
@@ -16387,9 +16328,9 @@
     "run": "longoutput/bash.stream-json",
     "where": "POST /v1/messages final#1",
     "field": "body.messages[3].content[0].content",
-    "cc": "\u003cpersisted-output\u003e\nOutput too large (164.9KB). Full output saved to: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cuuid\u003e/tool-results/bsho6bgb0.txt\n\nPreview (first 2KB):\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n13…",
+    "cc": "\u003cpersisted-output\u003e\nOutput too large (164.9KB). Full output saved to: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cuuid\u003e/tool-results/brr77yi8e.txt\n\nPreview (first 2KB):\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136\n13…",
     "sxh": "\u003cpersisted-output\u003e\nOutput too large (164.9KB). Full output saved to: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tool-results/\u003ctoolu-id\u003e.txt\n\nPreview (first 2KB):\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n31\n32\n33\n34\n35\n36\n37\n38\n39\n40\n41\n42\n43\n44\n45\n46\n47\n48\n49\n50\n51\n52\n53\n54\n55\n56\n57\n58\n59\n60\n61\n62\n63\n64\n65\n66\n67\n68\n69\n70\n71\n72\n73\n74\n75\n76\n77\n78\n79\n80\n81\n82\n83\n84\n85\n86\n87\n88\n89\n90\n91\n92\n93\n94\n95\n96\n97\n98\n99\n100\n101\n102\n103\n104\n105\n106\n107\n108\n109\n110\n111\n112\n113\n114\n115\n116\n117\n118\n119\n120\n121\n122\n123\n124\n125\n126\n127\n128\n129\n130\n131\n132\n133\n134\n135\n136…",
-    "detail": "1 line(s) only in Claude Code: \"…: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cuuid\u003e/tool-results/bsho6bgb0.txt\"\n1 line(s) only in sxh: \"…: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tool-results/\u003ctoolu-id\u003e.txt\"",
+    "detail": "1 line(s) only in Claude Code: \"…: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cuuid\u003e/tool-results/brr77yi8e.txt\"\n1 line(s) only in sxh: \"…: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/tool-results/\u003ctoolu-id\u003e.txt\"",
     "class": "c",
     "known": "c-persisted-file",
     "note": "The file a long output is saved to: each program's ids",
@@ -16440,8 +16381,8 @@
     "run": "errors/overloaded-recovers.stream-json",
     "where": "output",
     "field": "stdout[system/api_retry#1].retry_delay_ms",
-    "cc": "1121",
-    "sxh": "1155",
+    "cc": "1048",
+    "sxh": "1239",
     "class": "c",
     "known": "c-retry-timing",
     "note": "Retry delays (jitter)"
@@ -16452,7 +16393,7 @@
    "known": "c-sdk-headers",
    "title": "HTTP client headers (Anthropic's JS SDK vs Go's net/http)",
    "note": "Claude Code's requests come from Anthropic's TypeScript SDK (x-stainless-*, anthropic-dangerous-direct-browser-access, accept, accept-encoding with br/zstd); sxh uses Go's client (accept-encoding gzip, x-client-request-id).",
-   "count": 38103,
+   "count": 38247,
    "runs": [
     "agent.stream-json",
     "agent/slow-sub.stream-json",
@@ -17167,7 +17108,7 @@
    "title": "Background task ids and output files",
    "location": "internal/procs, internal/application/agents* (ids and files)",
    "note": "Each program names a background task and its output file its own way: Claude Code a shell task `b` and 8 base-36 characters (output /tmp/claude-\u003cuid\u003e/\u003cproject\u003e/\u003csession\u003e/tasks/\u003cid\u003e.output) and an agent `a` and 16 hex digits (its transcript as the task's output); sxh-daemon a process prc_\u003chex\u003e (~/.sxh/procs/\u003cid\u003e.log) and a subagent session ses_\u003chex\u003e (its transcript under ~/.sxh/projects/…/subagents/). Checked on the 2026-12-17 full run (scripts: every difference this entry takes was compared with the ids and paths replaced): the texts around them are the same word for word, but for the duration_ms of an agent's task-notification usage (timing). A teammate's agent_id in the spawn result: Claude Code a\u003cname\u003e-\u003c16 hex\u003e, sxh its session id. A foreground command whose process id the run was not told in time has an id made from its call: `b` and 8 hex digits (cmd/sxh fgTaskID).",
-   "count": 726,
+   "count": 744,
    "runs": [
     "agent.stream-json",
     "agent/slow-sub.stream-json",
@@ -17336,14 +17277,14 @@
     "stdout[user(tool_result)#10].tool_use_result.agentId",
     "stdout[user(tool_result)#11].agent_id",
     "stdout[user(tool_result)#12].agent_id",
-    "stdout[user(tool_result)#12].message.content[0].content[0].text",
-    "stdout[user(tool_result)#12].tool_use_result.agentId",
     "stdout[user(tool_result)#13].agent_id",
     "stdout[user(tool_result)#14].agent_id",
     "stdout[user(tool_result)#15].agent_id",
     "stdout[user(tool_result)#16].agent_id",
     "stdout[user(tool_result)#17].agent_id",
     "stdout[user(tool_result)#18].agent_id",
+    "stdout[user(tool_result)#18].message.content[0].content[0].text",
+    "stdout[user(tool_result)#18].tool_use_result.agentId",
     "stdout[user(tool_result)#19].agent_id",
     "stdout[user(tool_result)#1].agent_id",
     "stdout[user(tool_result)#1].message.content[0].content",
@@ -17397,9 +17338,9 @@
     "run": "agent.stream-json",
     "where": "POST /v1/messages final#1",
     "field": "body.messages[3].content[0].content[0].text",
-    "cc": "Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: a4794b976628a55be (internal ID - do not mention to user. Use SendMessage with to: 'a4794b976628a55be', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime…",
+    "cc": "Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: aa458d2e446886569 (internal ID - do not mention to user. Use SendMessage with to: 'aa458d2e446886569', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime…",
     "sxh": "Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: \u003cses-id\u003e (internal ID - do not mention to user. Use SendMessage with to: '\u003cses-id\u003e', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate…",
-    "detail": "2 line(s) only in Claude Code: \"agentId: a4794b976628a55be (internal ID - do not mention to user. Use SendMessage with to: 'a4794b976628a55be', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\" | \"output_file: /tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/a4794b976628a55be.output\"\n2 line(s) only in sxh: \"agentId: \u003cses-id\u003e (internal ID - do not mention to user. Use SendMessage with to: '\u003cses-id\u003e', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\" | \"output_file: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/subagents/agent-\u003cses-id\u003e.jsonl\"",
+    "detail": "2 line(s) only in Claude Code: \"agentId: aa458d2e446886569 (internal ID - do not mention to user. Use SendMessage with to: 'aa458d2e446886569', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\" | \"output_file: /tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/aa458d2e446886569.output\"\n2 line(s) only in sxh: \"agentId: \u003cses-id\u003e (internal ID - do not mention to user. Use SendMessage with to: '\u003cses-id\u003e', summary: '\u003c5-10 word recap\u003e' to continue this agent.)\" | \"output_file: \u003chome\u003e/.\u003cproduct\u003e/projects/\u003cws-slug\u003e/\u003cses-id\u003e/subagents/agent-\u003cses-id\u003e.jsonl\"",
     "class": "c",
     "known": "c-task-ids",
     "note": "Background task ids and output files",
@@ -17411,7 +17352,7 @@
    "known": "c-task-run-id",
    "title": "Task run ids",
    "note": "Each tool names a task's run its own way (Claude Code 0mx…-hex, sxh the task's id); the keys and where they appear match.",
-   "count": 343,
+   "count": 349,
    "runs": [
     "agent.stream-json",
     "agent/slow-sub.stream-json",
@@ -17521,7 +17462,7 @@
     "run": "agent.stream-json",
     "where": "output",
     "field": "stdout[result/success#2].origin.runId",
-    "cc": "0my9vs00z-83bd46b2",
+    "cc": "0mya4hvvr-04b54a88",
     "sxh": "\u003cses-id\u003e",
     "class": "c",
     "known": "c-task-run-id",
@@ -17560,23 +17501,22 @@
    "title": "The waiting tool row's dot blinks: the capture catches it on or off",
    "location": "tests/parity (capture timing)",
    "note": "While a call waits for approval both programs blink the row's ● (Claude Code 2.1.351 and sxh, internal/tui/anim BlinkOn); the same row is \"● Creating…\" or \"  Creating…\" depending on the moment of the capture.",
-   "count": 4,
+   "count": 3,
    "runs": [
-    "oddprompt/backslash.tui",
     "oddprompt/find.tui",
     "oddprompt/subst.tui",
-    "oddprompt/unread.tui"
+    "oddprompt/unreadrm.tui"
    ],
    "fields": [
     "screen.permission"
    ],
    "example": {
-    "run": "oddprompt/backslash.tui",
+    "run": "oddprompt/find.tui",
     "where": "screen",
     "field": "screen.permission",
-    "cc": "  Running echo hi \\",
-    "sxh": "● Running echo hi \\",
-    "detail": "1 line(s) only in Claude Code: \"  Running echo hi \\\\\"\n1 line(s) only in sxh: \"● Running echo hi \\\\\"",
+    "cc": "  Running find . -name '*.nosuch' -delete",
+    "sxh": "● Running find . -name '*.nosuch' -delete",
+    "detail": "1 line(s) only in Claude Code: \"  Running find . -name '*.nosuch' -delete\"\n1 line(s) only in sxh: \"● Running find . -name '*.nosuch' -delete\"",
     "class": "c",
     "known": "c-tui-blink",
     "note": "The waiting tool row's dot blinks: the capture catches it on or off",
@@ -17619,7 +17559,7 @@
    "known": "c-user-agent",
    "title": "User-Agent entry point",
    "note": "\"claude-cli/2.1.351 (external, sdk-cli)\" vs \"sxh/\u003cversion\u003e (external, daemon)\": product names are normalized; the entry point is sxh's daemon.",
-   "count": 3187,
+   "count": 3199,
    "runs": [
     "agent.stream-json",
     "agent/slow-sub.stream-json",
@@ -18263,8 +18203,8 @@
     "run": "agent.stream-json",
     "where": "output",
     "field": "stdout[system/background_tasks_changed#1].tasks[0].start_time",
-    "cc": "1798619779619",
-    "sxh": "1798619805681",
+    "cc": "1798634424231",
+    "sxh": "1798634425010",
     "class": "c",
     "known": "c-wall-clock",
     "note": "Background task start and end times (the clock of the run)"
@@ -18291,7 +18231,7 @@
     "run": "oddend/mcp-earlier-sdk.sdk",
     "where": "output",
     "field": "stdout[system/task_notification#1].output_file",
-    "cc": "/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/ki9howt45.output",
+    "cc": "/tmp/claude-0/\u003cws-slug\u003e/\u003cuuid\u003e/tasks/ke2tl9t0z.output",
     "sxh": "",
     "class": "i",
     "known": "i-mcp-task-output-file",

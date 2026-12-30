@@ -170,7 +170,7 @@ re-record the captures with `--golden` when Claude Code changed).
    interactively; `/context` in `-p` makes 25 `count_tokens` requests;
    the general-purpose subagent runs asynchronously in `-p` too.
 
-Generated 2026-12-30 09:07 UTC from Claude Code 2.1.358 and sxh 0.1.129 (sxh).
+Generated 2026-12-30 12:52 UTC from Claude Code 2.1.358 and sxh 0.1.131 (sxh).
 
 ## Summary
 
@@ -178,8 +178,8 @@ Generated 2026-12-30 09:07 UTC from Claude Code 2.1.358 and sxh 0.1.129 (sxh).
 |---|---|---|
 | sxh bugs (class a) | 0 | 0 |
 | Not yet classified | 0 | 0 |
-| Owner-approved deviations (class b, docs/differences-from-cc.md) | 82 | 31629 |
-| Environment differences (class c) | 37 | 43723 |
+| Owner-approved deviations (class b, docs/differences-from-cc.md) | 82 | 31768 |
+| Environment differences (class c) | 35 | 43920 |
 | Information: Claude Code facts the harness recorded (class i) | 1 | 5 |
 
 A finding groups the differences one cause explains (one entry of tests/parity/known.json, or one field when unclassified); the differences count every run and request it shows in.
@@ -234,8 +234,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `longoutput/bash.stream-json` | 0 | 0 | 2 / 2 | 56 |
 | `longoutput/text.text` | 0 | 0 | 1 / 1 | 22 |
 | `mcphang/t5.stream-json` | 0 | 0 | 1 / 1 | 32 |
-| `mcphang/t60.stream-json` | 0 | 0 | 1 / 1 | 33 |
-| `mcphang/search.stream-json` | 0 | 0 | 3 / 3 | 74 |
+| `mcphang/t60.stream-json` | 0 | 0 | 1 / 1 | 32 |
+| `mcphang/search.stream-json` | 0 | 0 | 3 / 3 | 75 |
 | `model/sonnet.json` | 0 | 0 | 1 / 1 | 25 |
 | `model/haiku.json` | 0 | 0 | 1 / 1 | 25 |
 | `model/opus.json` | 0 | 0 | 1 / 1 | 25 |
@@ -274,7 +274,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddbg4.stream-json` | 0 | 0 | 6 / 6 | 137 |
 | `oddbg5.stream-json` | 0 | 0 | 41 / 41 | 908 |
 | `oddbg6.stream-json` | 0 | 0 | 3 / 3 | 74 |
-| `oddbg7.stream-json` | 0 | 0 | 46 / 46 | 996 |
+| `oddbg7.stream-json` | 0 | 0 | 46 / 46 | 1040 |
 | `oddcli/max-turns-1.text` | 1 | 1 | 1 / 1 | 22 |
 | `oddcli/max-turns-1.json` | 1 | 1 | 1 / 1 | 25 |
 | `oddcli/max-turns-1.stream-json` | 1 | 1 | 1 / 1 | 32 |
@@ -468,7 +468,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddend/mcpfail.stream-json` | 0 | 0 | 3 / 3 | 102 |
 | `oddend/mcpfail-sdk.sdk` | 0 | 0 | 3 / 3 | 113 |
 | `oddend/once.stream-json` | 0 | 0 | 2 / 2 | 55 |
-| `oddend/once-sdk.sdk` | 0 | 0 | 2 / 2 | 67 |
+| `oddend/once-sdk.sdk` | 0 | 0 | 2 / 2 | 66 |
 | `oddend/mcp-earlier-sdk.sdk` | 0 | 0 | 4 / 4 | 145 |
 | `oddguard/allowed.stream-json` | 0 | 0 | 38 / 38 | 809 |
 | `oddguard/norule.stream-json` | 0 | 0 | 38 / 38 | 819 |
@@ -556,7 +556,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddkinds/var-home.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/subst.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/pwd.stream-json` | 0 | 0 | 3 / 3 | 78 |
-| `oddkinds/date.stream-json` | 0 | 0 | 3 / 3 | 82 |
+| `oddkinds/date.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/git-status.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/exit.stream-json` | 0 | 0 | 3 / 3 | 78 |
 | `oddkinds/echo-exit.stream-json` | 0 | 0 | 3 / 3 | 78 |
@@ -645,19 +645,19 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddorder/invalid-read.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `oddorder/bash-rw-read.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `oddorder/read-bash-rw.stream-json` | 0 | 0 | 2 / 2 | 53 |
-| `oddorder/read-read-unknown.stream-json` | 0 | 0 | 2 / 2 | 61 |
-| `oddorder/unknown-read-read.stream-json` | 0 | 0 | 2 / 2 | 61 |
+| `oddorder/read-read-unknown.stream-json` | 0 | 0 | 2 / 2 | 53 |
+| `oddorder/unknown-read-read.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `oddorder/read-invalid-read.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `oddorder/bash-unknown-bash.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `oddorder/rw-unknown-rw.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `oddorder/unknown-unknown.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `oddprog.stream-json` | 0 | 0 | 49 / 49 | 1448 |
 | `oddprompt/default.tui` | - | - | 3 / 3 | 62 |
-| `oddprompt/backslash.tui` | - | - | 3 / 3 | 63 |
+| `oddprompt/backslash.tui` | - | - | 3 / 3 | 62 |
 | `oddprompt/find.tui` | - | - | 3 / 3 | 63 |
 | `oddprompt/subst.tui` | - | - | 3 / 3 | 66 |
-| `oddprompt/unread.tui` | - | - | 3 / 3 | 66 |
-| `oddprompt/unreadrm.tui` | - | - | 3 / 3 | 65 |
+| `oddprompt/unread.tui` | - | - | 3 / 3 | 65 |
+| `oddprompt/unreadrm.tui` | - | - | 3 / 3 | 66 |
 | `oddread.stream-json` | 0 | 0 | 47 / 47 | 998 |
 | `oddread2.stream-json` | 0 | 0 | 17 / 17 | 332 |
 | `oddread3.stream-json` | 0 | 0 | 15 / 15 | 302 |
@@ -734,9 +734,9 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `oddsettings/sources-project.json` | 0 | 0 | 6 / 6 | 134 |
 | `oddsettings/env-flag-settings.json` | 0 | 0 | 6 / 6 | 134 |
 | `oddtools.stream-json` | 0 | 0 | 56 / 56 | 1257 |
-| `oddwt/agent.stream-json` | 0 | 0 | 16 / 16 | 453 |
-| `oddwt/session.stream-json` | 0 | 0 | 17 / 17 | 414 |
-| `parallel.stream-json` | 0 | 0 | 2 / 2 | 61 |
+| `oddwt/agent.stream-json` | 0 | 0 | 22 / 22 | 625 |
+| `oddwt/session.stream-json` | 0 | 0 | 23 / 23 | 565 |
+| `parallel.stream-json` | 0 | 0 | 2 / 2 | 53 |
 | `permtool.text` | 0 | 0 | 4 / 4 | 85 |
 | `permtool.stream-json` | 0 | 0 | 4 / 4 | 95 |
 | `plain.text` | 0 | 0 | 1 / 1 | 22 |
@@ -774,7 +774,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 | `sdk/join.sdk` | 0 | 0 | 2 / 2 | 63 |
 | `sdk/idle.sdk` | 1 | 1 | 1 / 1 | 28 |
 | `sdk/unanswered.sdk` | 0 | 0 | 2 / 2 | 53 |
-| `sdk/cron.sdk` | 0 | 0 | 3 / 3 | 88 |
+| `sdk/cron.sdk` | 0 | 0 | 3 / 3 | 87 |
 | `sdk/listchanged.sdk` | 0 | 0 | 2 / 2 | 70 |
 | `sdk/manifests.sdk` | 0 | 0 | 2 / 2 | 70 |
 | `sdk/rewind.sdk` | 0 | 0 | 4 / 4 | 130 |
@@ -1184,7 +1184,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
   `stdout.first_content_frame_ms` in `oddcli/budget-tiny.json` (output):
   - Claude Code: (absent)
-  - sxh: `84`
+  - sxh: `198`
 
   `stdout.is_error` in `oddcli/budget-tiny.json` (output):
   - Claude Code: `true`
@@ -1255,7 +1255,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
   `stdout[system/compact_boundary#1].compact_metadata.post_tokens` in `compact/instructions.stream-json` (output):
   - Claude Code: `2577`
-  - sxh: `3634`
+  - sxh: `3636`
 
   `stdout[assistant(text)#1].context_usage.categories[System prompt].tokens` in `slash/context-json.stream-json` (output):
   - Claude Code: `11996`
@@ -1390,8 +1390,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[5].content[0].text` in `agentbg.tui` (POST /v1/messages notice#1):
 
   ```
-  4 line(s) only in Claude Code: "<task-id>a9783f6acec8468e6</task-id>" | "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/a9783f6acec8468e6.output</output-file>" | "<result>Sub-agent report: nothing to see.</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>152</duration_ms></usage>"
-  5 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. Its unsent text is not shown. Send the agent a message (SendMessage) to ask it to deliver its report." | "</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>501</duration_ms></usage>"
+  4 line(s) only in Claude Code: "<task-id>a97931fe65bc90441</task-id>" | "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/a97931fe65bc90441.output</output-file>" | "<result>Sub-agent report: nothing to see.</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>385</duration_ms></usage>"
+  5 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<result>The subagent ended without delivering a report through SubagentHandback, so no report was delivered. Its unsent text is not shown. Send the agent a message (SendMessage) to ask it to deliver its report." | "</result>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>592</duration_ms></usage>"
   ```
 
 ### SubagentHandback: the reminder requests of sxh's subagent and the tool itself (owner decision, see b-handback)
@@ -1444,7 +1444,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - sxh: (absent)
 
   `header.x-claude-code-agent-id` in `agent.stream-json` (POST /v1/messages sub#1):
-  - Claude Code: `a4794b976628a55be`
+  - Claude Code: `aa458d2e446886569`
   - sxh: (absent)
 
   `header.x-claude-1p-request-class` in `errors/credit-api.text` (POST /v1/messages error#1):
@@ -1600,7 +1600,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `stderr` in `oddsettings/mode-plan.json` (output):
 
   ```
-  2 line(s) only in Claude Code: "Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:38773, which doesn't pass it through. Nobody can be asked to approve actions in this session, so every action that needs the check is ref…" | "Error: Auto mode could not check some actions Claude tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]"
+  2 line(s) only in Claude Code: "Auto mode can't check actions in this session. Its safety check runs on the server, and your requests go through 127.0.0.1:37431, which doesn't pass it through. Nobody can be asked to approve actions in this session, so every action that needs the check is ref…" | "Error: Auto mode could not check some actions Claude tried, so they did not run: Bash (2 calls). To run them, use another permission mode. [auto_mode_unchecked]"
   2 line(s) only in sxh: "Starting <product>-daemon…" | "Error: Auto mode could not check some actions <product> tried, so they did not run: Bash. To run them, try again or use another permission mode. [auto_mode_unchecked]"
   ```
 
@@ -1744,8 +1744,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `b-product-requested`
 - Location: internal/permissions/noprompt.go
 - The sentence of a call nobody could be asked about names the product (owner decision: the product line adaptations, differences-from-cc.md §6). The rest of the sentence is Claude Code 2.1.358's (internal/permissions/noprompt.go; TestPrintModeRefusalWords358).
-- Runs (126): `oddedit2.stream-json`, `oddkinds/alias-use.stream-json`, `oddkinds/append.stream-json`, `oddkinds/assign.stream-json`, `oddkinds/background-allowed.stream-json`, `oddkinds/background.stream-json`, `oddkinds/brace.stream-json`, `oddkinds/cat-outside.stream-json`, `oddkinds/cat-stdin.stream-json`, `oddkinds/cat.stream-json`, `oddkinds/cd-ls.stream-json`, `oddkinds/cd-tmp.stream-json`, and 114 more
-- Fields (31): `body.messages[11].content[0].content`, `body.messages[15].content[0].content`, `body.messages[168].content[0].content`, `body.messages[22].content[0].content`, `body.messages[3].content[0].content`, `body.messages[58].content[0].content`, `body.messages[5].content[0].content`, `body.messages[6].content[0].content`, and 23 more
+- Runs (127): `oddedit2.stream-json`, `oddkinds/alias-use.stream-json`, `oddkinds/append.stream-json`, `oddkinds/assign.stream-json`, `oddkinds/background-allowed.stream-json`, `oddkinds/background.stream-json`, `oddkinds/brace.stream-json`, `oddkinds/cat-outside.stream-json`, `oddkinds/cat-stdin.stream-json`, `oddkinds/cat.stream-json`, `oddkinds/cd-ls.stream-json`, `oddkinds/cd-tmp.stream-json`, and 115 more
+- Fields (34): `body.messages[11].content[0].content`, `body.messages[15].content[0].content`, `body.messages[168].content[0].content`, `body.messages[22].content[0].content`, `body.messages[39].content[0].content`, `body.messages[3].content[0].content`, `body.messages[58].content[0].content`, `body.messages[5].content[0].content`, and 26 more
 
   `body.messages[168].content[0].content` in `oddedit2.stream-json` (POST /v1/messages s79-Write#1):
   - Claude Code: `Claude requested permissions to edit <ws>/.git/config which is a sensitive file.`
@@ -1860,7 +1860,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   ```
 
   `stdout` in `oddsettings/sandbox-bad.json` (output):
-  - Claude Code: `{"api_error_status":null,"duration_api_ms":139,"duration_ms":545,"fast_mode_disabled_reason":"sdk_opt_in_required","fast_mode_state":"off","first_content_frame_ms":220,"is_error":false,"modelUsage":{"claude-opus-5-6":{"cacheCreationEphemeral1hInputTokens":0,"cacheCreationEphemeral5mInputTokens":0,"c…`
+  - Claude Code: `{"api_error_status":null,"duration_api_ms":250,"duration_ms":980,"fast_mode_disabled_reason":"sdk_opt_in_required","fast_mode_state":"off","first_content_frame_ms":402,"is_error":false,"modelUsage":{"claude-opus-5-6":{"cacheCreationEphemeral1hInputTokens":0,"cacheCreationEphemeral5mInputTokens":0,"c…`
   - sxh: ``
 
 ### A sandbox setting that cannot be read: sxh makes no request
@@ -2105,7 +2105,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
   `stdout[control_request/mcp_message#1].request.message.params.clientInfo.version` in `sdk/listchanged.sdk` (output):
   - Claude Code: `2.1.358`
-  - sxh: `0.1.129`
+  - sxh: `0.1.131`
 
 ### A Setup hook that exits 2 stops sxh's print run
 
@@ -2394,19 +2394,19 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 
   `stdout[system/init#1].claude_code_version` in `agent.stream-json` (output):
   - Claude Code: `2.1.358`
-  - sxh: `0.1.129`
+  - sxh: `0.1.131`
 
   `stdout[system/init#1].sxh_version` in `agent.stream-json` (output):
   - Claude Code: (absent)
-  - sxh: `0.1.129`
+  - sxh: `0.1.131`
 
   `stdout[system/init#2].claude_code_version` in `agent.stream-json` (output):
   - Claude Code: `2.1.358`
-  - sxh: `0.1.129`
+  - sxh: `0.1.131`
 
   `stdout[system/init#2].sxh_version` in `agent.stream-json` (output):
   - Claude Code: (absent)
-  - sxh: `0.1.129`
+  - sxh: `0.1.131`
 
 ### EnterWorktree, ExitWorktree and SendMessage texts are sxh's (W-20, adapted)
 
@@ -2495,7 +2495,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `c-agent-progress-path`
 - total_tokens adds a quarter of the length of the call's input as JSON to the response's input tokens (knowledge 06, "An agent's lines in stream-json as it works"). The harness runs the two programs in folders whose paths differ in length (…/claude-code/… and …/sxh/…, 8 characters), so a call that names a file by its full path differs by 2. Calls without a path are equal and compared.
 - Runs (13): `oddagent/bg.stream-json`, `oddagent/fg.stream-json`, `oddagent/sdk-close.sdk`, `oddagent/sdk-second.sdk`, `oddagent/sdk.sdk`, `oddprog.stream-json`, `oddrefuse/mate-pp.stream-json`, `oddrefuse/mate-ppset.stream-json`, `oddrefuse/mate-sdkset.sdk`, `oddrefuse/sub-pp.stream-json`, `oddrefuse/sub-ppset.stream-json`, `oddrefuse/sub-sdkset.sdk`, and 1 more
-- Fields (14): `stdout[system/task_progress#10].usage.total_tokens`, `stdout[system/task_progress#11].usage.total_tokens`, `stdout[system/task_progress#1].usage.total_tokens`, `stdout[system/task_progress#26].usage.total_tokens`, `stdout[system/task_progress#29].usage.total_tokens`, `stdout[system/task_progress#2].usage.total_tokens`, `stdout[system/task_progress#3].usage.total_tokens`, `stdout[system/task_progress#44].usage.total_tokens`, and 6 more
+- Fields (18): `stdout[system/task_progress#10].usage.total_tokens`, `stdout[system/task_progress#11].usage.total_tokens`, `stdout[system/task_progress#12].usage.total_tokens`, `stdout[system/task_progress#13].usage.total_tokens`, `stdout[system/task_progress#15].usage.total_tokens`, `stdout[system/task_progress#17].usage.total_tokens`, `stdout[system/task_progress#1].usage.total_tokens`, `stdout[system/task_progress#26].usage.total_tokens`, and 10 more
 
   `stdout[system/task_progress#1].usage.total_tokens` in `oddagent/bg.stream-json` (output):
   - Claude Code: `123`
@@ -2519,23 +2519,23 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Location: cmd/sxh/headless_cc.go ccAgentParts
 - totalDurationMs is the run's time. The last part of tool_result_meta's parts is the trailer (agentId twice, the usage with duration_ms): sxh's agent ids are 11 characters longer than Claude Code's, so it is 22 longer, give or take the digits of the duration. The other parts' lengths (note, wording, report, other) are equal and compared.
 - Runs (3): `oddagent/fg.stream-json`, `oddprog.stream-json`, `oddwt/agent.stream-json`
-- Fields (6): `stdout[user(tool_result)#10].tool_result_meta[0].parts[4].length`, `stdout[user(tool_result)#10].tool_use_result.totalDurationMs`, `stdout[user(tool_result)#12].tool_result_meta[0].parts[4].length`, `stdout[user(tool_result)#12].tool_use_result.totalDurationMs`, `stdout[user(tool_result)#47].tool_result_meta[0].parts[4].length`, `stdout[user(tool_result)#47].tool_use_result.totalDurationMs`
+- Fields (6): `stdout[user(tool_result)#10].tool_result_meta[0].parts[4].length`, `stdout[user(tool_result)#10].tool_use_result.totalDurationMs`, `stdout[user(tool_result)#18].tool_result_meta[0].parts[4].length`, `stdout[user(tool_result)#18].tool_use_result.totalDurationMs`, `stdout[user(tool_result)#47].tool_result_meta[0].parts[4].length`, `stdout[user(tool_result)#47].tool_use_result.totalDurationMs`
 
   `stdout[user(tool_result)#10].tool_result_meta[0].parts[4].length` in `oddagent/fg.stream-json` (output):
   - Claude Code: `193`
   - sxh: `215`
 
   `stdout[user(tool_result)#10].tool_use_result.totalDurationMs` in `oddagent/fg.stream-json` (output):
-  - Claude Code: `2961`
-  - sxh: `3349`
+  - Claude Code: `3679`
+  - sxh: `3711`
 
   `stdout[user(tool_result)#47].tool_result_meta[0].parts[4].length` in `oddprog.stream-json` (output):
   - Claude Code: `194`
   - sxh: `216`
 
   `stdout[user(tool_result)#47].tool_use_result.totalDurationMs` in `oddprog.stream-json` (output):
-  - Claude Code: `3203`
-  - sxh: `4773`
+  - Claude Code: `6198`
+  - sxh: `9978`
 
 ### compact_boundary: post_tokens differs by a few tokens with the length of what is told again
 
@@ -2568,20 +2568,20 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (52): `stdout[system/task_notification#1].mcp_task.end_time`, `stdout[system/task_notification#1].mcp_task.start_time`, `stdout[system/task_progress#1].workflow_progress[0].lastProgressAt`, `stdout[system/task_progress#1].workflow_progress[0].queuedAt`, `stdout[system/task_progress#1].workflow_progress[0].startedAt`, `stdout[system/task_progress#1].workflow_progress[1].lastProgressAt`, `stdout[system/task_progress#1].workflow_progress[1].queuedAt`, `stdout[system/task_progress#1].workflow_progress[1].startedAt`, and 44 more
 
   `stdout[system/task_notification#1].mcp_task.end_time` in `oddend/mcp-earlier-sdk.sdk` (output):
-  - Claude Code: `1798620786151`
-  - sxh: `1798620787369`
+  - Claude Code: `1798634963410`
+  - sxh: `1798634964531`
 
   `stdout[system/task_notification#1].mcp_task.start_time` in `oddend/mcp-earlier-sdk.sdk` (output):
-  - Claude Code: `1798620781646`
-  - sxh: `1798620782871`
+  - Claude Code: `1798634958847`
+  - sxh: `1798634960031`
 
   `stdout[system/task_progress#1].workflow_progress[1].lastProgressAt` in `oddend/wf-sdk.sdk` (output):
-  - Claude Code: `1798620652162`
-  - sxh: `1798620655414`
+  - Claude Code: `1798634875218`
+  - sxh: `1798634875541`
 
   `stdout[system/task_progress#1].workflow_progress[1].queuedAt` in `oddend/wf-sdk.sdk` (output):
-  - Claude Code: `1798620652159`
-  - sxh: `1798620655332`
+  - Claude Code: `1798634875215`
+  - sxh: `1798634875514`
 
 ### Where a monitor's and a workflow's output file is
 
@@ -2591,8 +2591,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (1): `stdout[system/task_notification#1].output_file`
 
   `stdout[system/task_notification#1].output_file` in `oddend/wf-sdk.sdk` (output):
-  - Claude Code: `/tmp/claude-0/<ws-slug>/<uuid>/tasks/w5tqsf12e.output`
-  - sxh: `<home>/.<product>/projects/<ws-slug>/<ses-id>/tasks/wcwekwr9v.output`
+  - Claude Code: `/tmp/claude-0/<ws-slug>/<uuid>/tasks/wm01zhqyl.output`
+  - sxh: `<home>/.<product>/projects/<ws-slug>/<ses-id>/tasks/wp1vhv429.output`
 
 ### A background command's notice: its output file
 
@@ -2605,8 +2605,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[19].content` in `oddbash.stream-json` (POST /v1/messages s08-Bash#1):
 
   ```
-  1 line(s) only in Claude Code: "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/b220ax057.output</output-file>"
-  1 line(s) only in sxh: "<output-file><home>/.<product>/procs/prc_70bbeaff642d6126d01b4dcc.log</output-file>"
+  1 line(s) only in Claude Code: "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/b54fmykt8.output</output-file>"
+  1 line(s) only in sxh: "<output-file><home>/.<product>/procs/prc_f1a3add74a37f99c749615e5.log</output-file>"
   ```
 
 ### A workflow's notice: its output file and its duration
@@ -2619,8 +2619,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[5].content[0].text` in `oddend/wf-sdk.sdk` (POST /v1/messages notice#1):
 
   ```
-  2 line(s) only in Claude Code: "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/w5tqsf12e.output</output-file>" | "<usage><agent_count>1</agent_count><agents_done>1</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>101</subagent_tokens><tool_uses>0</tool_uses><duration_ms>4090</duration…"
-  2 line(s) only in sxh: "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/tasks/wcwekwr9v.output</output-file>" | "<usage><agent_count>1</agent_count><agents_done>1</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>101</subagent_tokens><tool_uses>0</tool_uses><duration_ms>4163</duration…"
+  2 line(s) only in Claude Code: "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/wm01zhqyl.output</output-file>" | "<usage><agent_count>1</agent_count><agents_done>1</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>101</subagent_tokens><tool_uses>0</tool_uses><duration_ms>4170</duration…"
+  2 line(s) only in sxh: "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/tasks/wp1vhv429.output</output-file>" | "<usage><agent_count>1</agent_count><agents_done>1</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>101</subagent_tokens><tool_uses>0</tool_uses><duration_ms>4179</duration…"
   ```
 
 ### The process id a background job prints (`echo $!`)
@@ -2632,20 +2632,20 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (9): `body.messages[16].content[0].content`, `body.messages[44].content[0].content`, `body.messages[62].content[0].content`, `stdout[user(tool_result)#20].message.content[0].content`, `stdout[user(tool_result)#20].tool_use_result.stdout`, `stdout[user(tool_result)#29].message.content[0].content`, `stdout[user(tool_result)#29].tool_use_result.stdout`, `stdout[user(tool_result)#7].message.content[0].content`, and 1 more
 
   `body.messages[44].content[0].content` in `oddbg.stream-json` (POST /v1/messages s20-Bash#1):
-  - Claude Code: `518621`
-  - sxh: `519232`
+  - Claude Code: `655015`
+  - sxh: `655769`
 
   `stdout[user(tool_result)#20].message.content[0].content` in `oddbg.stream-json` (output):
-  - Claude Code: `518621`
-  - sxh: `519232`
+  - Claude Code: `655015`
+  - sxh: `655769`
 
   `stdout[user(tool_result)#20].tool_use_result.stdout` in `oddbg.stream-json` (output):
-  - Claude Code: `518621`
-  - sxh: `519232`
+  - Claude Code: `655015`
+  - sxh: `655769`
 
   `body.messages[16].content[0].content` in `oddbg5.stream-json` (POST /v1/messages s07-Bash#1):
-  - Claude Code: `520345`
-  - sxh: `520737`
+  - Claude Code: `656289`
+  - sxh: `656587`
 
 ### Ids of monitors, workflows and MCP tasks, and of the agents they belong to
 
@@ -2656,20 +2656,20 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (26): `stdout[system/background_tasks_changed#1].tasks[0].parent_task_id`, `stdout[system/background_tasks_changed#1].tasks[0].task_id`, `stdout[system/task_notification#1].task_id`, `stdout[system/task_progress#1].task_id`, `stdout[system/task_progress#1].workflow_progress[0].agentId`, `stdout[system/task_progress#1].workflow_progress[1].agentId`, `stdout[system/task_progress#1].workflow_progress[2].agentId`, `stdout[system/task_progress#2].task_id`, and 18 more
 
   `stdout[system/background_tasks_changed#1].tasks[0].task_id` in `oddend/mcp-earlier-sdk.sdk` (output):
-  - Claude Code: `ki9howt45`
-  - sxh: `mcpt_600ec04a0c697d792920bef7`
+  - Claude Code: `ke2tl9t0z`
+  - sxh: `mcpt_60ba3bcccfcbc439f0b5769d`
 
   `stdout[system/task_notification#1].task_id` in `oddend/mcp-earlier-sdk.sdk` (output):
-  - Claude Code: `ki9howt45`
-  - sxh: `mcpt_600ec04a0c697d792920bef7`
+  - Claude Code: `ke2tl9t0z`
+  - sxh: `mcpt_60ba3bcccfcbc439f0b5769d`
 
   `stdout[system/task_started#1].task_id` in `oddend/mcp-earlier-sdk.sdk` (output):
-  - Claude Code: `ki9howt45`
-  - sxh: `mcpt_600ec04a0c697d792920bef7`
+  - Claude Code: `ke2tl9t0z`
+  - sxh: `mcpt_60ba3bcccfcbc439f0b5769d`
 
   `stdout[system/task_updated#1].task_id` in `oddend/mcp-earlier-sdk.sdk` (output):
-  - Claude Code: `ki9howt45`
-  - sxh: `mcpt_600ec04a0c697d792920bef7`
+  - Claude Code: `ke2tl9t0z`
+  - sxh: `mcpt_60ba3bcccfcbc439f0b5769d`
 
 ### Number of proxy tunnels (connection reuse)
 
@@ -2683,37 +2683,25 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   - sxh: `1`
   - cc:CONNECT api.anthropic.com:443api.anthropic.com:443; cc:CONNECT api.anthropic.com:443api.anthropic.com:443; cc:CONNECT api.anthropic.com:443api.anthropic.com:443; sxh:CONNECT api.anthropic.com:443api.anthropic.com:443
 
-### When a scheduled task fires next (the clock of the run)
-
-- Id: `c-cron-next-fire`
-- Location: cmd/sxh/headless_cc.go
-- Epoch milliseconds of the next minute: the two programs run one after the other and may fall on either side of a minute.
-- Runs (2): `oddend/once-sdk.sdk`, `sdk/cron.sdk`
-- Fields (1): `stdout[user(tool_result)#1].tool_use_result.nextFireAt`
-
-  `stdout[user(tool_result)#1].tool_use_result.nextFireAt` in `oddend/once-sdk.sdk` (output):
-  - Claude Code: `1798620780000`
-  - sxh: `1798620840000`
-
 ### The output of `date` and `echo $(date)`
 
 - Id: `c-date-output`
 - Location: tests/parity/scenarios/oddkinds.json
 - The two programs run a second or more apart.
-- Runs (2): `oddkinds/date.stream-json`, `oddkinds/subst-allowed.stream-json`
+- Runs (1): `oddkinds/subst-allowed.stream-json`
 - Fields (3): `body.messages[3].content[0].content`, `stdout[user(tool_result)#1].message.content[0].content`, `stdout[user(tool_result)#1].tool_use_result.stdout`
 
-  `body.messages[3].content[0].content` in `oddkinds/date.stream-json` (POST /v1/messages s01-Write#1):
-  - Claude Code: `Wed Dec 30 08:53:52 UTC 2026`
-  - sxh: `Wed Dec 30 08:53:54 UTC 2026`
+  `body.messages[3].content[0].content` in `oddkinds/subst-allowed.stream-json` (POST /v1/messages s01-Write#1):
+  - Claude Code: `Wed Dec 30 12:43:32 UTC 2026`
+  - sxh: `Wed Dec 30 12:43:33 UTC 2026`
 
-  `stdout[user(tool_result)#1].message.content[0].content` in `oddkinds/date.stream-json` (output):
-  - Claude Code: `Wed Dec 30 08:53:52 UTC 2026`
-  - sxh: `Wed Dec 30 08:53:54 UTC 2026`
+  `stdout[user(tool_result)#1].message.content[0].content` in `oddkinds/subst-allowed.stream-json` (output):
+  - Claude Code: `Wed Dec 30 12:43:32 UTC 2026`
+  - sxh: `Wed Dec 30 12:43:33 UTC 2026`
 
-  `stdout[user(tool_result)#1].tool_use_result.stdout` in `oddkinds/date.stream-json` (output):
-  - Claude Code: `Wed Dec 30 08:53:52 UTC 2026`
-  - sxh: `Wed Dec 30 08:53:54 UTC 2026`
+  `stdout[user(tool_result)#1].tool_use_result.stdout` in `oddkinds/subst-allowed.stream-json` (output):
+  - Claude Code: `Wed Dec 30 12:43:32 UTC 2026`
+  - sxh: `Wed Dec 30 12:43:33 UTC 2026`
 
 ### The <pasted_content> harness bullet depends on a remote flag
 
@@ -2737,9 +2725,9 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (1): `stdout`
 
   `stdout` in `errors/overloaded-persists.text` (output):
-  - Claude Code: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:38273).`
-  - sxh: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:44243).`
-  - 1 line(s) only in Claude Code: "…check your inference gateway (127.0.0.1:38273)."; 1 line(s) only in sxh: "…check your inference gateway (127.0.0.1:44243)."
+  - Claude Code: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:41453).`
+  - sxh: `API Error: Repeated 529 Overloaded errors. The API is at capacity — this is usually temporary. Try again in a moment. If it persists, check your inference gateway (127.0.0.1:36721).`
+  - 1 line(s) only in Claude Code: "…check your inference gateway (127.0.0.1:41453)."; 1 line(s) only in sxh: "…check your inference gateway (127.0.0.1:36721)."
 
 ### How long a Glob took
 
@@ -2750,20 +2738,40 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (22): `stdout[user(tool_result)#45].tool_use_result.durationMs`, `stdout[user(tool_result)#46].tool_use_result.durationMs`, `stdout[user(tool_result)#47].tool_use_result.durationMs`, `stdout[user(tool_result)#48].tool_use_result.durationMs`, `stdout[user(tool_result)#49].tool_use_result.durationMs`, `stdout[user(tool_result)#50].tool_use_result.durationMs`, `stdout[user(tool_result)#51].tool_use_result.durationMs`, `stdout[user(tool_result)#52].tool_use_result.durationMs`, and 14 more
 
   `stdout[user(tool_result)#45].tool_use_result.durationMs` in `oddsearch.stream-json` (output):
-  - Claude Code: `12`
-  - sxh: `1`
+  - Claude Code: `11`
+  - sxh: `0`
 
   `stdout[user(tool_result)#46].tool_use_result.durationMs` in `oddsearch.stream-json` (output):
-  - Claude Code: `10`
+  - Claude Code: `13`
   - sxh: `0`
 
   `stdout[user(tool_result)#47].tool_use_result.durationMs` in `oddsearch.stream-json` (output):
-  - Claude Code: `15`
+  - Claude Code: `12`
   - sxh: `0`
 
   `stdout[user(tool_result)#48].tool_use_result.durationMs` in `oddsearch.stream-json` (output):
-  - Claude Code: `10`
+  - Claude Code: `11`
   - sxh: `0`
+
+### Output a background job writes as its shell exits
+
+- Id: `c-job-output-race`
+- Location: tests/parity (timing of the jobs)
+- Both programs make a command's result when its shell exits (sxh since the sixth round of the requests area: internal/execution OutputReader.End; TestRunResultEndsWithTheShell, TestForegroundResultEndsWithTheShell). What a job the shell left running (`echo a & echo ${X}`, `echo a & echo b & echo c; wait`) wrote by then is in the result, and the order of several jobs' lines is theirs: a race in each program, so a line can be there in one run and not in the next (Claude Code 2.1.358 had no `a` for `echo a & echo ${X}` in the full run of 2026-12-29 and had it on the same day's later runs).
+- Runs (1): `oddbg7.stream-json`
+- Fields (3): `body.messages[9].content[0].content`, `stdout[user(tool_result)#4].message.content[0].content`, `stdout[user(tool_result)#4].tool_use_result.stdout`
+
+  `body.messages[9].content[0].content` in `oddbg7.stream-json` (POST /v1/messages s04-Bash#1):
+  - Claude Code: `/bin/bash: line 1: ./run.sh: Permission denied`
+  - sxh: `(Bash completed with no output)`
+
+  `stdout[user(tool_result)#4].message.content[0].content` in `oddbg7.stream-json` (output):
+  - Claude Code: `/bin/bash: line 1: ./run.sh: Permission denied`
+  - sxh: `(Bash completed with no output)`
+
+  `stdout[user(tool_result)#4].tool_use_result.stdout` in `oddbg7.stream-json` (output):
+  - Claude Code: `/bin/bash: line 1: ./run.sh: Permission denied`
+  - sxh: ``
 
 ### The file a picture or binary content of an MCP result is saved to
 
@@ -2774,30 +2782,30 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (23): `body.messages[38].content[0].content[3].text`, `body.messages[42].content[0].content[1].text`, `body.messages[44].content[0].content[1].text`, `body.messages[44].content[0].content[3].text`, `body.messages[48].content[0].content[0].text`, `body.messages[50].content[0].content[0].text`, `body.messages[5].content[0].content[2].text`, `body.messages[94].content[0].content[2].text`, and 15 more
 
   `body.messages[5].content[0].content[2].text` in `oddmcp.stream-json` (POST /v1/messages s02-mcp__odd__structured#1):
-  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798621388256-5kyv1w.png]`
-  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798621389142-fb876c.png]`
+  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798634617443-mb5nil.png]`
+  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798634617818-71aa35.png]`
 
   `body.messages[38].content[0].content[3].text` in `oddmcp.stream-json` (POST /v1/messages s17-mcp__odd__failstruct#1):
-  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798621389234-76ti8p.png]`
-  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798621390347-fed10e.png]`
+  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798634618811-yncvw9.png]`
+  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798634619840-c02e77.png]`
 
   `body.messages[42].content[0].content[1].text` in `oddmcp.stream-json` (POST /v1/messages s19-mcp__odd__twoimg#1):
-  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798621389345-17nr06.png]`
-  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798621390539-b908cc.png]`
+  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798634619014-6eaolp.png]`
+  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798634620121-6326ba.png]`
 
   `body.messages[44].content[0].content[1].text` in `oddmcp.stream-json` (POST /v1/messages s20-mcp__odd__linkonly#1):
-  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798621389433-j8nibd.png]`
-  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798621390617-df385b.png]`
+  - Claude Code: `[Image: source: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/mcp-odd-blob-1798634619112-y2bza3.png]`
+  - sxh: `[Image: source: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/mcp-odd-blob-1798634620238-508987.png]`
 
 ### init's status of an MCP server that never answers: Claude Code's wait and the server's start limit end together
 
 - Id: `c-mcphang-init-status`
 - Location: cmd/sxh/headless_cc.go ccInitServers
 - A print run of Claude Code 2.1.358 waits for its MCP servers as long as the start limit (MCP_TIMEOUT, 30 s by default), which is also when the connection attempt gives up: the init line is written at that moment and says "pending" or "failed" by which of the two ended first. Seven runs of the same binary on 2026-12-29, same scenario files: mcphang/search (MCP_TIMEOUT=5000) pending, failed, pending, failed; mcphang/t5 (the same limit and arguments) failed, pending, failed, failed; mcphang/t60 failed, then pending. sxh writes init after the attempt ended: "failed", or "pending" when the pool is already trying the server again (a loaded machine). The request that follows is the same in both (the "still connecting" notice).
-- Runs (1): `mcphang/t60.stream-json`
+- Runs (1): `mcphang/search.stream-json`
 - Fields (1): `stdout[system/init#1].mcp_servers[hang].status`
 
-  `stdout[system/init#1].mcp_servers[hang].status` in `mcphang/t60.stream-json` (output):
+  `stdout[system/init#1].mcp_servers[hang].status` in `mcphang/search.stream-json` (output):
   - Claude Code: `pending`
   - sxh: `failed`
 
@@ -2809,19 +2817,19 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (5): `stdout[system/init#1].messaging_socket_path`, `stdout[system/init#2].messaging_socket_path`, `stdout[system/init#3].messaging_socket_path`, `stdout[system/init#4].messaging_socket_path`, `stdout[system/init#5].messaging_socket_path`
 
   `stdout[system/init#1].messaging_socket_path` in `agent.stream-json` (output):
-  - Claude Code: `/tmp/cc-socks/510653.sock`
+  - Claude Code: `/tmp/cc-socks/666633.sock`
   - sxh: `<tmp>/d.sock`
 
   `stdout[system/init#2].messaging_socket_path` in `agent.stream-json` (output):
-  - Claude Code: `/tmp/cc-socks/510653.sock`
+  - Claude Code: `/tmp/cc-socks/666633.sock`
   - sxh: `<tmp>/d.sock`
 
   `stdout[system/init#3].messaging_socket_path` in `autocompact/turns.sdk` (output):
-  - Claude Code: `/tmp/cc-socks/510835.sock`
+  - Claude Code: `/tmp/cc-socks/714652.sock`
   - sxh: `<tmp>/d.sock`
 
   `stdout[system/init#4].messaging_socket_path` in `oddend/mon-sdk.sdk` (output):
-  - Claude Code: `/tmp/cc-socks/540615.sock`
+  - Claude Code: `/tmp/cc-socks/699244.sock`
   - sxh: `<tmp>/d.sock`
 
 ### The id of a cell NotebookEdit inserts
@@ -2833,8 +2841,8 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (1): `stdout[user(tool_result)#19].tool_use_result.cell_id`
 
   `stdout[user(tool_result)#19].tool_use_result.cell_id` in `oddtools.stream-json` (output):
-  - Claude Code: `ebe8079c`
-  - sxh: `1ba4b218`
+  - Claude Code: `bdfe2e10`
+  - sxh: `09183335`
 
 ### The id of a cell NotebookEdit inserts, in the result's text
 
@@ -2845,68 +2853,12 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (2): `body.messages[42].content[0].content`, `stdout[user(tool_result)#19].message.content[0].content`
 
   `body.messages[42].content[0].content` in `oddtools.stream-json` (POST /v1/messages s19-NotebookEdit#1):
-  - Claude Code: `Inserted cell ebe8079c with # md`
-  - sxh: `Inserted cell 1ba4b218 with # md`
+  - Claude Code: `Inserted cell bdfe2e10 with # md`
+  - sxh: `Inserted cell 09183335 with # md`
 
   `stdout[user(tool_result)#19].message.content[0].content` in `oddtools.stream-json` (output):
-  - Claude Code: `Inserted cell ebe8079c with # md`
-  - sxh: `Inserted cell 1ba4b218 with # md`
-
-### oddorder: which of two calls that run at the same time ends first
-
-- Id: `c-order-of-concurrent-results`
-- Location: internal/runtime/agent/loop.go immediateCalls, nextFinished
-- As c-parallel-order. Claude Code 2.1.358 gave the results of [Read, Read, Read], [Read, NoSuchTool, Read], [Read, Read, NoSuchTool] and [Bash echo, NoSuchTool, Bash echo] in another order from one run to the next (three harness runs of 2026-12-29: 02,03,01 then 03,02,01 for three Reads; 02,03,01 then 02,01,03 for Read, NoSuchTool, Read). What does not change, and sxh matches: the result of the call that names no tool comes first, before the next call's line (TestImmediateResultsComeBeforeTheNextCall).
-- Runs (2): `oddorder/read-read-unknown.stream-json`, `oddorder/unknown-read-read.stream-json`
-- Fields (8): `body.messages[3].content[1].content`, `body.messages[3].content[2].content`, `stdout[user(tool_result)#2].message.content[0].content`, `stdout[user(tool_result)#2].tool_use_result.file.content`, `stdout[user(tool_result)#2].tool_use_result.file.filePath`, `stdout[user(tool_result)#3].message.content[0].content`, `stdout[user(tool_result)#3].tool_use_result.file.content`, `stdout[user(tool_result)#3].tool_use_result.file.filePath`
-
-  `body.messages[3].content[1].content` in `oddorder/read-read-unknown.stream-json` (POST /v1/messages final#1):
-  - Claude Code: `1	beta⏎2	`
-  - sxh: `1	alpha⏎2	`
-  - 1 line(s) only in Claude Code: "1\tbeta"; 1 line(s) only in sxh: "1\talpha"
-
-  `body.messages[3].content[2].content` in `oddorder/read-read-unknown.stream-json` (POST /v1/messages final#1):
-  - Claude Code: `1	alpha⏎2	`
-  - sxh: `1	beta⏎2	`
-  - 1 line(s) only in Claude Code: "1\talpha"; 1 line(s) only in sxh: "1\tbeta"
-
-  `stdout[user(tool_result)#2].message.content[0].content` in `oddorder/read-read-unknown.stream-json` (output):
-  - Claude Code: `1	beta⏎2	`
-  - sxh: `1	alpha⏎2	`
-  - 1 line(s) only in Claude Code: "1\tbeta"; 1 line(s) only in sxh: "1\talpha"
-
-  `stdout[user(tool_result)#2].tool_use_result.file.content` in `oddorder/read-read-unknown.stream-json` (output):
-  - Claude Code: `beta⏎`
-  - sxh: `alpha⏎`
-  - 1 line(s) only in Claude Code: "beta"; 1 line(s) only in sxh: "alpha"
-
-### Which of two reads that run at the same time finishes first
-
-- Id: `c-parallel-order`
-- Location: internal/runtime/agent/loop.go
-- Claude Code 2.1.351 and sxh (since classa, 2026-12-18) run a response's Read, Glob and Grep calls at the same time and record their results in the order they finish (internal/runtime/agent/loop.go nextFinished; TestLoopRecordsParallelResultsAsTheyFinish). Both reads of the scenario take well under a millisecond: Claude Code's second Read finished first in every run (it starts the first while the response still streams), sxh's first. The order is the scheduler's, not a rule either program follows.
-- Runs (1): `parallel.stream-json`
-- Fields (8): `body.messages[3].content[0].content`, `body.messages[3].content[1].content`, `stdout[user(tool_result)#1].message.content[0].content`, `stdout[user(tool_result)#1].tool_use_result.file.content`, `stdout[user(tool_result)#1].tool_use_result.file.filePath`, `stdout[user(tool_result)#2].message.content[0].content`, `stdout[user(tool_result)#2].tool_use_result.file.content`, `stdout[user(tool_result)#2].tool_use_result.file.filePath`
-
-  `body.messages[3].content[0].content` in `parallel.stream-json` (POST /v1/messages final#1):
-  - Claude Code: `1	file b⏎2	`
-  - sxh: `1	file a⏎2	`
-  - 1 line(s) only in Claude Code: "1\tfile b"; 1 line(s) only in sxh: "1\tfile a"
-
-  `body.messages[3].content[1].content` in `parallel.stream-json` (POST /v1/messages final#1):
-  - Claude Code: `1	file a⏎2	`
-  - sxh: `1	file b⏎2	`
-  - 1 line(s) only in Claude Code: "1\tfile a"; 1 line(s) only in sxh: "1\tfile b"
-
-  `stdout[user(tool_result)#1].message.content[0].content` in `parallel.stream-json` (output):
-  - Claude Code: `1	file b⏎2	`
-  - sxh: `1	file a⏎2	`
-  - 1 line(s) only in Claude Code: "1\tfile b"; 1 line(s) only in sxh: "1\tfile a"
-
-  `stdout[user(tool_result)#1].tool_use_result.file.content` in `parallel.stream-json` (output):
-  - Claude Code: `file b⏎`
-  - sxh: `file a⏎`
-  - 1 line(s) only in Claude Code: "file b"; 1 line(s) only in sxh: "file a"
+  - Claude Code: `Inserted cell bdfe2e10 with # md`
+  - sxh: `Inserted cell 09183335 with # md`
 
 ### The file a long output is saved to: each program's ids
 
@@ -2919,19 +2871,19 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[3].content[0].content` in `longoutput/bash.stream-json` (POST /v1/messages final#1):
 
   ```
-  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bsho6bgb0.txt"
+  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/brr77yi8e.txt"
   1 line(s) only in sxh: "…: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/<toolu-id>.txt"
   ```
 
   `stdout[user(tool_result)#1].message.content[0].content` in `longoutput/bash.stream-json` (output):
 
   ```
-  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bsho6bgb0.txt"
+  1 line(s) only in Claude Code: "…: <home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/brr77yi8e.txt"
   1 line(s) only in sxh: "…: <home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/<toolu-id>.txt"
   ```
 
   `stdout[user(tool_result)#1].tool_use_result.persistedOutputPath` in `longoutput/bash.stream-json` (output):
-  - Claude Code: `<home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/bsho6bgb0.txt`
+  - Claude Code: `<home>/.<product>/projects/<ws-slug>/<uuid>/tool-results/brr77yi8e.txt`
   - sxh: `<home>/.<product>/projects/<ws-slug>/<ses-id>/tool-results/<toolu-id>.txt`
 
 ### The usage line names the program (`claude -p --resume`, `sxh -p --resume`)
@@ -2954,12 +2906,12 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (2): `stdout[system/api_retry#1].retry_delay_ms`, `stdout[system/api_retry#2].retry_delay_ms`
 
   `stdout[system/api_retry#1].retry_delay_ms` in `errors/overloaded-recovers.stream-json` (output):
-  - Claude Code: `1121`
-  - sxh: `1155`
+  - Claude Code: `1048`
+  - sxh: `1239`
 
   `stdout[system/api_retry#2].retry_delay_ms` in `errors/overloaded-recovers.stream-json` (output):
-  - Claude Code: `1227`
-  - sxh: `1165`
+  - Claude Code: `1123`
+  - sxh: `1064`
 
 ### HTTP client headers (Anthropic's JS SDK vs Go's net/http)
 
@@ -3060,23 +3012,23 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
   `body.messages[3].content[0].content[0].text` in `agent.stream-json` (POST /v1/messages final#1):
 
   ```
-  2 line(s) only in Claude Code: "agentId: a4794b976628a55be (internal ID - do not mention to user. Use SendMessage with to: 'a4794b976628a55be', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: /tmp/claude-0/<ws-slug>/<uuid>/tasks/a4794b976628a55be.output"
+  2 line(s) only in Claude Code: "agentId: aa458d2e446886569 (internal ID - do not mention to user. Use SendMessage with to: 'aa458d2e446886569', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: /tmp/claude-0/<ws-slug>/<uuid>/tasks/aa458d2e446886569.output"
   2 line(s) only in sxh: "agentId: <ses-id> (internal ID - do not mention to user. Use SendMessage with to: '<ses-id>', summary: '<5-10 word recap>' to continue this agent.)" | "output_file: <home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl"
   ```
 
   `body.messages[5].content[0].text` in `agent.stream-json` (POST /v1/messages unmatched#1):
 
   ```
-  3 line(s) only in Claude Code: "<task-id>a4794b976628a55be</task-id>" | "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/a4794b976628a55be.output</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>174</duration_ms></usage>"
-  3 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>232</duration_ms></usage>"
+  3 line(s) only in Claude Code: "<task-id>aa458d2e446886569</task-id>" | "<output-file>/tmp/claude-0/<ws-slug>/<uuid>/tasks/aa458d2e446886569.output</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>296</duration_ms></usage>"
+  3 line(s) only in sxh: "<task-id><ses-id></task-id>" | "<output-file><home>/.<product>/projects/<ws-slug>/<ses-id>/subagents/agent-<ses-id>.jsonl</output-file>" | "<usage><subagent_tokens>110</subagent_tokens><tool_uses>0</tool_uses><duration_ms>271</duration_ms></usage>"
   ```
 
   `stdout[assistant(text)#1].agent_id` in `agent.stream-json` (output):
-  - Claude Code: `a4794b976628a55be`
+  - Claude Code: `aa458d2e446886569`
   - sxh: `<ses-id>`
 
   `stdout[system/background_tasks_changed#1].tasks[0].task_id` in `agent.stream-json` (output):
-  - Claude Code: `a4794b976628a55be`
+  - Claude Code: `aa458d2e446886569`
   - sxh: `<ses-id>`
 
 ### Task run ids
@@ -3087,19 +3039,19 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (58): `stdout.origin.runId`, `stdout[result/success#2].origin.runId`, `stdout[result/success#3].origin.runId`, `stdout[result/success#4].origin.runId`, `stdout[result/success#5].origin.runId`, `stdout[system/background_tasks_changed#1].tasks[0].run_id`, `stdout[system/task_notification#1].run_id`, `stdout[system/task_notification#2].run_id`, and 50 more
 
   `stdout[result/success#2].origin.runId` in `agent.stream-json` (output):
-  - Claude Code: `0my9vs00z-83bd46b2`
+  - Claude Code: `0mya4hvvr-04b54a88`
   - sxh: `<ses-id>`
 
   `stdout[system/background_tasks_changed#1].tasks[0].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0my9vs00z-83bd46b2`
+  - Claude Code: `0mya4hvvr-04b54a88`
   - sxh: `<ses-id>`
 
   `stdout[system/task_notification#1].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0my9vs00z-83bd46b2`
+  - Claude Code: `0mya4hvvr-04b54a88`
   - sxh: `<ses-id>`
 
   `stdout[system/task_started#1].run_id` in `agent.stream-json` (output):
-  - Claude Code: `0my9vs00z-83bd46b2`
+  - Claude Code: `0mya4hvvr-04b54a88`
   - sxh: `<ses-id>`
 
 ### The privacy paragraph is sent only with non-essential traffic off
@@ -3122,10 +3074,10 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Id: `c-tui-blink`
 - Location: tests/parity (capture timing)
 - While a call waits for approval both programs blink the row's ● (Claude Code 2.1.351 and sxh, internal/tui/anim BlinkOn); the same row is "● Creating…" or "  Creating…" depending on the moment of the capture.
-- Runs (4): `oddprompt/backslash.tui`, `oddprompt/find.tui`, `oddprompt/subst.tui`, `oddprompt/unread.tui`
+- Runs (3): `oddprompt/find.tui`, `oddprompt/subst.tui`, `oddprompt/unreadrm.tui`
 - Fields (1): `screen.permission`
 
-  `screen.permission` in `oddprompt/backslash.tui` (screen):
+  `screen.permission` in `oddprompt/find.tui` (screen):
 
 ### Two PreToolUse hooks that both block: which one Claude Code names
 
@@ -3174,16 +3126,16 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (3): `stdout[system/background_tasks_changed#1].tasks[0].start_time`, `stdout[system/task_updated#1].patch.end_time`, `stdout[system/task_updated#2].patch.end_time`
 
   `stdout[system/background_tasks_changed#1].tasks[0].start_time` in `agent.stream-json` (output):
-  - Claude Code: `1798619779619`
-  - sxh: `1798619805681`
+  - Claude Code: `1798634424231`
+  - sxh: `1798634425010`
 
   `stdout[system/task_updated#1].patch.end_time` in `agent.stream-json` (output):
-  - Claude Code: `1798619779784`
-  - sxh: `1798619805912`
+  - Claude Code: `1798634424523`
+  - sxh: `1798634425219`
 
   `stdout[system/task_updated#2].patch.end_time` in `oddprog.stream-json` (output):
-  - Claude Code: `1798620886123`
-  - sxh: `1798620888239`
+  - Claude Code: `1798634763824`
+  - sxh: `1798634766623`
 
 ## Information: Claude Code facts the harness recorded (class i)
 
@@ -3196,7 +3148,7 @@ A finding groups the differences one cause explains (one entry of tests/parity/k
 - Fields (1): `stdout[system/task_notification#1].output_file`
 
   `stdout[system/task_notification#1].output_file` in `oddend/mcp-earlier-sdk.sdk` (output):
-  - Claude Code: `/tmp/claude-0/<ws-slug>/<uuid>/tasks/ki9howt45.output`
+  - Claude Code: `/tmp/claude-0/<ws-slug>/<uuid>/tasks/ke2tl9t0z.output`
   - sxh: ``
 
 ## Appendix: screens
@@ -10420,7 +10372,7 @@ Claude Code:
 
 ❯ parity oddprompt backslash: go
 
-  Running echo hi \
+● Running echo hi \
   ⎿  $ echo hi \
 
 
@@ -11386,7 +11338,7 @@ Claude Code:
 
 ❯ parity oddprompt unread: go
 
-  Running echo $(date
+● Running echo $(date
   ⎿  $ echo $(date
 
 
@@ -11708,7 +11660,7 @@ Claude Code:
 
 ❯ parity oddprompt unreadrm: go
 
-● Running rm -rf sub $(date
+  Running rm -rf sub $(date
   ⎿  $ rm -rf sub $(date
 
 
