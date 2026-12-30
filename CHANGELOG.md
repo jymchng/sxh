@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Bypass mode: `rm -rf ../some-folder` runs without asking, as in Claude Code.** sxh works out where a path with `../` leads. It still asks when that is the project, a folder the project is in, your home folder or a top-level folder, for everything in a folder (`../x/*`), and when it can't tell. In other modes such a command follows your permission rules.
+
 ## v0.1.131 — 2026-12-30 — worktrees and bypass mode as in Claude Code 2.1.358
 
 - **An agent isolated in a worktree reaches your main checkout as the session does.** It reads files there without asking, and in accept-edits mode its shell commands (`touch`, `rm`, `echo … >`) can change files there without asking. Its Write, Edit and NotebookEdit stay limited to its own worktree.

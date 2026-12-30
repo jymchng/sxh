@@ -1,0 +1,1616 @@
+{
+ "name": "own134",
+ "description": "probe",
+ "prompt": "x: go",
+ "modes": [],
+ "timeout": 100,
+ "files": {
+  "keep.txt": "k\n",
+  "sub/keep.txt": "k\n",
+  "sub/deep/keep.txt": "k\n"
+ },
+ "script": {
+  "rules": [
+   {
+    "name": "q134x000",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "mkdir -p ../zz/in sub/deep sub/other && ln -s ../home ../lk && ln -s sub/deep ld && echo set"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x001",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rm -rf ../zz && echo ran"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x002",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../zz"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x003",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../zz/"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x004",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../nope/deeper"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x005",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x006",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../ws/"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x007",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../home"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x008",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../home/"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x009",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../lk"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x010",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 10,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../lk/"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x011",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 11,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../*"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x012",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 12,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rm -rf ../zz/*"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x013",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 13,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rm -rf ../zz*"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x014",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 14,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir .."
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x0end",
+    "match": {
+     "prompt": "q134x0:",
+     "step": 15,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x100",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "mkdir -p ../zz/in sub/deep sub/other && ln -s ../home ../lk && ln -s sub/deep ld && echo set"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x101",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x102",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../.."
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x103",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../../"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x104",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../../../../../../../../../../../../tmp"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x105",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir sub/../.."
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x106",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir sub/../../zz"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x107",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir sub/../../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x108",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir {{ws}}/../zz"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x109",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir {{ws}}/../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x110",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 10,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir $PWD/../zz"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x111",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 11,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir $PWD/../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x112",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 12,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ~/../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x113",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 13,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ~/../zz"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x114",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 14,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../$NOPE"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x1end",
+    "match": {
+     "prompt": "q134x1:",
+     "step": 15,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x200",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "mkdir -p ../zz/in sub/deep sub/other && ln -s ../home ../lk && ln -s sub/deep ld && echo set"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x201",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../$NOPE/zz"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x202",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir \"../zz\""
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x203",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../{ws,zz}"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x204",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../w[s]"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x205",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../w?"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x206",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd sub && rmdir ../nope"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x207",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd sub && rmdir .."
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x208",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd sub && rmdir ../../zz"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x209",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd sub && rmdir ../../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x210",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 10,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd sub && rmdir ../../home"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x211",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 11,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd sub/deep && rmdir ../../../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x212",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 12,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd sub/deep && rmdir ../../../home"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x213",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 13,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd ld && rmdir ../nope"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x2end",
+    "match": {
+     "prompt": "q134x2:",
+     "step": 14,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x300",
+    "match": {
+     "prompt": "q134x3:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "mkdir -p ../zz/in sub/deep sub/other && ln -s ../home ../lk && ln -s sub/deep ld && echo set"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x301",
+    "match": {
+     "prompt": "q134x3:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd ld && rmdir ../../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x302",
+    "match": {
+     "prompt": "q134x3:",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd \"$(pwd)\" && rmdir ../zz"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x303",
+    "match": {
+     "prompt": "q134x3:",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd \"$(pwd)/sub\" && rmdir ../../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x304",
+    "match": {
+     "prompt": "q134x3:",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "(cd sub; rmdir ../../ws)"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x305",
+    "match": {
+     "prompt": "q134x3:",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "pushd sub && rmdir ../../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x306",
+    "match": {
+     "prompt": "q134x3:",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd sub; rmdir ../../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x3end",
+    "match": {
+     "prompt": "q134x3:",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x400",
+    "match": {
+     "prompt": "q134x4:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "mkdir -p ../zz/in sub/deep sub/other && ln -s ../home ../lk && ln -s sub/deep ld && echo set"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x401",
+    "match": {
+     "prompt": "q134x4:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "cd sub"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x402",
+    "match": {
+     "prompt": "q134x4:",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "pwd; rmdir ../nope"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x403",
+    "match": {
+     "prompt": "q134x4:",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir .."
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x404",
+    "match": {
+     "prompt": "q134x4:",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../../ws"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x405",
+    "match": {
+     "prompt": "q134x4:",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../../zz"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x406",
+    "match": {
+     "prompt": "q134x4:",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../../home"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x407",
+    "match": {
+     "prompt": "q134x4:",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../sub"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x408",
+    "match": {
+     "prompt": "q134x4:",
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rm -rf ../zz && echo ran"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134x4end",
+    "match": {
+     "prompt": "q134x4:",
+     "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134add00",
+    "match": {
+     "prompt": "q134add:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "mkdir -p ../lib/in && echo set"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134add01",
+    "match": {
+     "prompt": "q134add:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../lib"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134add02",
+    "match": {
+     "prompt": "q134add:",
+     "step": 2,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../lib/"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134add03",
+    "match": {
+     "prompt": "q134add:",
+     "step": 3,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir {{ws}}/../lib"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134add04",
+    "match": {
+     "prompt": "q134add:",
+     "step": 4,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../lib/in"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134add05",
+    "match": {
+     "prompt": "q134add:",
+     "step": 5,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../li*"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134add06",
+    "match": {
+     "prompt": "q134add:",
+     "step": 6,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rmdir ../nope"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134add07",
+    "match": {
+     "prompt": "q134add:",
+     "step": 7,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rm -rf ../nope && echo ran"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134add08",
+    "match": {
+     "prompt": "q134add:",
+     "step": 8,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rm -rf sub/*"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134add09",
+    "match": {
+     "prompt": "q134add:",
+     "step": 9,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "rm -rf {{ws}}/sub/none/*"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134addend",
+    "match": {
+     "prompt": "q134add:",
+     "step": 10,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done."
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134mk00",
+    "match": {
+     "prompt": "q134mk:",
+     "step": 0,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "tool_use",
+       "name": "Bash",
+       "input": {
+        "command": "mkdir -p ../lib/in"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "name": "q134mkend",
+    "match": {
+     "prompt": "q134mk:",
+     "step": 1,
+     "tools": true
+    },
+    "reply": {
+     "content": [
+      {
+       "type": "text",
+       "text": "done."
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "variants": [
+  {
+   "name": "q134x0",
+   "prompt": "q134x0: go",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions"
+   ],
+   "env": {
+    "IS_SANDBOX": "1"
+   },
+   "settings": {
+    "daemon": {
+     "permissions": {
+      "allowBypass": true
+     }
+    }
+   },
+   "modes": [
+    "stream-json"
+   ]
+  },
+  {
+   "name": "q134x1",
+   "prompt": "q134x1: go",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions"
+   ],
+   "env": {
+    "IS_SANDBOX": "1"
+   },
+   "settings": {
+    "daemon": {
+     "permissions": {
+      "allowBypass": true
+     }
+    }
+   },
+   "modes": [
+    "stream-json"
+   ]
+  },
+  {
+   "name": "q134x2",
+   "prompt": "q134x2: go",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions"
+   ],
+   "env": {
+    "IS_SANDBOX": "1"
+   },
+   "settings": {
+    "daemon": {
+     "permissions": {
+      "allowBypass": true
+     }
+    }
+   },
+   "modes": [
+    "stream-json"
+   ]
+  },
+  {
+   "name": "q134x3",
+   "prompt": "q134x3: go",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions"
+   ],
+   "env": {
+    "IS_SANDBOX": "1"
+   },
+   "settings": {
+    "daemon": {
+     "permissions": {
+      "allowBypass": true
+     }
+    }
+   },
+   "modes": [
+    "stream-json"
+   ]
+  },
+  {
+   "name": "q134x4",
+   "prompt": "q134x4: go",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions"
+   ],
+   "env": {
+    "IS_SANDBOX": "1"
+   },
+   "settings": {
+    "daemon": {
+     "permissions": {
+      "allowBypass": true
+     }
+    }
+   },
+   "modes": [
+    "stream-json"
+   ]
+  },
+  {
+   "name": "q134add",
+   "prompt": "q134add: go",
+   "args": [
+    "--permission-mode",
+    "bypassPermissions",
+    "--add-dir",
+    "../lib"
+   ],
+   "env": {
+    "IS_SANDBOX": "1"
+   },
+   "settings": {
+    "daemon": {
+     "permissions": {
+      "allowBypass": true
+     }
+    }
+   },
+   "modes": [
+    "stream-json"
+   ],
+   "before": [
+    {
+     "prompt": "q134mk: go",
+     "args": [
+      "--permission-mode",
+      "bypassPermissions"
+     ]
+    }
+   ]
+  }
+ ]
+}

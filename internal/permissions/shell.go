@@ -940,6 +940,8 @@ func criticalRemovalBy(cmd, root, cwd, home string) (prog, arg, kind string) {
 	if cwd != "" {
 		cwd = filepath.Clean(cwd)
 	}
+	dirs := []string{root, cwd}
+	bases, _ := shellBases(p, root, cwd, home)
 	for _, seg := range p.Segments {
 		argv := stripWrappers(seg)
 		for len(argv) > 1 && oneOf(argv[0], "sudo", "doas") {
@@ -957,7 +959,7 @@ func criticalRemovalBy(cmd, root, cwd, home string) (prog, arg, kind string) {
 			if flags && strings.HasPrefix(a, "-") {
 				continue
 			}
-			if k := criticalTarget(a, root, cwd, home); k != "" {
+			if k := criticalTarget(a, home, dirs, bases); k != "" {
 				return argv[0], a, k
 			}
 		}
@@ -1012,6 +1014,12 @@ func RemovalWarning(cmd, root, cwd, home string) string {
 		t = arg
 	}
 	if !strings.HasPrefix(t, "/") {
+		if strings.HasPrefix(path.Clean(t), "../") {
+			// After a cd of the line, from where it leads.
+			if bases, ok := shellBases(parseShell(cmd), filepath.Clean(root), cwd, home); ok {
+				cwd = bases[len(bases)-1]
+			}
+		}
 		t = strings.TrimSuffix(cwd, "/") + "/" + t
 	}
 	abs := path.Clean(filepath.ToSlash(t))
@@ -1033,7 +1041,15 @@ func above(dir, p string) bool {
 	return dir == p || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
 }
 
-func criticalTarget(arg, root, cwd, home string) string {
+// criticalTarget is the kind of critical path an operand of rm or rmdir
+// names. dirs are the working directories, bases the directories the
+// command may run in (none: not known).
+func criticalTarget(arg, home string, dirs, bases []string) string {
+	for _, pwd := range []string{"$PWD/", "${PWD}/"} {
+		if rest, ok := strings.CutPrefix(arg, pwd); ok {
+			arg = "./" + rest // $PWD/../x climbs as ../x does
+		}
+	}
 	// A trailing wildcard over a directory is the directory itself.
 	t := arg
 	for strings.HasSuffix(t, "/*") || strings.HasSuffix(t, "/.*") {
@@ -1060,8 +1076,11 @@ func criticalTarget(arg, root, cwd, home string) string {
 		t = filepath.Join(home, t[strings.IndexByte(t, '/')+1:])
 	}
 	clean := path.Clean(filepath.ToSlash(t))
-	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+	if clean == "." || clean == ".." {
 		return removalWorkDir // the working directory or above it
+	}
+	if strings.HasPrefix(clean, "../") {
+		return climbingTarget(arg, path.Clean(arg), home, dirs, bases)
 	}
 	if !filepath.IsAbs(clean) {
 		return ""
@@ -1075,18 +1094,8 @@ func criticalTarget(arg, root, cwd, home string) string {
 		}
 	}
 	for _, c := range cands {
-		if c == "/" || strings.Count(c, "/") == 1 {
-			return removalDrive // the disk, or a top-level folder
-		}
-		if home != "" && c == filepath.Clean(home) {
-			// The home folder is a critical path also when the project
-			// is inside it (Claude Code 2.1.351 and 2.1.352, live:
-			// "Dangerous rm operation on critical path: <home>/" for a
-			// project at ~/proj).
-			return removalHome
-		}
-		if above(c, root) || above(c, cwd) {
-			return removalWorkDir
+		if k := criticalFolder(c, home, dirs); k != "" {
+			return k
 		}
 	}
 	return ""

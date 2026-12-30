@@ -1,0 +1,81 @@
+q134x0
+run  mkdir -p ../zz/in sub/deep sub/other && ln -s ../home ../lk && ln -s sub/deep ld && echo set
+run  rm -rf ../zz && echo ran
+run  rmdir ../zz
+run  rmdir ../zz/
+run  rmdir ../nope/deeper
+ask  rmdir ../ws
+ask  rmdir ../ws/
+ask  rmdir ../home
+ask  rmdir ../home/
+run  rmdir ../lk
+run  rmdir ../lk/
+ask  rmdir ../*
+ask  rm -rf ../zz/*
+run  rm -rf ../zz*
+ask  rmdir ..
+
+q134x1
+run  mkdir -p ../zz/in sub/deep sub/other && ln -s ../home ../lk && ln -s sub/deep ld && echo set
+ask  rmdir ../
+ask  rmdir ../..
+ask  rmdir ../../
+ask  rmdir ../../../../../../../../../../../../tmp
+ask  rmdir sub/../..
+run  rmdir sub/../../zz
+ask  rmdir sub/../../ws
+run  rmdir {{ws}}/../zz
+ask  rmdir {{ws}}/../ws
+run  rmdir $PWD/../zz
+ask  rmdir $PWD/../ws
+ask  rmdir ~/../ws
+run  rmdir ~/../zz
+run  rmdir ../$NOPE
+
+q134x2
+run  mkdir -p ../zz/in sub/deep sub/other && ln -s ../home ../lk && ln -s sub/deep ld && echo set
+run  rmdir ../$NOPE/zz
+run  rmdir "../zz"
+run  rmdir ../{ws,zz}
+run  rmdir ../w[s]
+run  rmdir ../w?
+run  cd sub && rmdir ../nope
+ask  cd sub && rmdir ..
+run  cd sub && rmdir ../../zz
+run  cd sub && rmdir ../../ws
+run  cd sub && rmdir ../../home
+run  cd sub/deep && rmdir ../../../ws
+run  cd sub/deep && rmdir ../../../home
+run  cd ld && rmdir ../nope
+
+q134x3
+run  mkdir -p ../zz/in sub/deep sub/other && ln -s ../home ../lk && ln -s sub/deep ld && echo set
+run  cd ld && rmdir ../../ws
+run  cd "$(pwd)" && rmdir ../zz
+ask  cd "$(pwd)/sub" && rmdir ../../ws
+run  (cd sub; rmdir ../../ws)
+run  pushd sub && rmdir ../../ws
+run  cd sub; rmdir ../../ws
+
+q134x4
+run  mkdir -p ../zz/in sub/deep sub/other && ln -s ../home ../lk && ln -s sub/deep ld && echo set
+run  cd sub
+run  pwd; rmdir ../nope
+ask  rmdir ..
+ask  rmdir ../../ws
+run  rmdir ../../zz
+ask  rmdir ../../home
+ask  rmdir ../sub
+run  rm -rf ../zz && echo ran
+
+q134add
+run  mkdir -p ../lib/in && echo set
+run  rmdir ../lib
+run  rmdir ../lib/
+run  rmdir {{ws}}/../lib
+run  rmdir ../lib/in
+run  rmdir ../li*
+run  rmdir ../nope
+run  rm -rf ../nope && echo ran
+run  rm -rf sub/*
+run  rm -rf {{ws}}/sub/none/*
