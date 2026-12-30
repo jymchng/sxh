@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -498,6 +499,7 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		if !ts.started[w.TaskID] || ts.ended[w.TaskID] {
 			return
 		}
+		r.ccWorkflowLate(w, e)
 		r.ccWorkflowFlush(w.TaskID)
 		ts.ended[w.TaskID] = true
 		task, notif := "completed", "completed"
@@ -720,7 +722,49 @@ func (r headlessRun) ccWorkflowProgress(s *state.Session, e state.Event) {
 	if w == nil || !ts.started[p.TaskID] || ts.ended[p.TaskID] {
 		return
 	}
-	now := &wfPending{first: time.Now(), index: p.Row.Index, over: p.Row.State != "start" && p.Row.State != "progress"}
+	r.ccWorkflowRow(w, p.Row, e)
+}
+
+// ccWorkflowLate takes in what the run's agents did last when its end
+// came first: the rows are ephemeral, the end is durable, and the two
+// come on streams of their own. The daemon still knows them.
+func (r headlessRun) ccWorkflowLate(w *state.Workflow, e state.Event) {
+	at, missing := map[int]int{}, false
+	for i, row := range w.Progress {
+		if row.Type == "workflow_agent" {
+			at[row.Index] = i
+			missing = missing || row.State == "error" // also one that ran when the end came
+		}
+	}
+	if !missing && len(at) >= w.AgentCount {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var got struct {
+		Workflow state.Workflow `json:"workflow"`
+	}
+	if r.link.Call(ctx, "workflow.get", map[string]any{"task_id": w.TaskID}, &got) != nil {
+		return
+	}
+	for _, row := range got.Workflow.Agents() {
+		i, known := at[row.Index]
+		switch {
+		case !known:
+			w.Progress = append(w.Progress, row)
+		case w.Progress[i].State != row.State:
+			w.Progress[i] = row
+		default:
+			continue
+		}
+		r.ccWorkflowRow(w, row, e)
+	}
+}
+
+// ccWorkflowRow gathers the change row0 of a run into its next line.
+func (r headlessRun) ccWorkflowRow(w *state.Workflow, row0 state.WorkflowRow, e state.Event) {
+	ts := r.cc.taskState()
+	now := &wfPending{first: time.Now(), index: row0.Index, over: row0.State != "start" && row0.State != "progress"}
 	for _, row := range w.Progress {
 		switch row.Type {
 		case "workflow_phase":
@@ -742,35 +786,35 @@ func (r headlessRun) ccWorkflowProgress(s *state.Session, e state.Event) {
 		}
 		now.rows = append(now.rows, m)
 	}
-	was := ts.wfWait[p.TaskID]
-	key, callKey := ts.wfRows[p.TaskID], ts.wfCalls[p.TaskID]
+	was := ts.wfWait[w.TaskID]
+	key, callKey := ts.wfRows[w.TaskID], ts.wfCalls[w.TaskID]
 	if was != nil {
 		key, callKey = was.key, was.callKey
 	}
 	if key == now.key && callKey == now.callKey {
 		return
 	}
-	now.calls = map[string]any{"index": p.Row.Index, "toolCalls": p.Row.ToolCalls}
-	now.msg = r.taskMsg("task_progress", w.TaskID, e, map[string]any{"tool_use_id": w.CallID, "description": p.Row.Label,
-		"last_tool_name": p.Row.Label, "summary": firstOf(w.Description, w.Name),
+	now.calls = map[string]any{"index": row0.Index, "toolCalls": row0.ToolCalls}
+	now.msg = r.taskMsg("task_progress", w.TaskID, e, map[string]any{"tool_use_id": w.CallID, "description": row0.Label,
+		"last_tool_name": row0.Label, "summary": firstOf(w.Description, w.Name),
 		"usage": map[string]any{"total_tokens": w.Tokens, "tool_uses": w.ToolCalls, "duration_ms": w.Elapsed(e.At()).Milliseconds()}})
-	if p.Row.PhaseTitle != "" {
-		now.msg["description"] = p.Row.PhaseTitle + ": " + p.Row.Label
+	if row0.PhaseTitle != "" {
+		now.msg["description"] = row0.PhaseTitle + ": " + row0.Label
 	}
 	if was != nil {
-		queued := p.Row.State == "start" && p.Row.Attempt == 0 && p.Row.AgentID == ""
+		queued := row0.State == "start" && row0.Attempt == 0 && row0.AgentID == ""
 		if was.over && queued || was.key == now.key || now.over && !was.over && was.index == now.index {
 			// The script went on after an agent ended, only counts
 			// changed, or the agent that had just begun ended: two
 			// moments, however fast.
-			r.ccWorkflowFlush(p.TaskID)
+			r.ccWorkflowFlush(w.TaskID)
 		} else {
 			now.first, now.over = was.first, now.over || was.over
 		}
 	}
-	ts.wfWait[p.TaskID] = now
-	if ts.wfRows[p.TaskID] == now.key {
-		r.ccWorkflowFlush(p.TaskID) // counts only
+	ts.wfWait[w.TaskID] = now
+	if ts.wfRows[w.TaskID] == now.key {
+		r.ccWorkflowFlush(w.TaskID) // counts only
 	}
 }
 

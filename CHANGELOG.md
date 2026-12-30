@@ -3,7 +3,7 @@
 ## v0.1.130 — 2026-12-30 — very long conversations, and the end of print mode
 
 - Workflow agents start in the order of their calls, and one agent of each prompt prefix goes first so that the others can use the prompt cache (`SXH_WORKFLOW_PREFIX_STAGGER_MS`, default 5000; 0 turns the wait off).
-- stream-json shows a queued workflow agent at once and gathers changes of one moment into one line; early progress rows are no longer lost.
+- stream-json shows a queued workflow agent at once and gathers changes of one moment into one line; the first and last progress rows are no longer lost on a busy machine.
 - SDK mode writes `keep_alive` lines once the host has closed its input and background work goes on.
 - `result` has the first request's figures only for messages with a uuid.
 - An MCP task's start time is when it moved to the background.

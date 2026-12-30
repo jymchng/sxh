@@ -912,8 +912,8 @@
   "class": "b",
   "title": "sxh-daemon notices on stderr",
   "cc": "^$",
-  "sxh": "^Starting <product>-daemon…(\\nError in hook callback .*)?(\\n<product>: \\d+ (agents?|process(es)?)( and \\d+ agents?)? keeps? running.*)?$",
-  "note": "\"Starting sxh-daemon…\" and \"sxh: 1 agent keeps running in sxh-daemon\" (or a process): sxh runs sessions in a daemon (differences-from-cc.md §2). The host's error of a failed SDK hook callback follows it as Claude Code writes it (sdk/hookfail). Only when Claude Code wrote nothing: beside a text both print the comparer drops the line (withoutDaemonStart), and any other text of Claude Code is a difference of its own (second round, 2026-12-28: this entry hid the unknown-model warnings of oddcli/model-odd*).",
+  "sxh": "^Starting <product>-daemon…(\\n<product>-daemon is still starting \\(the machine may be busy\\)…)?(\\nError in hook callback .*)?(\\n<product>: \\d+ (agents?|process(es)?)( and \\d+ agents?)? keeps? running.*)?$",
+  "note": "\"Starting sxh-daemon…\" and \"sxh: 1 agent keeps running in sxh-daemon\" (or a process): sxh runs sessions in a daemon (differences-from-cc.md §2); on a busy machine \"sxh-daemon is still starting…\" comes between them. The host's error of a failed SDK hook callback follows it as Claude Code writes it (sdk/hookfail). Only when Claude Code wrote nothing: beside a text both print the comparer drops the line (withoutDaemonStart), and any other text of Claude Code is a difference of its own (second round, 2026-12-28: this entry hid the unknown-model warnings of oddcli/model-odd*).",
   "location": "cmd/sxh"
  },
  {

@@ -666,6 +666,9 @@ func Classify(ds []Diff, known []*Known) []Diff {
 // daemon for the run (Claude Code has none to start).
 const daemonStartLine = "Starting <product>-daemon…"
 
+// daemonSlowLine follows it on a busy machine.
+const daemonSlowLine = "<product>-daemon is still starting (the machine may be busy)…"
+
 // withoutDaemonStart is sxh's stderr without daemonStartLine when that
 // makes it Claude Code's stderr: a warning both print is then not
 // reported as a difference because of that line. Any other text stays
@@ -674,7 +677,7 @@ func withoutDaemonStart(cc, sx string) string {
 	lines := strings.Split(sx, "\n")
 	kept := lines[:0:0]
 	for _, l := range lines {
-		if l != daemonStartLine {
+		if l != daemonStartLine && l != daemonSlowLine {
 			kept = append(kept, l)
 		}
 	}

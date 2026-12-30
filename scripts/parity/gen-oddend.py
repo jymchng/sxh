@@ -78,8 +78,11 @@ rules = [{"name": "notice", "match": {"last": "<task-notification>", "tools": Tr
           "reply": {"content": [{"type": "text", "text": "Lead saw it."}]}},
          {"name": "fired", "match": {"last": "oddend fired", "tools": True},
           "reply": {"content": [{"type": "text", "text": "Lead ran the scheduled prompt."}]}}]
-rules += seq("oddendwf", [], "Workflow agent report.", delay_ms=3000)
-rules += seq("oddendwq", [], "Workflow report of the lead agent.", delay_ms=3000, chunk_delay_ms=300, chunk_chars=6)
+# The workflow's first line, the main answer (2 s) and an agent's end (4 s,
+# below the 5 s that agents wait for their prefix) are 2 s apart, so that a
+# slow machine keeps their order.
+rules += seq("oddendwf", [], "Workflow agent report.", delay_ms=4000)
+rules += seq("oddendwq", [], "Workflow report of the lead agent.", delay_ms=4000, chunk_delay_ms=300, chunk_chars=6)
 rules += seq(N + " quick", [], "Quick answer.")
 rules += seq(N + " mon", [("Monitor", {"command": "for i in 1 2 3; do echo tick$i; sleep 1; done", "description": "Watch ticks",
                                        "timeout_ms": 60000, "persistent": False})], "Monitor started.")
@@ -87,10 +90,10 @@ rules += seq(N + " monquiet", [("Monitor", {"command": "sleep 3", "description":
                                             "timeout_ms": 60000, "persistent": False})], "Quiet monitor started.")
 # The late answers: the agent has begun by then, so that its first line
 # has one place in both programs.
-rules += seq(N + " wf", [("Workflow", {"script": WF})], "Workflow started.", delay_ms=800)
-rules += seq(N + " wfphase", [("Workflow", {"script": WFP})], "Phased workflow started.", delay_ms=800)
-rules += seq(N + " wfqueue", [("Workflow", {"script": WFQ})], "Queued workflow started.", delay_ms=800)
-rules += seq(N + " wflast", [("Workflow", {"script": WFE})], "Workflow with a last phase started.", delay_ms=800)
+rules += seq(N + " wf", [("Workflow", {"script": WF})], "Workflow started.", delay_ms=2000)
+rules += seq(N + " wfphase", [("Workflow", {"script": WFP})], "Phased workflow started.", delay_ms=2000)
+rules += seq(N + " wfqueue", [("Workflow", {"script": WFQ})], "Queued workflow started.", delay_ms=2000)
+rules += seq(N + " wflast", [("Workflow", {"script": WFE})], "Workflow with a last phase started.", delay_ms=2000)
 rules += seq(N + " mcpdie", [("mcp__slow__die", {})], "Dying ping sent.")
 rules += seq(N + " monpers", [("Monitor", {"command": "echo tick; sleep 300", "description": "Watch for good", "persistent": True})], "Persistent monitor started.")
 rules += seq(N + " mcpfail", [("mcp__slow__fail", {})], "Failing ping sent.")
