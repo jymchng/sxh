@@ -113,14 +113,19 @@ type sdkUser struct {
 	// a turn works (headless_sdk_fold.go); the run follows it from the
 	// event cursor after.
 	turnID string
+	// begun: its started line is written (waitBehind).
+	begun bool
 	// requeueMS is requeue_if_interrupted_within_ms (0 without).
 	requeueMS int
 }
 
 // sdkCtl serves the control protocol of one `sxh -p` run.
 type sdkCtl struct {
-	link daemonlink.Link
-	caps daemonlink.Capabilities
+	// behind: the first message of the queue waits in the daemon's queue
+	// behind a turn the run has not followed yet (waitBehind).
+	behind bool
+	link   daemonlink.Link
+	caps   daemonlink.Capabilities
 	// maxTurns: --max-turns, sent with each prompt the control queues
 	// (headlessRun.submitLimit).
 	maxTurns float64
@@ -433,6 +438,7 @@ func (c *sdkCtl) next(wait <-chan time.Time) (u sdkUser, ok, idle bool) {
 		case len(c.queue) > 0:
 			u = c.queue[0]
 			c.queue = c.queue[1:]
+			c.behind = false
 			if u.turnID != "" && u.after == 0 {
 				u.after = c.lastSeq
 			}
@@ -467,6 +473,9 @@ func (c *sdkCtl) setTurn(id string) {
 	}
 	c.turn = id
 	c.live = id != ""
+	if id != "" {
+		c.behind = false
+	}
 	cut := false
 	if id != "" {
 		c.started = true

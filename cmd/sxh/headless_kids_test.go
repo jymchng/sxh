@@ -134,22 +134,52 @@ func kidFiles(t *testing.T, ws string) {
 	}
 }
 
-// What a task_progress says a call does, and its tokens (same runs, and
-// oddrefuse for WebFetch).
+// What a task_progress says a call does (same runs, oddrefuse for
+// WebFetch and oddprog for the rest).
 func TestCallActivity(t *testing.T) {
 	for _, c := range []struct{ tool, args, want string }{
 		{"Bash", `{"command":"ls  sub","description":"List the sub folder"}`, "Running List the sub folder"},
 		{"Bash", `{"command":"echo hi"}`, "Running echo hi"},
+		{"Bash", `{"command":"echo hi","description":""}`, "Running echo hi"},
+		// Nothing is trimmed, and only the command is cut.
+		{"Bash", `{"command":"  echo  two   spaces  "}`, "Running   echo  two   spaces  "},
+		{"Bash", `{"command":"echo one\necho two"}`, "Running echo one\necho two"},
+		{"Bash", `{"command":"` + strings.Repeat("x", 50) + `"}`, "Running " + strings.Repeat("x", 50)},
+		{"Bash", `{"command":"` + strings.Repeat("y", 51) + `"}`, "Running " + strings.Repeat("y", 49) + "…"},
+		{"Bash", `{"command":"echo ` + strings.Repeat("é", 60) + `"}`, "Running echo " + strings.Repeat("é", 44) + "…"},
+		{"Bash", `{"command":"echo d","description":"` + strings.Repeat("word ", 30) + `"}`, "Running " + strings.Repeat("word ", 30)},
+		{"Bash", `{}`, ""},
 		{"Read", `{"file_path":"/w/notes.txt"}`, "Reading notes.txt"},
 		{"Read", `{"file_path":"/w/sub/inner.txt"}`, "Reading sub/inner.txt"},
 		{"Read", `{"file_path":"/elsewhere/x.txt"}`, "Reading /elsewhere/x.txt"},
-		{"Write", `{"file_path":"/w/w.txt","content":"x"}`, "Writing w.txt"},
+		{"Read", `{"file_path":"/w/sub/../sub/a.txt"}`, "Reading sub/a.txt"},
+		{"Read", `{"file_path":"/w/../outside.txt"}`, "Reading /w/../outside.txt"},
+		{"Read", `{"file_path":"/w/` + strings.Repeat("long", 30) + `.txt"}`, "Reading " + strings.Repeat("long", 30) + ".txt"},
+		{"Write", `{"file_path":"/w/sub/deep/new.txt","content":"x"}`, "Writing sub/deep/new.txt"},
 		{"Edit", `{"file_path":"/w/notes.txt","old_string":"a","new_string":"b"}`, "Editing notes.txt"},
+		{"NotebookEdit", `{"notebook_path":"/w/sub/nb2.ipynb","new_source":"x"}`, "Editing notebook sub/nb2.ipynb"},
+		{"NotebookEdit", `{"notebook_path":"/w/../out.ipynb"}`, "Editing notebook /w/../out.ipynb"},
 		{"Glob", `{"pattern":"*.txt"}`, "Finding *.txt"},
+		{"Glob", `{"pattern":"` + strings.Repeat("g", 80) + `"}`, "Finding " + strings.Repeat("g", 49) + "…"},
 		{"Grep", `{"pattern":"alpha"}`, "Searching for alpha"},
+		{"Grep", `{"pattern":"` + strings.Repeat("p", 120) + `"}`, "Searching for " + strings.Repeat("p", 49) + "…"},
+		{"WebSearch", `{"query":"parity words"}`, "Searching for parity words"},
+		{"WebSearch", `{"query":"` + strings.Repeat("q", 80) + `"}`, "Searching for " + strings.Repeat("q", 49) + "…"},
 		{"WebFetch", `{"url":"https://example.com/","prompt":"title"}`, "Fetching https://example.com/"},
-		{"TodoWrite", `{"todos":[]}`, ""}, // the agent's description stands in
+		{"WebFetch", `{"url":"https://example.com/` + strings.Repeat("a", 120) + `"}`, "Fetching https://example.com/" + strings.Repeat("a", 29) + "…"},
+		{"Monitor", `{"command":"echo m","description":"Watch m"}`, "Monitoring: Watch m"},
+		{"Monitor", `{"command":"echo m"}`, ""},
+		{"Agent", `{"description":"Nested","prompt":"x"}`, "Nested"},
+		// The agent's description stands in for these.
+		{"TodoWrite", `{"todos":[]}`, ""},
+		{"Skill", `{"skill":"hello"}`, ""},
+		{"mcp__p__ping", `{}`, ""},
+		{"ToolSearch", `{"query":"select:WebFetch"}`, ""},
+		{"TaskCreate", `{"subject":"S","description":"D"}`, ""},
+		{"SendMessage", `{"to":"x","message":"hi"}`, ""},
+		{"Frobnicate", `{"x":1}`, ""},
 		{"Read", `{}`, ""},
+		{"Grep", `{}`, ""},
 	} {
 		if got := callActivity(c.tool, json.RawMessage(c.args), "/w"); got != c.want {
 			t.Errorf("%s %s: %q, want %q", c.tool, c.args, got, c.want)

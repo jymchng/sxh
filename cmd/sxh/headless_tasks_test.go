@@ -213,10 +213,12 @@ func TestStreamJSONMCPAndRemoteTasks(t *testing.T) {
 	if remote["task_type"] != "remote_agent" || remote["off_host"] != true || remote["tool_use_id"] != "call-8" {
 		t.Fatalf("remote live task: %v", remote)
 	}
-	if p := lines[4]["patch"].(map[string]any); p["status"] != "failed" || p["error"] != "boom" {
+	// Neither line says why it failed (Claude Code 2.1.358, live, parity
+	// run oddend/mcpfail): the model reads it in the notice.
+	if p := lines[4]["patch"].(map[string]any); p["status"] != "failed" || p["error"] != nil {
 		t.Fatalf("mcp task_updated: %v", lines[4])
 	}
-	if n := lines[5]; n["status"] != "failed" || n["summary"] != "boom" || n["mcp_task"].(map[string]any)["end_time"] == nil {
+	if n := lines[5]; n["status"] != "failed" || n["summary"] != "slow/crunch" || n["mcp_task"].(map[string]any)["end_time"] == nil {
 		t.Fatalf("mcp task_notification: %v", n)
 	}
 	if tasks := lines[6]["tasks"].([]any); len(tasks) != 1 {

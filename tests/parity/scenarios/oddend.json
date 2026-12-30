@@ -1,0 +1,1052 @@
+{
+  "name": "oddend",
+  "description": "The end of the input with background work that is not an agent or a command: a Monitor, a workflow, an MCP call moved to the background (also one of an earlier turn), a task scheduled once.",
+  "prompt": "parity oddend mon: go",
+  "modes": [
+    "stream-json"
+  ],
+  "args": [
+    "--mcp-config",
+    "slow.json",
+    "--allowedTools",
+    "Bash,mcp__slow,Monitor,Workflow,CronCreate"
+  ],
+  "env": {
+    "CLAUDE_AUTO_BACKGROUND_TASKS": "1",
+    "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "1500",
+    "SXH_MCP_TASK_CHECK_PRINT": "1"
+  },
+  "timeout": 170,
+  "files": {
+    "slow.py": "import sys, json, time\nfor line in sys.stdin:\n    m = json.loads(line)\n    if \"id\" not in m:\n        continue\n    if m[\"method\"] == \"initialize\":\n        r = {\"protocolVersion\": m[\"params\"][\"protocolVersion\"], \"capabilities\": {\"tools\": {}}, \"serverInfo\": {\"name\": \"slow\", \"version\": \"1\"}}\n    elif m[\"method\"] == \"tools/list\":\n        r = {\"tools\": [{\"name\": \"ping\", \"description\": \"Ping\", \"inputSchema\": {\"type\": \"object\", \"properties\": {}}},\n                       {\"name\": \"fail\", \"description\": \"Fail\", \"inputSchema\": {\"type\": \"object\", \"properties\": {}}},\n                       {\"name\": \"die\", \"description\": \"Die\", \"inputSchema\": {\"type\": \"object\", \"properties\": {}}}]}\n    elif m[\"method\"] == \"tools/call\":\n        time.sleep(6)\n        if m[\"params\"][\"name\"] == \"die\":\n            sys.exit(3)\n        r = {\"content\": [{\"type\": \"text\", \"text\": \"pong\"}], \"isError\": m[\"params\"][\"name\"] == \"fail\"}\n    else:\n        r = {}\n    sys.stdout.write(json.dumps({\"jsonrpc\": \"2.0\", \"id\": m[\"id\"], \"result\": r}) + \"\\n\")\n    sys.stdout.flush()\n",
+    "slow.json": "{\"mcpServers\": {\"slow\": {\"command\": \"python3\", \"args\": [\"slow.py\"]}}}"
+  },
+  "script": {
+    "rules": [
+      {
+        "name": "notice",
+        "match": {
+          "last": "<task-notification>",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Lead saw it."
+            }
+          ]
+        }
+      },
+      {
+        "name": "fired",
+        "match": {
+          "last": "oddend fired",
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Lead ran the scheduled prompt."
+            }
+          ]
+        }
+      },
+      {
+        "name": "oddendwf-final",
+        "match": {
+          "prompt": "oddendwf:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Workflow agent report."
+            }
+          ],
+          "delay_ms": 3000
+        }
+      },
+      {
+        "name": "parity oddend quick-final",
+        "match": {
+          "prompt": "parity oddend quick:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Quick answer."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend mon00",
+        "match": {
+          "prompt": "parity oddend mon:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Monitor",
+              "input": {
+                "command": "for i in 1 2 3; do echo tick$i; sleep 1; done",
+                "description": "Watch ticks",
+                "timeout_ms": 60000,
+                "persistent": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend mon-final",
+        "match": {
+          "prompt": "parity oddend mon:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Monitor started."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend monquiet00",
+        "match": {
+          "prompt": "parity oddend monquiet:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Monitor",
+              "input": {
+                "command": "sleep 3",
+                "description": "Watch nothing",
+                "timeout_ms": 60000,
+                "persistent": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend monquiet-final",
+        "match": {
+          "prompt": "parity oddend monquiet:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Quiet monitor started."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend wf00",
+        "match": {
+          "prompt": "parity oddend wf:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Workflow",
+              "input": {
+                "script": "export const meta = {name: 'w', description: 'probe wf', phases: [{title:'one'}]}\nconst r = await agent('oddendwf: go', {label:'x'})\nreturn r"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend wf-final",
+        "match": {
+          "prompt": "parity oddend wf:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Workflow started."
+            }
+          ],
+          "delay_ms": 800
+        }
+      },
+      {
+        "name": "parity oddend wfphase00",
+        "match": {
+          "prompt": "parity oddend wfphase:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Workflow",
+              "input": {
+                "script": "export const meta = {name: 'w2', description: 'probe phases', phases: [{title:'one'},{title:'two'}]}\nphase('one')\nawait agent('oddendwf: go', {label:'x'})\nphase('two')\nreturn await agent('oddendwf: go on', {label:'y'})"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend wfphase-final",
+        "match": {
+          "prompt": "parity oddend wfphase:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Phased workflow started."
+            }
+          ],
+          "delay_ms": 800
+        }
+      },
+      {
+        "name": "parity oddend wflast00",
+        "match": {
+          "prompt": "parity oddend wflast:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Workflow",
+              "input": {
+                "script": "export const meta = {name: 'w3', description: 'probe last phase', phases: [{title:'one'},{title:'two'}]}\nphase('one')\nconst r = await agent('oddendwf: go', {label:'x'})\nphase('two')\nreturn r"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend wflast-final",
+        "match": {
+          "prompt": "parity oddend wflast:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Workflow with a last phase started."
+            }
+          ],
+          "delay_ms": 800
+        }
+      },
+      {
+        "name": "parity oddend mcpdie00",
+        "match": {
+          "prompt": "parity oddend mcpdie:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__slow__die",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend mcpdie-final",
+        "match": {
+          "prompt": "parity oddend mcpdie:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Dying ping sent."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend monpers00",
+        "match": {
+          "prompt": "parity oddend monpers:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Monitor",
+              "input": {
+                "command": "echo tick; sleep 300",
+                "description": "Watch for good",
+                "persistent": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend monpers-final",
+        "match": {
+          "prompt": "parity oddend monpers:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Persistent monitor started."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend mcpfail00",
+        "match": {
+          "prompt": "parity oddend mcpfail:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__slow__fail",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend mcpfail-final",
+        "match": {
+          "prompt": "parity oddend mcpfail:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Failing ping sent."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend mcp00",
+        "match": {
+          "prompt": "parity oddend mcp:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "mcp__slow__ping",
+              "input": {}
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend mcp-final",
+        "match": {
+          "prompt": "parity oddend mcp:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Ping sent."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend once00",
+        "match": {
+          "prompt": "parity oddend once:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "CronCreate",
+              "input": {
+                "cron": "* * * * *",
+                "prompt": "oddend fired: the reminder",
+                "recurring": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend once-final",
+        "match": {
+          "prompt": "parity oddend once:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Scheduled once."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend monlong00",
+        "match": {
+          "prompt": "parity oddend monlong:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Monitor",
+              "input": {
+                "command": "sleep 300",
+                "description": "Watch for long",
+                "timeout_ms": 3600000,
+                "persistent": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend monlong-final",
+        "match": {
+          "prompt": "parity oddend monlong:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Long monitor started."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend montimed00",
+        "match": {
+          "prompt": "parity oddend montimed:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "Monitor",
+              "input": {
+                "command": "sleep 300",
+                "description": "Watch until the deadline",
+                "timeout_ms": 5000,
+                "persistent": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend montimed-final",
+        "match": {
+          "prompt": "parity oddend montimed:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Timed monitor started."
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend rec00",
+        "match": {
+          "prompt": "parity oddend rec:",
+          "step": 0,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "tool_use",
+              "name": "CronCreate",
+              "input": {
+                "cron": "* * * * *",
+                "prompt": "oddend fired: again",
+                "recurring": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "parity oddend rec-final",
+        "match": {
+          "prompt": "parity oddend rec:",
+          "step": 1,
+          "tools": true
+        },
+        "reply": {
+          "content": [
+            {
+              "type": "text",
+              "text": "Scheduled for every minute."
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "name": "mon",
+      "prompt": "parity oddend mon: go",
+      "modes": [
+        "stream-json"
+      ],
+      "ci": false
+    },
+    {
+      "name": "mon-sdk",
+      "prompt": "parity oddend mon: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddend mon: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"command_lifecycle\".*\"state\":\"completed\"|\"state\":\"completed\".*\"type\":\"command_lifecycle\"",
+          "timeout": 20
+        },
+        {
+          "close": true
+        }
+      ],
+      "ci": false
+    },
+    {
+      "name": "monquiet",
+      "prompt": "parity oddend monquiet: go",
+      "modes": [
+        "stream-json"
+      ],
+      "ci": false
+    },
+    {
+      "name": "monquiet-sdk",
+      "prompt": "parity oddend monquiet: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddend monquiet: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"command_lifecycle\".*\"state\":\"completed\"|\"state\":\"completed\".*\"type\":\"command_lifecycle\"",
+          "timeout": 20
+        },
+        {
+          "close": true
+        }
+      ],
+      "ci": true
+    },
+    {
+      "name": "montimed",
+      "prompt": "parity oddend montimed: go",
+      "modes": [
+        "stream-json"
+      ],
+      "ci": true
+    },
+    {
+      "name": "montimed-sdk",
+      "prompt": "parity oddend montimed: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddend montimed: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"command_lifecycle\".*\"state\":\"completed\"|\"state\":\"completed\".*\"type\":\"command_lifecycle\"",
+          "timeout": 20
+        },
+        {
+          "close": true
+        }
+      ],
+      "ci": false
+    },
+    {
+      "name": "wf",
+      "prompt": "parity oddend wf: go",
+      "modes": [
+        "stream-json"
+      ],
+      "ci": false
+    },
+    {
+      "name": "wf-sdk",
+      "prompt": "parity oddend wf: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddend wf: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"command_lifecycle\".*\"state\":\"completed\"|\"state\":\"completed\".*\"type\":\"command_lifecycle\"",
+          "timeout": 20
+        },
+        {
+          "close": true
+        }
+      ],
+      "ci": false
+    },
+    {
+      "name": "wfphase",
+      "prompt": "parity oddend wfphase: go",
+      "modes": [
+        "stream-json"
+      ],
+      "ci": true
+    },
+    {
+      "name": "wfphase-sdk",
+      "prompt": "parity oddend wfphase: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddend wfphase: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"command_lifecycle\".*\"state\":\"completed\"|\"state\":\"completed\".*\"type\":\"command_lifecycle\"",
+          "timeout": 20
+        },
+        {
+          "close": true
+        }
+      ],
+      "ci": false
+    },
+    {
+      "name": "mcp",
+      "prompt": "parity oddend mcp: go",
+      "modes": [
+        "stream-json"
+      ],
+      "ci": false
+    },
+    {
+      "name": "mcp-sdk",
+      "prompt": "parity oddend mcp: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddend mcp: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"command_lifecycle\".*\"state\":\"completed\"|\"state\":\"completed\".*\"type\":\"command_lifecycle\"",
+          "timeout": 20
+        },
+        {
+          "close": true
+        }
+      ],
+      "ci": false
+    },
+    {
+      "name": "mcpfail",
+      "prompt": "parity oddend mcpfail: go",
+      "modes": [
+        "stream-json"
+      ],
+      "ci": false
+    },
+    {
+      "name": "mcpfail-sdk",
+      "prompt": "parity oddend mcpfail: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddend mcpfail: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"command_lifecycle\".*\"state\":\"completed\"|\"state\":\"completed\".*\"type\":\"command_lifecycle\"",
+          "timeout": 20
+        },
+        {
+          "close": true
+        }
+      ],
+      "ci": false
+    },
+    {
+      "name": "once",
+      "prompt": "parity oddend once: go",
+      "modes": [
+        "stream-json"
+      ],
+      "ci": false
+    },
+    {
+      "name": "once-sdk",
+      "prompt": "parity oddend once: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddend once: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"command_lifecycle\".*\"state\":\"completed\"|\"state\":\"completed\".*\"type\":\"command_lifecycle\"",
+          "timeout": 20
+        },
+        {
+          "close": true
+        }
+      ],
+      "ci": false
+    },
+    {
+      "name": "mcp-earlier-sdk",
+      "prompt": "parity oddend mcp: go",
+      "modes": [
+        "sdk"
+      ],
+      "sdk": [
+        {
+          "send": {
+            "type": "control_request",
+            "request_id": "init",
+            "request": {
+              "subtype": "initialize"
+            }
+          }
+        },
+        {
+          "wait": "\"request_id\":\"init\""
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddend mcp: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"command_lifecycle\".*\"state\":\"completed\"|\"state\":\"completed\".*\"type\":\"command_lifecycle\"",
+          "timeout": 20
+        },
+        {
+          "send": {
+            "type": "user",
+            "message": {
+              "role": "user",
+              "content": "parity oddend quick: go"
+            },
+            "parent_tool_use_id": null,
+            "session_id": "",
+            "uuid": "11111111-1111-4111-8111-111111111112"
+          }
+        },
+        {
+          "wait": "\"type\":\"result\"",
+          "timeout": 60
+        },
+        {
+          "wait": "\"type\":\"command_lifecycle\".*\"state\":\"completed\"|\"state\":\"completed\".*\"type\":\"command_lifecycle\"",
+          "timeout": 20
+        },
+        {
+          "close": true
+        }
+      ],
+      "ci": true
+    }
+  ]
+}

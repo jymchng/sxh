@@ -70,7 +70,9 @@ type SettingsView struct {
 	// print-mode session without a permission prompt tool, or a session
 	// below one.
 	NoApprovalSurface bool
-	// Child: the session is below another (a subagent, a teammate).
+	// Child: the session is below another (a background subagent, a
+	// teammate, a workflow's agent, and whatever such a one starts); a
+	// subagent its caller waits for is not one (SettingsView.Child).
 	Child bool
 	// NoLocalRules: the project's local settings file is not loaded for
 	// this session (an untrusted workspace, --setting-sources without
@@ -303,7 +305,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 			q.NoLocalRules = view.NoLocalRules
 			q.DenyInsteadOfPrompting = view.DenyInsteadOfPrompting
 			q.DenyByPrintMode, q.NoApprovalSurface = view.DenyByPrintMode, view.NoApprovalSurface
-			q.Child = view.Child || sess.ParentSessionID != ""
+			q.Child = view.Child
 			q.PrintMode = sess.Config[configEntrypoint] == entrypointPrint
 			q.HostPrompts = sess.Config[ConfigPermissionPromptTool] == PromptToolStdio
 			q.Subagent = sess.Kind == session.KindSubagent

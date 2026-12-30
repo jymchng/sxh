@@ -84,7 +84,38 @@ func (c *sdkCtl) queued() bool {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return len(c.queue) > 0 || c.ended
+	return len(c.queue) > 0 && !c.behind || c.ended
+}
+
+func (c *sdkCtl) isBehind() bool {
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.behind
+}
+
+// exitBehind is what a run returns whose message the daemon queued
+// behind a turn it had started by itself (waitBehind): no exit status.
+const exitBehind = -2
+
+// waitBehind puts the running message back at the front of the queue,
+// carried by the daemon's queued turn id: the notification of ended
+// background work started a turn of its own just before the message was
+// submitted. The idle run follows that turn first (queued says nothing
+// waits until it has begun to), and the message's turn after it.
+func (c *sdkCtl) waitBehind(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.running == nil {
+		return
+	}
+	u := *c.running
+	u.turnID, u.after, u.begun = id, 0, true
+	c.running, c.turn, c.live, c.behind = nil, "", false, true
+	c.queue = append([]sdkUser{u}, c.queue...)
+	c.ours[id] = true
 }
 
 // A run starts from a snapshot of its session, which tells nothing of

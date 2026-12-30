@@ -891,7 +891,19 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// The runs of one input stream share their state (headless_idle.go).
 	s, shared := r.cc.streamState(r.followBG)
 	seenBefore := r.sdk.lastSeen()
+	// A reload forgets the workflows (the snapshot has none): those an
+	// earlier run of the stream saw are kept, or the run that follows
+	// the background work would not know one that still runs.
+	var workflows []state.Workflow
+	if shared {
+		for _, w := range s.Workflows() {
+			workflows = append(workflows, *w)
+		}
+	}
 	s.Load(snap)
+	if len(workflows) > 0 {
+		s.SeedWorkflows(workflows)
+	}
 	msgs := make(chan tea.Msg, 256)
 	sctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -1037,10 +1049,18 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	if turn.ID == "" && !r.idle {
-		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown, Images: r.images, MaxTurns: r.submitLimit()})
+		// The end of background work can have started its notification's
+		// turn since the run looked: the message then waits behind it
+		// (without queue the daemon refuses it as busy).
+		mayWait := r.followBG && r.cc != nil && r.cc.bgEver && r.sdk != nil && r.sdk.caps.Gate(daemonlink.GateTurnQueue)
+		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown, Images: r.images, MaxTurns: r.submitLimit(), Queue: mayWait})
 		if err != nil {
 			fmt.Fprintln(r.errw, submitFailure(err))
 			return exitError
+		}
+		if mayWait && turn.Status == state.TurnQueued {
+			r.sdk.waitBehind(turn.ID)
+			return exitBehind
 		}
 	}
 	if !r.idle {
@@ -1105,6 +1125,25 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	// a notification turn is queued, the run goes on; the next turn of
 	// the session (the notification) becomes the run's turn.
 	var wait bgWait
+	if r.cc != nil && r.cc.tasks != nil {
+		// The MCP calls an earlier run of the input stream saw move to
+		// the background still count (Claude Code 2.1.358 follows one
+		// through a later turn and past the end of the input; live,
+		// parity run oddend/mcp-earlier-sdk).
+		for id, t := range r.cc.tasks.mcp {
+			if wait.mcp == nil {
+				wait.mcp = map[string]string{}
+			}
+			wait.mcp[id] = t.desc
+		}
+	}
+	wait.owed = &owedNotices{}
+	if r.cc != nil {
+		if r.cc.owed == nil {
+			r.cc.owed = wait.owed
+		}
+		wait.owed = r.cc.owed
+	}
 	done := map[string]bool{}
 	results := 0
 	calls, cost := 0, 0.0
@@ -1279,6 +1318,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 					}
 				}
 				wait.noteMCP(e)
+				wait.owed.note(s, e)
 				if !bgStarted && startsBackground(s, e) {
 					bgStarted = true
 				}
@@ -1290,10 +1330,13 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				if wait.active {
 					wait.activity()
-					if next := s.ActiveTurn(); next != nil && r.sdk.carries(next.ID) {
+					if next := s.ActiveTurn(); next != nil && r.sdk.carries(next.ID) && (!r.sdk.isBehind() || startedTurn(e) == next.ID) {
 						// A message of the SDK host that waited in the
 						// daemon's queue: the run's next turn
 						// (headless_sdk_fold.go), followed by the turn loop.
+						// While it waits behind another turn (waitBehind),
+						// that one's events come first, though the snapshot
+						// may show the message's turn already.
 						if wait.ticker != nil {
 							wait.ticker.Stop()
 						}
@@ -1761,7 +1804,7 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 		}
 		msg := u.msg
 		text := u.text
-		if replay && msg != nil {
+		if replay && msg != nil && !u.begun {
 			r.emitReplay(c.replayOf(u))
 		}
 		if text == "" {
@@ -1774,7 +1817,9 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			text = ""
 		}
 		c.waitSDKMCP(ctx) // the host's servers have listed their tools
-		c.lifecycle(u.uuid, "started")
+		if !u.begun {
+			c.lifecycle(u.uuid, "started")
+		}
 		if r.cc != nil {
 			// Claude Code 2.1.351 writes an init before each turn of a
 			// stream-json input (probe3).
@@ -1783,6 +1828,14 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 		turn := r
 		turn.images = u.images
 		code = turn.run(ctx, text, sigs)
+		if code == exitBehind {
+			// Another turn began first (waitBehind): its lines come
+			// first, then this message is taken again.
+			if code = r.followIdle(ctx, sigs); code != exitOK {
+				return code
+			}
+			continue
+		}
 		// Claude Code 2.1.353 ends the command of a turn that failed
 		// (an API error as its result) as cancelled, with idle, and
 		// goes on with the next message; the run's status is the last
@@ -1880,7 +1933,8 @@ func anyTrue(m map[string]bool) bool {
 }
 
 // bgWaitGrace is how long the run waits, once nothing of the session
-// runs, for the notification turn of the last background task.
+// runs, for the notification turn of the last background task when it
+// has not seen it yet (headless_owed.go).
 var bgWaitGrace = 2 * time.Second
 
 // bgWait is the run's wait for its session's background work after a
@@ -1904,6 +1958,9 @@ type bgWait struct {
 	// them and runs the turn of their notification (capture
 	// cc-2.1.353/mcp-autobg-print).
 	mcp map[string]string
+	// owed: the ended work whose notification is still to come
+	// (headless_owed.go).
+	owed *owedNotices
 }
 
 // noteMCP follows the MCP tasks of the session (mcp.task_started,
@@ -2106,7 +2163,8 @@ func withinDeadline(s *state.Session, now time.Time) bool {
 
 // over reports whether the wait is over: no background agent, command
 // or workflow of the session runs, no turn of it is queued or running, no wakeup of
-// a loop is due, and that has lasted bgWaitGrace.
+// a loop is due, and that has lasted bgWaitGrace, or no notification of
+// ended work is still to come.
 func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 	if !w.active {
 		return false
@@ -2123,6 +2181,9 @@ func (w *bgWait) over(s *state.Session, done map[string]bool) bool {
 		w.announce(items, wakeups)
 		w.quiet = time.Time{}
 		return false
+	}
+	if w.owed.settled() {
+		return true
 	}
 	if w.quiet.IsZero() {
 		w.quiet = time.Now()

@@ -837,7 +837,7 @@ func (h *Hooks) unavailableData(ctx context.Context, info TurnInfo, name string,
 func UnavailableToolText(name string) string {
 	text := "Error: No such tool available: " + name
 	switch name {
-	case "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "PushNotification":
+	case "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "PushNotification", "LSP": // LSP: 2.1.358, live, parity run oddprog
 		text += ". " + name + " is disabled for this session, in subagents as well as here."
 	case "Glob":
 		// Claude Code 2.1.341 (live): its search tools are off, the

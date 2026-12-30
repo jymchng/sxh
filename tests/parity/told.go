@@ -51,6 +51,12 @@ var toldRules = []struct {
 	re   *regexp.Regexp
 	with string
 }{
+	// textRules' names of a background task, a workflow's run and the
+	// session in its paths, as the rules below name them (the recordings
+	// under testdata/told are from before those names).
+	{regexp.MustCompile(`<bg-id>`), "<id>"},
+	{regexp.MustCompile(`<wf-id>`), "<wf>"},
+	{regexp.MustCompile(`<session>(/(subagents/)?workflows/)`), "<id>${1}"},
 	// A saved Agent result's size counts the agent's id twice, and the
 	// ids differ in length; the lock of a session's worktree names the
 	// program and its process.

@@ -16,6 +16,7 @@ Feature strings (`runtime.capabilities.features`):
 | `monitors` | `monitor.*` methods and events, the `Monitor` / `TaskStop` tools |
 | `monitor_filters` | the monitor `pattern` line filter (no turn without a match) |
 | `monitor_ws` | the monitor `ws` source: a WebSocket whose text frames are events (BG-19) |
+| `monitor_end_summary` | `monitor.started` and `monitor.ended` carry `call_id`, `monitor.ended` also `output_file` and `summary` |
 | `idle_reaping` | `processes.idle_reap_after` stops idle background processes (BG-08) |
 | `process_prompt_warning` | a background command that waits for interactive input is reported to the agent (`metadata.trigger: "process_stalled"`) |
 | `process_deadline` | the background time limit of a session nobody watches (`detail: "background time limit"`, `metadata.trigger: "process_deadline"`) |
@@ -157,11 +158,11 @@ command already finished), -32004 denied (role).
 | `process.started` | durable | `{process_id, session_id, command, cwd, pid, started_by, notify_on_exit, name?, turn_id?, call_id?, promoted?, via?, output_bytes?}` |
 | `process.exited` | durable | `{process_id, session_id, reason: "exited" \| "killed" \| "lost", exit_code?, signal?, detail?, duration_ms?, output_bytes, log_truncated?, name?, sandbox_blocked_sites?}`; `sandbox_blocked_sites` (feature `sandbox_blocked_sites`): how many sites the sandbox blocked for the command, each counted once; one the user is asked about after the turn is not among them |
 | `process.output` | ephemeral | `{process_id, stream: "stdout" \| "stderr", offset, chunk}` (≤ 8 KiB per event; `offset` is the log offset of `chunk`) |
-| `monitor.started` | durable | `{monitor_id, session_id, process_id, description, command?, pattern?, deadline_at?, turn_id?}` |
+| `monitor.started` | durable | `{monitor_id, session_id, process_id, description, command?, pattern?, deadline_at?, turn_id?, call_id?}`; `call_id`: the Monitor call that started it (feature `monitor_end_summary`) |
 | `monitor.event` | durable | `{monitor_id, session_id, process_id, lines: [string], truncated: N, fired_count}` (`truncated` = lines beyond the per-event cap, shown as `+N lines`) |
 | `process.moved` | durable | `{process_id, session_id, to_session_id}`: on the session a `/clear` replaced, the running process now belongs to `to_session_id` (feature `overview_cleared`); the new session gets `process.started` with `moved_from_session_id` |
 | `monitor.moved` | durable | `{monitor_id, session_id, to_session_id}`: as `process.moved`, for an active monitor (the new session gets `monitor.started` with `moved_from_session_id`) |
-| `monitor.ended` | durable | `{monitor_id, session_id, process_id, reason, state, fired_count, line_count, detail?, exit_code?}` |
+| `monitor.ended` | durable | `{monitor_id, session_id, process_id, reason, state, fired_count, line_count, detail?, exit_code?, call_id?, output_file?, summary?}`; with the feature `monitor_end_summary`: the call that started it, the file its command's output is in, and the summary the model is told (none for `expired`). The end's notice is queued before this event |
 
 `process.output` is droppable; a client that missed chunks re-reads the
 log with `process.logs` from the last offset it has.

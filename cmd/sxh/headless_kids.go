@@ -142,10 +142,17 @@ func (r headlessRun) childEvents(s *state.Session, m kidMsg) {
 	}
 	for _, e := range m.events {
 		k.cs.Apply(e)
-		if e.Type == "permission.blocked" {
+		switch e.Type {
+		case "permission.blocked":
 			if id, d := blockedCall(e.Payload); id != "" {
 				k.denied[id] = d
 			}
+		case "monitor.started", "monitor.ended":
+			// A subagent's monitor is a task of the run too (Claude
+			// Code 2.1.358, live, oddprog): its lines are written where
+			// the agent's are, before the call's result.
+			r.forwardItems(k.cs, k, r.agentOf(s, m.child), false)
+			r.ccMonitor(s, e, m.child)
 		}
 	}
 	r.forwardItems(k.cs, k, r.agentOf(s, m.child), false)
@@ -207,56 +214,88 @@ func (r headlessRun) ccCallProgress(a *state.Subagent, k *ccKid, it *state.Item)
 }
 
 // callActivity is what a tool call does, as Claude Code 2.1.358's
-// task_progress says it (live, oddagent and oddrefuse): "Running <the
-// command's description, else the command>", "Reading", "Writing" and
-// "Editing <file name>", "Finding <pattern>", "Searching for <pattern>",
-// "Fetching <url>"; "" for a tool without such a text (the line then has
-// the agent's description).
+// task_progress says it (live, parity runs oddagent, oddrefuse and
+// oddprog), "" for a tool without such a text (the line then has the
+// agent's description: Skill, an MCP tool, ToolSearch, TodoWrite, the
+// task tools, SendMessage, LSP, CronCreate, a tool that does not exist,
+// and a call without the value its text is made of):
+//
+//   - Bash: "Running <description>", else "Running <command>";
+//   - Read, Write, Edit: "Reading", "Writing", "Editing <file>";
+//     NotebookEdit: "Editing notebook <file>";
+//   - Glob: "Finding <pattern>"; Grep: "Searching for <pattern>";
+//     WebSearch: "Searching for <query>"; WebFetch: "Fetching <url>";
+//   - Monitor: "Monitoring: <description>";
+//   - Agent: the call's description.
+//
+// A file in the working folder is named by its path from there
+// ("sub/deep/new.txt"), any other by the path as the call gave it
+// ("<ws>/../outside.txt", not made shorter). A command, a pattern, a
+// query and a URL of more than 50 characters are cut to 49 and "…";
+// descriptions and files are not cut. Nothing is trimmed: a command
+// keeps its line breaks and its spaces.
 func callActivity(name string, args json.RawMessage, cwd string) string {
 	var in struct {
 		Command     string `json:"command"`
 		Description string `json:"description"`
 		Path        string `json:"file_path"`
+		Notebook    string `json:"notebook_path"`
 		Pattern     string `json:"pattern"`
+		Query       string `json:"query"`
 		URL         string `json:"url"`
 	}
 	_ = json.Unmarshal(args, &in)
-	one := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	with := func(verb, arg string) string {
-		if arg = one(arg); arg == "" {
+		if arg == "" {
 			return ""
 		}
 		return verb + arg
 	}
-	// A file is named by its path from the working folder ("Reading
-	// sub/inner.txt", "Reading notes.txt"). One outside it was not
-	// probed (the parity runs stay in their workspace): its path as the
-	// call gave it.
-	file := in.Path
-	if rel, err := filepath.Rel(cwd, in.Path); cwd != "" && in.Path != "" && err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		file = rel
+	cut := func(s string) string {
+		if r := []rune(s); len(r) > activityWidth {
+			return string(r[:activityWidth-1]) + "…"
+		}
+		return s
+	}
+	file := func(p string) string {
+		if rel, err := filepath.Rel(cwd, p); cwd != "" && p != "" && err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return rel
+		}
+		return p
 	}
 	switch name {
 	case "Bash":
-		if d := one(in.Description); d != "" {
-			return "Running " + d
+		if in.Description != "" {
+			return "Running " + in.Description
 		}
-		return with("Running ", in.Command)
+		return with("Running ", cut(in.Command))
 	case "Read":
-		return with("Reading ", file)
+		return with("Reading ", file(in.Path))
 	case "Write":
-		return with("Writing ", file)
+		return with("Writing ", file(in.Path))
 	case "Edit":
-		return with("Editing ", file)
+		return with("Editing ", file(in.Path))
+	case "NotebookEdit":
+		return with("Editing notebook ", file(in.Notebook))
 	case "Glob":
-		return with("Finding ", in.Pattern)
+		return with("Finding ", cut(in.Pattern))
 	case "Grep":
-		return with("Searching for ", in.Pattern)
+		return with("Searching for ", cut(in.Pattern))
+	case "WebSearch":
+		return with("Searching for ", cut(in.Query))
 	case "WebFetch":
-		return with("Fetching ", in.URL)
+		return with("Fetching ", cut(in.URL))
+	case "Monitor":
+		return with("Monitoring: ", in.Description)
+	case "Agent", "Task":
+		return in.Description
 	}
 	return ""
 }
+
+// activityWidth is the longest command, pattern, query or URL a
+// task_progress shows whole.
+const activityWidth = 50
 
 // callTokens is task_progress's usage.total_tokens at a tool call:
 // Claude Code 2.1.358 (live, oddagent: responses with a usage of 100, 200

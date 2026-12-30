@@ -195,8 +195,8 @@
   "id": "b-product-requested",
   "class": "b",
   "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)|stdout\\[system/permission_denied#\\d+\\]\\.(message|decision_reason))$",
-  "cc": "^(Error: )?Claude requested permissions to (write to|edit|use) ",
-  "sxh": "^(Error: )?<product> requested permissions to (write to|edit|use) ",
+  "cc": "^(Error: )?Claude requested permissions to (read from|write to|edit|use) ",
+  "sxh": "^(Error: )?<product> requested permissions to (read from|write to|edit|use) ",
   "title": "\"Claude requested permissions to …\" reads \"sxh requested permissions to …\"",
   "note": "The sentence of a call nobody could be asked about names the product (owner decision: the product line adaptations, differences-from-cc.md §6). The rest of the sentence is Claude Code 2.1.358's (internal/permissions/noprompt.go; TestPrintModeRefusalWords358).",
   "location": "internal/permissions/noprompt.go"
@@ -205,8 +205,8 @@
   "id": "b-product-requested-approval",
   "class": "b",
   "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)|stdout\\[system/permission_denied#\\d+\\]\\.message)$",
-  "cc": "What required approval: Claude requested permissions to (write to|edit|use) ",
-  "sxh": "What required approval: <product> requested permissions to (write to|edit|use) ",
+  "cc": "What required approval: Claude requested permissions to (read from|write to|edit|use) ",
+  "sxh": "What required approval: <product> requested permissions to (read from|write to|edit|use) ",
   "title": "\"What required approval: Claude requested permissions to …\" reads \"sxh requested permissions to …\"",
   "note": "The refusal of a call that would have asked, under permissions.denyInsteadOfPrompting, ends with the sentence of b-product-requested, which names the product (owner decision: the product line adaptations, differences-from-cc.md §6). The rest of the text is Claude Code 2.1.358's (internal/tools/noprompt.go; TestNoPromptTextBySource).",
   "location": "internal/tools/noprompt.go"
@@ -286,7 +286,7 @@
  {
   "id": "c-cron-next-fire",
   "class": "c",
-  "run": "^(sdk/cron)\\.",
+  "run": "^(sdk/cron|oddend/once(-sdk)?|oddprog)\\.",
   "field": "^stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.nextFireAt$",
   "cc": "^\\d{13}$",
   "sxh": "^\\d{13}$",
@@ -438,7 +438,7 @@
  {
   "id": "b-cron-session-only",
   "class": "b",
-  "run": "^sdk/cron\\.",
+  "run": "^(sdk/cron|oddend/once(-sdk)?|oddprog)\\.",
   "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content|stdout\\[user\\(tool_result\\)#\\d+\\]\\.message\\.content\\[\\d+\\]\\.content)$",
   "sxh": "Session-only \\(not kept across a restart, dies when",
   "title": "CronCreate's result says where a session-only job lives",
@@ -636,7 +636,7 @@
  {
   "id": "c-agent-progress-path",
   "class": "c",
-  "run": "^(oddagent|oddrefuse)/",
+  "run": "^((oddagent|oddrefuse)/|oddprog\\.)",
   "field": "^stdout\\[system/task_progress#\\d+\\]\\.usage\\.total_tokens$",
   "cc": "^\\d+$",
   "sxh": "^\\d+$",
@@ -647,7 +647,7 @@
  {
   "id": "c-agent-result-ids",
   "class": "c",
-  "run": "^oddagent/fg\\.",
+  "run": "^(oddagent/fg|oddprog)\\.",
   "field": "^stdout\\[user\\(tool_result\\)#\\d+\\]\\.(tool_result_meta\\[\\d+\\]\\.parts\\[\\d+\\]\\.length|tool_use_result\\.totalDurationMs)$",
   "cc": "^\\d+$",
   "sxh": "^\\d+$",
@@ -1231,5 +1231,71 @@
   "title": "Claude Code now and then says the folder was reset after a command that changed none",
   "note": "Claude Code 2.1.358, live, one of four runs of oddbash2 on 2026-12-29, on a loaded machine: \"Shell cwd was reset to <the workspace>\" after `touch t.txt >> log.txt`, which changes no folder; the other three runs have \"(Bash completed with no output)\", as sxh always has. No command of this scenario changes the folder. Why it happens was not established. OWN-122.",
   "location": ""
+ },
+ {
+  "id": "c-bg-task-ids",
+  "class": "c",
+  "run": "^(oddend/|oddprog\\.)",
+  "field": "^stdout\\[[^\\]]*\\]\\.(tasks\\[\\d+\\]\\.(task_id|parent_task_id)|task_id|parent_task_id|tool_use_result\\.taskId|workflow_progress\\[\\d+\\]\\.agentId)$",
+  "cc": "^([bkw][0-9a-z]{8}|a[0-9a-f]{16})$",
+  "sxh": "^((mon|mcpt)_[0-9a-f]+|w[0-9a-z]{8}|<ses-id>)$",
+  "title": "Ids of monitors, workflows and MCP tasks, and of the agents they belong to",
+  "note": "Each program makes its own ids (see c-task-ids): Claude Code b (a monitor), k (an MCP call) and w (a workflow) with 8 base-36 characters and a with 16 hex digits (an agent); sxh mon_<hex>, mcpt_<hex>, w with 8 characters and its session ids. In texts the ids are replaced before the comparison (tests/parity/normalize.go), so the texts are compared.",
+  "location": "internal/procs/monitor.go, internal/extensions/module/mcp_calls.go"
+ },
+ {
+  "id": "c-bg-output-file",
+  "class": "c",
+  "run": "^(oddend/|oddprog\\.)",
+  "field": "^stdout\\[system/task_notification#\\d+\\]\\.output_file$",
+  "cc": "^/tmp/claude-\\d+/<ws-slug>/<uuid>/tasks/[bw][0-9a-z]{8}\\.output$",
+  "sxh": "^<home>/\\.<product>/.*\\.(output|log)$",
+  "title": "Where a monitor's and a workflow's output file is",
+  "note": "See c-task-ids: Claude Code writes under /tmp/claude-<uid>, sxh in its own folder.",
+  "location": ""
+ },
+ {
+  "id": "c-bg-output-file-notice",
+  "class": "c",
+  "run": "^oddend/wf",
+  "field": "^body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.text$",
+  "cc_only": "^(<output-file>/tmp/claude-\\d+/<ws-slug>/<uuid>/tasks/w[0-9a-z]{8}\\.output</output-file>|<usage><agent_count>\\d+</agent_count><agents_done>\\d+</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>\\d+</subagent_tokens><tool_uses>0</tool_uses><duration_ms>\\d+</duration_ms></usage>)$",
+  "sxh_only": "^(<output-file><home>/\\.<product>/projects/<ws-slug>/<ses-id>/tasks/w[0-9a-z]{8}\\.output</output-file>|<usage><agent_count>\\d+</agent_count><agents_done>\\d+</agents_done><agents_error>0</agents_error><agents_skipped>0</agents_skipped><agents_empty_result>0</agents_empty_result><subagent_tokens>\\d+</subagent_tokens><tool_uses>0</tool_uses><duration_ms>\\d+</duration_ms></usage>)$",
+  "title": "A workflow's notice: its output file and its duration",
+  "note": "The file as in c-bg-output-file; the usage line has duration_ms, the time of the run (its counts and tokens were equal on 2026-12-30). The entry takes only those two lines.",
+  "location": ""
+ },
+ {
+  "id": "i-mcp-task-output-file",
+  "class": "i",
+  "run": "^oddend/mcp",
+  "field": "^stdout\\[system/task_notification#\\d+\\]\\.output_file$",
+  "cc": "^/tmp/claude-\\d+/<ws-slug>/<uuid>/tasks/k[0-9a-z]{8}\\.output$",
+  "sxh": "^$",
+  "title": "An MCP task's output file",
+  "note": "Claude Code 2.1.358 names a file in its temporary folder, which is gone when the process has ended (looked for after the runs of 2026-12-30). sxh keeps an MCP call's result in the daemon until its notice is written and has no file for it. The notice to the model names no file in either program.",
+  "location": "internal/extensions/module/mcp_calls.go"
+ },
+ {
+  "id": "c-bg-clock",
+  "class": "c",
+  "run": "^(oddend/|oddprog\\.)",
+  "field": "^stdout\\[system/task_(progress|notification)#\\d+\\]\\.(workflow_progress\\[\\d+\\]\\.(queuedAt|startedAt|lastProgressAt|durationMs)|mcp_task\\.(start_time|end_time))$",
+  "cc": "^\\d+$",
+  "sxh": "^\\d+$",
+  "title": "When a workflow's agents and an MCP task began and ended (the clock of the run)",
+  "note": "See c-wall-clock.",
+  "location": ""
+ },
+ {
+  "id": "b-mcp-task-survives",
+  "class": "b",
+  "run": "^oddend/mcp",
+  "field": "^(body\\.messages\\[\\d+\\]\\.content\\[\\d+\\]\\.content\\[0\\]\\.text|stdout\\[user\\(tool_result\\)#\\d+\\]\\.(message\\.content\\[\\d+\\]\\.content|tool_use_result)\\[0\\]\\.text)$",
+  "cc_only": "^MCP tool \"slow/(ping|fail)\" is still running after 2s\\. It was moved to the background as task <bg-id> and keeps running; you'll receive a notification with the result when it completes\\. You can keep working in the meantime\\. To stop it, use TaskStop with task_id \"<bg-id>\"\\. Note: it does not survive exiting this session\\.$",
+  "sxh_only": "^MCP tool \"slow/(ping|fail)\" is still running after 2s\\. It was moved to the background as task <bg-id> and keeps running; you'll receive a notification with the result when it completes\\. You can keep working in the meantime\\. To stop it, use TaskStop with task_id \"<bg-id>\"\\. Note: it does not survive a restart of <product>-daemon\\.$",
+  "title": "An MCP task's note says how long it lives",
+  "note": "Claude Code's MCP task ends with its process (\"it does not survive exiting this session\"); sxh's runs in the daemon and ends with that, so those words would be untrue, as with b-cron-session-only (docs/differences-from-cc.md, \"Session-only cron jobs\").",
+  "location": "internal/extensions/module/mcp_calls.go"
  }
 ]

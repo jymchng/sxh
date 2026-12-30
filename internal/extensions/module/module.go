@@ -1257,7 +1257,8 @@ func (m *Module) mcpOwner(ctx context.Context, sessionID string) string {
 }
 
 // idleSessionMCP stops the stdio MCP processes a session's tree started
-// when no client is attached to it and none of its sessions runs a turn:
+// when no client is attached to it and none of its sessions runs a turn
+// or waits for a call moved to the background:
 // in Claude Code they live as long as the process, which ends when its
 // terminal closes or its -p run finishes. The next use starts them again
 // with the same session variables.
@@ -1284,6 +1285,14 @@ func (m *Module) idleSessionMCP(ctx context.Context, sessionID string) {
 		if sess, err := m.app.SessionGet(ctx, id); err == nil && sess.CurrentTurnID != "" && !sess.Status.Terminal() {
 			return
 		}
+	}
+	// A call moved to the background is work of the session too: its
+	// server stays until it answered (a -p run with an input stream
+	// detaches after each turn, and Claude Code 2.1.358 delivers such a
+	// call's result in a later turn of the stream; live, parity run
+	// oddend/mcp-earlier-sdk).
+	if m.calls.runningIn(tree) {
+		return
 	}
 	m.pool.DropSession(owner)
 }

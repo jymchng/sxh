@@ -170,6 +170,8 @@ func (s *Services) denySource(ctx context.Context, sessionID string, v *permissi
 	for depth, id := 0, sessionID; id != "" && depth < 16; depth++ {
 		sess, err := s.SessionGet(ctx, id)
 		if err != nil {
+			// A child whose parent is not found stays a child.
+			v.Child = v.Child || depth > 0
 			break
 		}
 		headless = headless || sess.Config[ConfigEntrypoint] == EntrypointHeadless
@@ -177,7 +179,15 @@ func (s *Services) denySource(ctx context.Context, sessionID string, v *permissi
 		if promptTool == "" {
 			promptTool = sess.Config[configPermissionPromptTool]
 		}
-		v.Child = v.Child || depth > 0
+		// A subagent its caller waits for is refused in the words of the
+		// conversation that waits (Claude Code 2.1.358 -p, live, parity
+		// run oddprog: "Claude requested permissions to read from <path>,
+		// but you haven't granted it yet." for a foreground agent of the
+		// main conversation); a background one, a teammate and a
+		// workflow's agent in a child's.
+		if sess.ParentSessionID != "" && !(sess.Kind == session.KindSubagent && sess.Metadata[MetaForeground] != "" && sess.Metadata[MetaWorkflowRunID] == "") {
+			v.Child = true
+		}
 		id = sess.ParentSessionID
 	}
 	v.NoApprovalSurface = headless && promptTool == ""

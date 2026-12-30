@@ -74,8 +74,14 @@ func (m *AgentsModule) workflowAgentHooks() *agent.Hooks {
 				u := res.Usage
 				t.mu.Lock()
 				// Claude Code's agent rows show the context of the last
-				// call: its prompt (cached or not) and its output.
-				t.tokens = u.InputTokens + u.CacheReadTokens + u.CacheWriteTokens + u.OutputTokens
+				// call: its prompt (cached or not) and its output, the
+				// output as the response's first event counts it (1 of
+				// the stub's 10: live 2.1.358, parity run oddend/wf).
+				out := u.OutputTokens
+				if su := res.Message.StartUsage; su != nil {
+					out = su.OutputTokens
+				}
+				t.tokens = u.InputTokens + u.CacheReadTokens + u.CacheWriteTokens + out
 				t.mu.Unlock()
 				t.report()
 			},
@@ -208,7 +214,11 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 	}
 
 	cfg := map[string]string{}
-	for _, k := range []string{ConfigProvider, ConfigModel, ConfigEffort} {
+	// The entrypoint, as for any subagent (agents.go): a workflow's agent
+	// of a -p session is headless too. Its Bash text has no "You will be
+	// notified when it exits" and its requests say thinking.display
+	// "omitted" (Claude Code 2.1.358, live, parity run oddend/wf).
+	for _, k := range []string{ConfigProvider, ConfigModel, ConfigEffort, ConfigEntrypoint} {
 		if v := parent.Config[k]; v != "" {
 			cfg[k] = v
 		}
