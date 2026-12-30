@@ -229,6 +229,7 @@ func TestBtwForkAbort(t *testing.T) {
 // docs/cc-parity/captures/cc-2.1.341/btw-pane/request-waits-under-pane.txt).
 func TestBtwPaneMidTurnSpinnerAndWaitingRequest(t *testing.T) {
 	f := btwFixture(false)(t)
+	tips(f.m).next = &builtinTips[0] // as after an earlier turn
 	startTurn(f, "turn-1", "run the tests", 1)
 	f.command("/btw what does Add do?")
 	scr := f.screen()

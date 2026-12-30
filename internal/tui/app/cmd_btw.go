@@ -234,7 +234,7 @@ func (m *Model) sideQuery(q string) tea.Cmd {
 	open := m.openBtw(p, m.btwHistory())
 	m.s.SetExt(extBtwRunning, id)
 	params := map[string]any{"session_id": m.sid(), "question": q, "query_id": id}
-	return tea.Batch(open, call(m, "session.side_query", params, func(m *Model, r sideAnswer, err error) tea.Cmd {
+	return tea.Batch(open, m.countBtw(), call(m, "session.side_query", params, func(m *Model, r sideAnswer, err error) tea.Cmd {
 		if running, _ := m.s.Ext(extBtwRunning).(string); running == id {
 			m.s.SetExt(extBtwRunning, "")
 		}

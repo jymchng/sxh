@@ -86,6 +86,7 @@ func TestModsBesidePromptCellAndFloat(t *testing.T) {
 // under it is painted over.
 func TestModsBesideFloatCutAtQueuedMessage(t *testing.T) {
 	f := besideFixture(t)
+	tips(f.m).next = &builtinTips[0] // as after an earlier turn
 	f.turnStarted("t1", "work")
 	f.typeText("queued message that is long enough to run under the box of the float at the right of this screen x")
 	f.key("enter")
