@@ -961,6 +961,7 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		r.cc.lastFailed = false
 		r.cc.userUUID = r.sdk.userUUID()
 		r.cc.userUUIDs = nil
+		r.cc.startNamed = r.cc.userUUID != ""
 		r.cc.uuidOnAssistant, r.cc.uuidOnStart = false, false // a new turn
 		r.warnCwdGone(s)
 		r.cc.newTurn(func() any { return r.initMessage(ctx, s) })
@@ -1137,6 +1138,9 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 			wait.mcp[id] = t.desc
 		}
 	}
+	if !r.idle {
+		r.aliveFrom(&wait, s)
+	}
 	wait.owed = &owedNotices{}
 	if r.cc != nil {
 		if r.cc.owed == nil {
@@ -1203,6 +1207,8 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 	}
 	for {
 		select {
+		case <-r.aliveDue(&wait, s):
+			r.keepAlive()
 		case <-idleWake:
 			if taken() {
 				wait.ticker.Stop()

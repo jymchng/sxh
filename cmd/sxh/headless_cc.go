@@ -65,6 +65,10 @@ type ccOut struct {
 	// the one that started it, those that joined it at its start and
 	// those it took in mid-turn (Claude Code's user_message_uuids).
 	userUUIDs []string
+	// startNamed: a message that started the turn has a uuid. Without
+	// one Claude Code's result leaves out the diagnostics of the first
+	// request (ccResultExtras).
+	startNamed bool
 	// uuidOnAssistant and uuidOnStart: the turn's first assistant line
 	// and first message_start event have named the user message.
 	uuidOnAssistant, uuidOnStart bool
@@ -126,7 +130,10 @@ type ccOut struct {
 	beforeInit bool
 	owed       *owedNotices // the notifications still to come (headless_owed.go)
 	// bgEver: the run started background work (followIdle).
-	bgEver  bool
+	bgEver bool
+	// aliveAt is when the clock of the keep_alive lines last started
+	// (headless_alive.go).
+	aliveAt time.Time
 	kidMsgs chan kidMsg
 	// subAdded: how many of them the result built last took (they are
 	// its last permission_denials).
