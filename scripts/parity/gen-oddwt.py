@@ -37,7 +37,9 @@ def writes(name):
         ("Write", {"file_path": W + "/wt2/new.txt", "content": "x\n"}),
         ("Write", {"file_path": W + "/dots/new.txt", "content": "x\n"}),
         ("Write", {"file_path": "own.txt", "content": "x\n"}),
-        ("Bash", {"command": "ls own.txt; echo shell > " + W + "/by-shell-" + name + "; ls " + W}),
+        # The path comes late: task_progress cuts the command, and the
+        # folder's length differs from run to run.
+        ("Bash", {"command": "ls own.txt && echo the shell may write in the shared checkout && echo shell > " + W + "/by-shell-" + name + "; ls " + W}),
     ]
 
 

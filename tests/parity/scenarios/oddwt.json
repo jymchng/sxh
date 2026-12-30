@@ -255,7 +255,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "ls own.txt; echo shell > {{ws}}/by-shell-kid; ls {{ws}}"
+                "command": "ls own.txt && echo the shell may write in the shared checkout && echo shell > {{ws}}/by-shell-kid; ls {{ws}}"
               }
             }
           ]
@@ -567,7 +567,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "ls own.txt; echo shell > {{ws}}/by-shell-session; ls {{ws}}"
+                "command": "ls own.txt && echo the shell may write in the shared checkout && echo shell > {{ws}}/by-shell-session; ls {{ws}}"
               }
             }
           ]
