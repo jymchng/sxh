@@ -10,7 +10,7 @@ import (
 )
 
 // How the agents of a run start (Claude Code 2.1.358, live, 2026-12-30,
-// 28 runs): in the order of their agent() calls, as many at a time as
+// 29 runs): in the order of their agent() calls, as many at a time as
 // the concurrency limit lets, and one ahead of the others that send the
 // same prompt prefix, so that they find it in the prompt cache.
 

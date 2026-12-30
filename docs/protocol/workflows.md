@@ -64,6 +64,11 @@ Feature string (`runtime.capabilities.features`):
   - a 30 s limit on synchronous execution;
   - concurrency limited by `CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS`,
     or else min(16, max(2, CPUs − 2));
+  - agents start in the order of their calls, and of those that send the
+    same prompt prefix (type, model, effort, schema) one goes ahead: the
+    others start when its response begins, when it ends, or after
+    `CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS` (5000), so that they find
+    the prefix in the prompt cache; an isolated agent waits for nobody;
   - a cap of 1000 agents;
   - 4096-item arrays.
 - **Agents.** Each `agent()` is a subagent session: kind `subagent`,
@@ -201,6 +206,9 @@ overwrite.`
   "error"), startedAt, queuedAt, attempt, lastAttemptReason, lastToolName, lastToolSummary,
   promptPreview, promptFramed, lastProgressAt, tokens, toolCalls, durationMs,
   resultPreview, cached, skipped, blocked, error}`;
+  a row with `state: "start"` and no `attempt` is an agent that waits
+  for its start; one with `attempt` and no `agentId` has begun and its
+  session is being made;
 - `workflow_phase`: `{index, title, kind}`;
 - `workflow_log`: `{message}`.
 

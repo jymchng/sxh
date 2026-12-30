@@ -57,7 +57,7 @@ func TestSessionTitleText(t *testing.T) {
 
 // Claude Code 2.1.358 asks for the title of an untitled session at the
 // end of the turns of its 1st, 2nd, 5th, 10th, 20th and 40th prompt, not
-// at its 3rd, 15th, 30th or 50th (live, 14 sessions of up to 52 prompts,
+// at its 3rd, 15th, 30th or 50th (live, 15 sessions of up to 52 prompts,
 // 2026-12-30), and once for each.
 func TestSessionTitleTurns(t *testing.T) {
 	var asked []int

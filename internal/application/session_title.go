@@ -12,7 +12,7 @@ package application
 // false turns it off.
 //
 // When (Claude Code 2.1.358, probes of 2026-12-30 against a stub whose
-// title answers are unusable, 14 sessions; 2.1.351 before, harness
+// title answers are unusable, 15 sessions; 2.1.351 before, harness
 // a-title-twice): the first request goes out at the first prompt with
 // enough text (10 characters), before the turn's model call. Until a
 // usable title comes back, the end of the turns of the session's 1st,

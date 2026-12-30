@@ -67,7 +67,7 @@ func endTipTurn(f *fixture, id string) {
 // TestBtwTip: a turn of more than 30 s advertises /btw when it goes from
 // one mode to another, whatever its cooldown, until /btw was used once;
 // a turn that goes on as it was does not (Claude Code 2.1.358, live,
-// 2026-12-30, 18 sessions).
+// 2026-12-30, 22 sessions).
 func TestBtwTip(t *testing.T) {
 	const want = "Use /btw to ask a side question"
 	long := func(f *fixture) {

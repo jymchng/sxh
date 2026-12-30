@@ -42,6 +42,10 @@ WFP = "export const meta = {name: 'w2', description: 'probe phases', phases: [{t
 # A phase that no agent follows.
 WFE = "export const meta = {name: 'w3', description: 'probe last phase', phases: [{title:'one'},{title:'two'}]}\nphase('one')\nconst r = await agent('oddendwf: go', {label:'x'})\nphase('two')\nreturn r"
 
+# Two agents of one prompt prefix: the second is queued until the first
+# one's response begins (Claude Code 2.1.358), and says so.
+WFQ = "export const meta = {name: 'w4', description: 'probe queue', phases: [{title:'one'}]}\nreturn await parallel([() => agent('oddendwq: go', {label:'x'}), () => agent('oddendwf: go', {label:'y'})])"
+
 
 def seq(tag, calls, final, **last):
     rules = []
@@ -74,6 +78,7 @@ rules = [{"name": "notice", "match": {"last": "<task-notification>", "tools": Tr
          {"name": "fired", "match": {"last": "oddend fired", "tools": True},
           "reply": {"content": [{"type": "text", "text": "Lead ran the scheduled prompt."}]}}]
 rules += seq("oddendwf", [], "Workflow agent report.", delay_ms=3000)
+rules += seq("oddendwq", [], "Workflow report of the lead agent.", delay_ms=3000, chunk_delay_ms=300, chunk_chars=6)
 rules += seq(N + " quick", [], "Quick answer.")
 rules += seq(N + " mon", [("Monitor", {"command": "for i in 1 2 3; do echo tick$i; sleep 1; done", "description": "Watch ticks",
                                        "timeout_ms": 60000, "persistent": False})], "Monitor started.")
@@ -83,6 +88,7 @@ rules += seq(N + " monquiet", [("Monitor", {"command": "sleep 3", "description":
 # has one place in both programs.
 rules += seq(N + " wf", [("Workflow", {"script": WF})], "Workflow started.", delay_ms=800)
 rules += seq(N + " wfphase", [("Workflow", {"script": WFP})], "Phased workflow started.", delay_ms=800)
+rules += seq(N + " wfqueue", [("Workflow", {"script": WFQ})], "Queued workflow started.", delay_ms=800)
 rules += seq(N + " wflast", [("Workflow", {"script": WFE})], "Workflow with a last phase started.", delay_ms=800)
 rules += seq(N + " mcpdie", [("mcp__slow__die", {})], "Dying ping sent.")
 rules += seq(N + " monpers", [("Monitor", {"command": "echo tick; sleep 300", "description": "Watch for good", "persistent": True})], "Persistent monitor started.")
@@ -113,14 +119,14 @@ def variants(tags):
 
 # The CI shape test runs one of each kind; the others are for the full
 # comparison.
-CI = {"montimed", "monquiet-sdk", "wfphase", "mcp-earlier-sdk"}
+CI = {"montimed", "monquiet-sdk", "wfphase", "wfqueue", "mcp-earlier-sdk"}
 
 s = {
     "name": "oddend",
     "description": "The end of the input with background work that is not an agent or a command: a Monitor, a workflow, an MCP call moved to the background (also one of an earlier turn), a task scheduled once.",
     "prompt": N + " mon: go", "modes": ["stream-json"], "args": ARGS, "env": ENV, "timeout": 170, "files": FILES,
     "script": {"rules": rules},
-    "variants": variants(["mon", "monquiet", "montimed", "wf", "wfphase", "mcp", "mcpfail", "once"]) + [
+    "variants": variants(["mon", "monquiet", "montimed", "wf", "wfphase", "wfqueue", "mcp", "mcpfail", "once"]) + [
         {"name": "mcp-earlier-sdk", "prompt": N + " mcp: go", "modes": ["sdk"],
          "sdk": sdk(N + " mcp: go", N + " quick: go")},
     ],

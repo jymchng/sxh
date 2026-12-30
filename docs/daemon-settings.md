@@ -879,6 +879,7 @@ the source uses a Claude Code name that has no entry.
 | `SXH_DISABLE_WORKFLOWS` | `CLAUDE_CODE_DISABLE_WORKFLOWS` | reads | remove the Workflow tool and /workflows (settings.disableWorkflows) |
 | `SXH_WORKFLOWS` | `CLAUDE_CODE_WORKFLOWS` | reads | 0 or false turns dynamic workflows off |
 | `SXH_WORKFLOW_MAX_CONCURRENT_AGENTS` | `CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS` | reads | agents a workflow runs at once (1 to 256; default min(16, max(2, CPUs-2))) |
+| `SXH_WORKFLOW_PREFIX_STAGGER_MS` | `CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS` | reads | how long a workflow's agents wait at most for the first response of the agent that shares their prompt prefix, in milliseconds (default 5000; 0: they do not wait) |
 | `SXH_WORKFLOW_SUBAGENT_MODEL` | `CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL` | reads | model of workflow agents that name none |
 | `SXH_WORKFLOW_SIZE_WARNING_AGENTS` | `CLAUDE_CODE_WORKFLOW_SIZE_WARNING_AGENTS` | reads | agents a workflow may schedule before the TUI warns `Large workflow · /workflows to stop` (default: the size guideline's 5, 10 or 50, else 25) |
 | `SXH_WORKFLOW_SIZE_WARNING_TOKENS` | `CLAUDE_CODE_WORKFLOW_SIZE_WARNING_TOKENS` | reads | tokens, spent or projected, before the TUI warns about a large workflow (default 1500000) |

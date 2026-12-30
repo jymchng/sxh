@@ -124,7 +124,7 @@ func TestAgentsStartInCallOrder(t *testing.T) {
 // One agent of a prompt prefix goes ahead: the others start when its
 // response begins, when it ends without one, or after the stagger time.
 // Another type, model, effort or schema is another prefix, and an
-// isolated agent waits for nobody (Claude Code 2.1.358, live, 28 runs).
+// isolated agent waits for nobody (Claude Code 2.1.358, live, 29 runs).
 func TestAgentsWaitForTheirPrefix(t *testing.T) {
 	t.Run("the first response", func(t *testing.T) {
 		sp := newStepSpawner()
