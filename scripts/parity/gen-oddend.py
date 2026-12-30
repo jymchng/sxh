@@ -43,8 +43,9 @@ WFP = "export const meta = {name: 'w2', description: 'probe phases', phases: [{t
 WFE = "export const meta = {name: 'w3', description: 'probe last phase', phases: [{title:'one'},{title:'two'}]}\nphase('one')\nconst r = await agent('oddendwf: go', {label:'x'})\nphase('two')\nreturn r"
 
 # Two agents of one prompt prefix: the second is queued until the first
-# one's response begins (Claude Code 2.1.358), and says so.
-WFQ = "export const meta = {name: 'w4', description: 'probe queue', phases: [{title:'one'}]}\nreturn await parallel([() => agent('oddendwq: go', {label:'x'}), () => agent('oddendwf: go', {label:'y'})])"
+# one's response begins (Claude Code 2.1.358), and says so. No phases: Claude
+# Code may write them alone in a line first, a matter of the machine.
+WFQ = "export const meta = {name: 'w4', description: 'probe queue'}\nreturn await parallel([() => agent('oddendwq: go', {label:'x'}), () => agent('oddendwf: go', {label:'y'})])"
 
 
 def seq(tag, calls, final, **last):
