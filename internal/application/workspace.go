@@ -642,6 +642,9 @@ func (s *Services) SessionCreateWorktree(ctx context.Context, opts WorktreeOptio
 		_ = workspace.NewGit(wt.RepoRoot).WorktreeRemove(cctx, wt.Path)
 		return nil, wt, false, err
 	}
+	// Locked as one that EnterWorktree made (Claude Code 2.1.358 -w,
+	// live, 2026-12-30: "claude session <name> (pid <n> start <n>)").
+	_ = workspace.NewGit(wt.RepoRoot).WorktreeLock(ctx, wt.Path, workspace.SessionLockReason(wt.Name, os.Getpid(), processStart))
 	return sess, wt, true, nil
 }
 

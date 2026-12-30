@@ -98,7 +98,7 @@ func TestPrintEnterWorktreeRefusal(t *testing.T) {
 		}
 	}
 	// As `sxh -p` configures its session.
-	if err := link.Call(context.Background(), "session.attach", map[string]any{"session_id": sid, "client_id": link.ClientID(), "role": string(daemonlink.RoleController)}, nil); err != nil {
+	if err := daemonlink.AttachOnly(context.Background(), link, sid, daemonlink.RoleApprover); err != nil {
 		t.Fatal(err)
 	}
 	if err := link.Call(context.Background(), "session.configure", map[string]any{"session_id": sid, "entrypoint": "sdk-cli",

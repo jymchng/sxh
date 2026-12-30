@@ -150,6 +150,9 @@ func TestLaunchWorktreeWriteLimit(t *testing.T) {
 	}
 	_, sib := mk("sib")
 	sid, own := mk("own")
+	if l := gitAt(t, root, "worktree", "list", "--porcelain"); !strings.Contains(l, "locked sxh session own (pid ") {
+		t.Errorf("not locked:\n%s", l)
+	}
 	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "p", Match: "^go$", Steps: []fake.ScriptStep{
 		calls(toolCall("w1", "Write", map[string]any{"file_path": root + "/no.txt", "content": "x"}),
 			toolCall("w2", "Write", map[string]any{"file_path": sib + "/no.txt", "content": "x"}),
