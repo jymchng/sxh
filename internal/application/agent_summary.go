@@ -85,9 +85,11 @@ func (m *AgentsModule) summaryAfterCall(ctx context.Context, cs *agent.CallState
 	}
 	r := t.runs[cs.SessionID]
 	if r == nil {
+		if !m.track() {
+			return // the daemon is closing
+		}
 		r = &summaryRun{stop: make(chan struct{})}
 		t.runs[cs.SessionID] = r
-		m.wg.Add(1)
 		go m.summaryLoop(cs.SessionID, r)
 	}
 	r.prov, r.req = cs.Provider, req

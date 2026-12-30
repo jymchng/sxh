@@ -195,7 +195,7 @@ type AgentsModule struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
-	// asyncMu orders goAsync's wg.Add with Close's wg.Wait (a WaitGroup
+	// asyncMu orders track's wg.Add with Close's wg.Wait (a WaitGroup
 	// must not be added to while a Wait may have begun at zero);
 	// asyncClosed: Close began, no new work starts.
 	asyncMu     sync.Mutex
@@ -2463,15 +2463,25 @@ func (m *AgentsModule) finishOrphanRun(ctx context.Context, run *sqlite.Subagent
 	m.signalWaiters(run.ChildSessionID)
 }
 
-// goAsync runs fn on a module goroutine with a bounded context.
-func (m *AgentsModule) goAsync(fn func(ctx context.Context)) {
+// track counts a goroutine Close waits for (the caller starts it and
+// calls wg.Done); false once Close began: do not start it. Work that can
+// begin while the daemon runs counts itself here, unless it is started
+// from a counted goroutine.
+func (m *AgentsModule) track() bool {
 	m.asyncMu.Lock()
+	defer m.asyncMu.Unlock()
 	if m.asyncClosed {
-		m.asyncMu.Unlock()
-		return // the daemon is closing: its context is cancelled anyway
+		return false
 	}
 	m.wg.Add(1)
-	m.asyncMu.Unlock()
+	return true
+}
+
+// goAsync runs fn on a module goroutine with a bounded context.
+func (m *AgentsModule) goAsync(fn func(ctx context.Context)) {
+	if !m.track() {
+		return // the daemon is closing: its context is cancelled anyway
+	}
 	go func() {
 		defer m.wg.Done()
 		ctx, cancel := context.WithTimeout(m.ctx, 30*time.Second)

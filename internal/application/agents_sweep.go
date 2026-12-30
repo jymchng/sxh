@@ -46,7 +46,9 @@ func (m *AgentsModule) sweepStaleWorktrees(dir string) {
 	if _, done := sweptDirs.Load(dir); done || !isGitRepo(dir) {
 		return
 	}
-	m.wg.Add(1)
+	if !m.track() {
+		return // the daemon is closing
+	}
 	go func() {
 		defer m.wg.Done()
 		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Minute)

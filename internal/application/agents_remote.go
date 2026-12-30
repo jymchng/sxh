@@ -323,9 +323,17 @@ func (m *AgentsModule) startRemoteWatch(childID string, c *client.Client) {
 		}
 		return
 	}
+	if !m.track() {
+		// The daemon is closing: the next one follows the agent.
+		rr.mu.Unlock()
+		cancel()
+		if c != nil {
+			_ = c.Close()
+		}
+		return
+	}
 	rr.m[childID] = w
 	rr.mu.Unlock()
-	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()
 		defer func() {
