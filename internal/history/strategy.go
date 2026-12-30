@@ -159,10 +159,10 @@ func (m *Module) currentTokens(cs *agent.CallState) (int64, bool) {
 
 // roughTokens is Claude Code's coarse count of the call about to be
 // made, which decides the blocking limit: what the last response's usage
-// said, plus one token for four bytes of the messages after that
+// said, plus one token for four characters of the messages after that
 // response; with no response seen, the messages alone (live 2.1.358: a
 // 391794-byte result after a usage of 110 is 98081 tokens in
-// compact_boundary's pre_tokens, and a context of usage plus bytes/4
+// compact_boundary's pre_tokens, and a context of usage plus characters/4
 // over the limit is blocked where one whose estimate alone is over it
 // is not).
 func (m *Module) roughTokens(cs *agent.CallState) int64 {
@@ -182,17 +182,19 @@ func (m *Module) roughTokens(cs *agent.CallState) int64 {
 }
 
 // coarseTokens is Claude Code's coarse count of messages: a token for
-// four bytes of each text, call and result, each rounded on its own, a
-// notice counted as the <system-reminder> text it is
+// four characters (UTF-16 units, as JavaScript counts: a result of 8000
+// "é" is 2000 tokens, not 4000; live, probes nc1 to nc4 of 2026-12-30)
+// of each text, call and result, each rounded on its own, a notice
+// counted as the <system-reminder> text it is
 // (compact_boundary's pre_tokens and post_tokens, live 2.1.358: 159480
-// for a usage of 140010, a 77790-byte result and the 86-byte tokens-left
+// for a usage of 140010, a 77790-character result and the 86-character tokens-left
 // reminder after it; 2704 for six texts of 443, 1880, 6552, 846, 167
-// and 923 bytes).
+// and 923 characters).
 func coarseTokens(msgs []providers.Message) int64 {
 	var n int64
 	for _, msg := range msgs {
 		for _, b := range msg.Blocks {
-			size := messageBytes(providers.Message{Role: msg.Role, Blocks: []providers.ContentBlock{b}})
+			size := messageChars(providers.Message{Role: msg.Role, Blocks: []providers.ContentBlock{b}})
 			if tb, ok := b.(providers.TextBlock); ok && tb.Text != "" && msg.Role == providers.RoleSystem {
 				size += reminderWrap
 			}
@@ -202,23 +204,34 @@ func coarseTokens(msgs []providers.Message) int64 {
 	return n
 }
 
-// messageBytes is the size of a message's texts, calls and results; an
+// messageChars is the size in UTF-16 units of a message's texts, calls and results; an
 // image counts as its token estimate.
-func messageBytes(m providers.Message) int64 {
+func messageChars(m providers.Message) int64 {
 	var n int64
 	for _, b := range m.Blocks {
 		switch v := b.(type) {
 		case providers.TextBlock:
-			n += int64(len(v.Text))
+			n += int64(jsLen(v.Text))
 		case providers.ToolUseBlock:
-			n += int64(len(v.Name) + len(v.Input))
+			n += int64(jsLen(v.Name) + jsLen(string(v.Input)))
 		case providers.ToolResultBlock:
-			n += int64(len(v.Content))
+			n += int64(jsLen(v.Content))
 			for _, p := range v.Parts {
 				if p.Type == "image" {
 					n += 4 * imageTokens
 				}
 			}
+		}
+	}
+	return n
+}
+
+// jsLen is the JavaScript length of a string.
+func jsLen(s string) int {
+	n := 0
+	for _, r := range s {
+		if n++; r > 0xffff {
+			n++
 		}
 	}
 	return n
@@ -288,7 +301,17 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 	if pre != nil {
 		plan = compactPlan{from: pre.from, through: pre.through, items: pre.items}
 	} else {
-		plan, err = m.thresholdPlan(ctx, cs.SessionID)
+		plan, err = m.thresholdPlan(ctx, cs.SessionID, cs.Iteration)
+		if err == nil && refills > 0 {
+			// The context filled up again within three model calls of
+			// the last compaction: everything is summarized and nothing
+			// kept (Claude Code 2.1.358, live, probes p1, c1 and e1 of
+			// 2026-12-30: "round ladder exhausted, last resort (keeping
+			// 0 trailing messages", one and two calls after a
+			// compaction, not three; the next request is the summary
+			// with the notice of the refill).
+			plan, err = m.wholePlan(ctx, cs.SessionID)
+		}
 		if err == nil && !substantive(plan.items) && blocked {
 			// At the blocking limit with one round only, everything is
 			// summarized, the round included (live 2.1.358: a usage
@@ -317,6 +340,7 @@ func (m *Module) autoCompact(ctx context.Context, cs *agent.CallState) error {
 		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: current, TokensEstimated: !calibrated, PreTokens: m.roughTokens(cs),
 		Automatic: true, Scope: ScopeAll,
 		NoResume: cs.Iteration <= 1, Refill: refills > 0,
+		first: plan.first,
 	}
 	if _, err := m.summarizeAndCommit(ctx, cs.SessionID, cs.TurnID, cs.Iteration, cs.Provider, cs.ProviderName, cs.Request.Model, c, plan.items, plan.seen, pre); err != nil {
 		if ctx.Err() != nil {
@@ -372,22 +396,51 @@ func blockedIf(blocked bool, failure string) error {
 	return &blockedError{failure: failure}
 }
 
-// wholePlan plans a compaction of every round, the last included.
+// wholePlan plans a compaction of every round, the last included. A
+// prompt that waits for its answer is not summarized: it follows the
+// summary.
 func (m *Module) wholePlan(ctx context.Context, sessionID string) (compactPlan, error) {
 	rounds, err := m.viewRounds(ctx, sessionID)
-	if err != nil || len(rounds) == 0 {
+	if err != nil {
 		return compactPlan{}, err
 	}
-	return compactPlan{from: 1, through: lastSeq(rounds[len(rounds)-1]), items: flatten(rounds)}, nil
+	return answeredPlan(rounds), nil
+}
+
+func answeredPlan(rounds [][]conversation.Item) compactPlan {
+	all := flatten(rounds)
+	if done := answered(all); userPrompts(all[len(done):]) > 0 {
+		all = done
+	}
+	if len(all) == 0 {
+		return compactPlan{}
+	}
+	return compactPlan{from: 1, through: lastSeq(all), items: all}
+}
+
+// answered is the conversation as it stood when the last answer or tool
+// result came: without the new prompt and what came with it.
+func answered(all []conversation.Item) []conversation.Item {
+	for i := len(all) - 1; i >= 0; i-- {
+		switch all[i].Type {
+		case conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult, conversation.Reasoning:
+			return all[:i+1]
+		}
+	}
+	return nil
 }
 
 // compactPlan is what one compaction replaces: the first and last
 // replaced sequence and the replaced view entries; seen, when set, is
 // what the summary request reads instead of items (a threshold
 // compaction reads the conversation as sent, the kept round included).
+//
+// first, when set, is what the first summary request reads: the whole
+// conversation, the kept round included (thresholdPlan).
 type compactPlan struct {
 	from, through int64
 	items, seen   []conversation.Item
+	first         []conversation.Item
 }
 
 // viewRounds returns the session's current view in rounds.
@@ -417,15 +470,10 @@ func hasAssistant(items []conversation.Item) bool {
 // the last response: the compaction is then made between two turns,
 // not in the middle of the work the prompt started.
 func worthSummarizing(head []conversation.Item, rounds [][]conversation.Item) bool {
-	if hasAssistant(head) || len(rounds) == 0 {
-		return true
-	}
-	for _, it := range rounds[len(rounds)-1] {
-		if it.Type == conversation.UserMessage {
-			return true
-		}
-	}
-	return false
+	// A prompt in the kept round changes nothing (Claude Code 2.1.358,
+	// live, probe g3 of 2026-12-30: a first turn of one answer and a
+	// second prompt, "no assistant messages in summarize set, bailing").
+	return hasAssistant(head) || len(rounds) == 0
 }
 
 // keepLast plans a compaction of every round but the last keep ones.
@@ -446,12 +494,26 @@ func keepLast(rounds [][]conversation.Item, keep int) compactPlan {
 // keeps (live, tests/parity/told/auto-compact-auto: the request ends at
 // the round before, and the summary says "The summary was written
 // without seeing them"); up to 2.1.354 it read the conversation as sent.
-func (m *Module) thresholdPlan(ctx context.Context, sessionID string) (compactPlan, error) {
+//
+// Before a turn's first and second model call the first summary request
+// reads the whole conversation as it stood when the last answer or tool
+// result came, the round it keeps included and the new prompt not: when
+// that request brings no summary, the request without the kept round
+// follows, and the two are one attempt (live 2.1.358, probes a1 to a8,
+// g3, g4, g7 and p1 of 2026-12-30: requests of 7 and 5 messages when a
+// prompt is sent, of 9 and 7 after the turn's first tool round, of 9
+// alone after its second; with one round only, no request).
+func (m *Module) thresholdPlan(ctx context.Context, sessionID string, iteration int) (compactPlan, error) {
 	rounds, err := m.viewRounds(ctx, sessionID)
 	if err != nil {
 		return compactPlan{}, err
 	}
 	p := keepLast(rounds, 1)
+	if iteration <= 2 && hasAssistant(p.items) {
+		if all := answered(flatten(rounds)); len(all) > len(p.items) {
+			p.first = all
+		}
+	}
 	if !worthSummarizing(p.items, rounds) {
 		// Only the starting prompt (a subagent's very large one, say)
 		// would be summarized: Claude Code 2.1.351 does not compact
@@ -485,9 +547,18 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	ev := m.svc.Events()
 	rounds := Rounds(view)
 	var plan compactPlan
+	truncate := false
 	switch prompts := userPrompts(view); {
 	case len(rounds) >= 2:
 		plan = m.reactivePlan(cs, rounds, tl)
+		if !hasAssistant(plan.items) {
+			// One round behind the kept one, the starting prompt alone:
+			// the round goes too and only the new prompt, if there is
+			// one, stays (Claude Code 2.1.358, live, probes x2, x2h and
+			// x1t of 2026-12-30: "round ladder exhausted, last resort";
+			// the threshold gives up here instead, thresholdPlan).
+			plan, truncate = answeredPlan(rounds), true
+		}
 	case prompts <= 1:
 		// A single exchange cannot be compacted (Claude Code 2.1.353's
 		// own error text for it, by how much of the request the
@@ -509,12 +580,12 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 	if pre != nil && pre.through <= plan.through {
 		// A background summary ready now covers the oldest rounds: it is
 		// used, what follows it kept.
-		plan = compactPlan{from: pre.from, through: pre.through, items: pre.items}
+		plan, truncate = compactPlan{from: pre.from, through: pre.through, items: pre.items}, false
 	} else if pre != nil {
 		m.recordDropped(cs.SessionID, pre)
 		pre = nil
 	}
-	if !substantive(plan.items) || !worthSummarizing(plan.items, rounds) {
+	if !substantive(plan.items) {
 		return false
 	}
 	ev.Ephemeral(ctx, cs.SessionID, event.SessionCompacting, map[string]any{
@@ -522,20 +593,24 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 		"tokens": tl.Actual, "reactive": true,
 	})
 	c := Compaction{
-		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: tl.Actual, TokensEstimated: tl.Actual == 0,
-		Automatic: true, Scope: ScopeAll, Trigger: TriggerReactive, NoResume: cs.Iteration <= 1,
+		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: tl.Actual, TokensEstimated: tl.Actual == 0, PreTokens: m.roughTokens(cs),
+		Automatic: true, Scope: ScopeAll, Trigger: TriggerReactive, NoResume: cs.Iteration <= 1, truncateStart: truncate,
 	}
 	if c.TokensBefore == 0 {
 		c.TokensBefore, _ = m.currentTokens(cs)
 	}
 	if _, err := m.summarizeAndCommit(ctx, cs.SessionID, cs.TurnID, cs.Iteration, cs.Provider, cs.ProviderName, cs.Request.Model, c, plan.items, nil, pre); err != nil {
 		if ctx.Err() == nil {
+			code := compactErrorText(err)
 			p := map[string]any{
 				"session_id": cs.SessionID, "turn_id": cs.TurnID, "automatic": true, "phase": "failed", "error": err.Error(),
-				"reactive": true,
+				"error_code": code, "reactive": true,
 			}
-			if _, tooLong := providers.PromptTooLong(err); tooLong {
-				p["error_code"] = CompactErrorExhausted
+			if code != CompactErrorExhausted {
+				// The turn's error says why no room was made (Claude Code
+				// 2.1.358, live, probes rf2 and rf3 of 2026-12-30); a
+				// summary request refused as too long adds nothing (rf4).
+				cs.TooLongFailure = PromptTooLongText + CompactionFailedSep + code
 			}
 			compactionFailed(ctx, ev, cs, p)
 			m.svc.Logger().Warn("reactive compaction failed", "session", cs.SessionID, "turn", cs.TurnID, "err", err, "cause", cause)

@@ -72,6 +72,17 @@ type tokenReminderModule struct {
 	// pending is the reminder of a turn's user prompt, per session, that
 	// the turn's system message carries (notice).
 	pending map[string]string
+	// told is the call each session's last reminder after tool results
+	// was made for: a call made again (after a compaction the provider's
+	// refusal asked for) gets no second one (Claude Code 2.1.358, live,
+	// probes x1t and rf8 of 2026-12-30).
+	told map[string]toldCall
+}
+
+// toldCall names a model call of a turn.
+type toldCall struct {
+	turn      string
+	iteration int
 }
 
 // taskBudget is a padded countdown (Claude Code's task budget tracker):
@@ -88,6 +99,7 @@ func (m *tokenReminderModule) Init(s *Services) error {
 	m.budgets = map[string]*taskBudget{}
 	m.last = map[string]int64{}
 	m.pending = map[string]string{}
+	m.told = map[string]toldCall{}
 	s.AddHooks(&agent.Hooks{
 		Sections:            []agent.Section{{Kind: "system", Build: m.section}},
 		Notices:             []agent.Notice{{Kind: ContextSourceTokensReminder, Order: agent.NoticeOrderTotalTokens, Build: m.notice}},
@@ -191,11 +203,18 @@ func (m *tokenReminderModule) lastContext(ctx context.Context, sessionID string)
 }
 
 // compacted rolls the context a compaction removed into the session's
-// padded countdowns (Claude Code's rollOverContext).
+// padded countdowns (Claude Code's rollOverContext): the context of the
+// last model call, without what came after it (Claude Code 2.1.358,
+// live, probes f1 to f4 of 2026-12-30: 15000000 less 168010 before a
+// compaction, less 168120 after it and a call of 110). The event's own
+// size stands for it when no call was seen.
 func (m *tokenReminderModule) compacted(_ context.Context, _ sqlite.Runner, sessionID string, payload map[string]any) error {
-	before := numOf(payload["tokens_before"])
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	before, seen := m.last[sessionID]
+	if !seen {
+		before = numOf(payload["tokens_before"])
+	}
 	if b := m.budgets[sessionID]; b != nil && before > 0 {
 		b.rolled += before
 	}
@@ -250,6 +269,15 @@ func (m *tokenReminderModule) boundary(ctx context.Context, cs *agent.CallState)
 			return nil, nil
 		}
 		userTurn = true
+	} else {
+		m.mu.Lock()
+		call := toldCall{cs.TurnID, cs.Iteration}
+		again := m.told[cs.SessionID] == call
+		m.told[cs.SessionID] = call
+		m.mu.Unlock()
+		if again {
+			return nil, nil
+		}
 	}
 	var left int64
 	switch r.Mode {
@@ -322,6 +350,9 @@ func numOf(v any) int64 {
 		return x
 	case int:
 		return int64(x)
+	case json.Number: // the payload an append hook gets
+		n, _ := x.Int64()
+		return n
 	case string:
 		n, _ := strconv.ParseInt(x, 10, 64)
 		return n

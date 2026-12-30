@@ -13,12 +13,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/sxh-io/sxh/internal/ccprompt"
 	"github.com/sxh-io/sxh/internal/claudemodel"
 	"github.com/sxh-io/sxh/internal/codereview"
 	"github.com/sxh-io/sxh/internal/tui/commands"
@@ -106,7 +108,9 @@ func (c *sdkCtl) applyInitialize(ctx context.Context, req map[string]any) string
 
 func (c *sdkCtl) initializeBody(ctx context.Context) map[string]any {
 	sid := map[string]any{"session_id": c.sid}
-	body := map[string]any{"commands": c.ccCommands(ctx), "agents": c.ccAgents(ctx)}
+	var ml client.ModelList
+	listed := c.link.Call(ctx, "model.list", sid, &ml) == nil
+	body := map[string]any{"commands": c.ccCommands(ctx, !listed || ccTakesXHigh(ml)), "agents": c.ccAgents(ctx)}
 	var styles struct {
 		Current string `json:"current"`
 		Styles  []struct {
@@ -124,10 +128,9 @@ func (c *sdkCtl) initializeBody(ctx context.Context) map[string]any {
 		}
 	}
 	body["available_output_styles"] = available
-	var ml client.ModelList
 	models := []any{}
 	account := map[string]any{"tokenSource": "none", "apiKeySource": "none", "apiProvider": "firstParty"}
-	if c.link.Call(ctx, "model.list", sid, &ml) == nil {
+	if listed {
 		models = ccModelOptions(ml)
 		account["apiKeySource"] = apiKeySource(ml)
 		if src := apiKeySource(ml); src == "none" {
@@ -241,7 +244,7 @@ func (c *sdkCtl) workInFlight(ctx context.Context, busy bool) map[string]any {
 // (they are local commands of the daemon, not prompts).
 var ccHostLineRunsOwn = map[string]bool{"compact": true, "auto-mode-setup": true, "autocompact": true}
 
-func (c *sdkCtl) ccCommands(ctx context.Context) []any {
+func (c *sdkCtl) ccCommands(ctx context.Context, ultracode bool) []any {
 	var cmds struct {
 		Commands []struct {
 			ccListedCommand
@@ -314,6 +317,9 @@ func (c *sdkCtl) ccCommands(ctx context.Context) []any {
 				}
 				if t.argumentHint != nil {
 					e["argumentHint"] = *t.argumentHint
+				}
+				if name == "effort" && !ultracode {
+					e["argumentHint"] = "<low|medium|high|xhigh|max|auto>"
 				}
 			}
 			if ccHostLineRunsOwn[name] {
@@ -464,7 +470,124 @@ func ccModelOptions(ml client.ModelList) []any {
 		}
 		out = append(out, opt(m.Model, resolved, displayOf(m), desc, &m))
 	}
+	if own, family := ccOwnModel(ml, provider); own != nil {
+		// Behind the family rows; an older Fable right behind Fable's.
+		at := len(out)
+		for i, o := range out {
+			if family == "fable" && o.(map[string]any)["value"] == family {
+				at = i + 1
+			}
+		}
+		out = slices.Insert(out, at, any(own))
+	}
 	return out
+}
+
+// ccSessionModel is the session's model setting and the model it runs;
+// both "" when the daemon does not say.
+func ccSessionModel(ml client.ModelList) (setting, model string) {
+	if ml.Session == nil {
+		return "", ""
+	}
+	setting, model = ml.Session.Configured, ml.Session.Model
+	if setting == "" {
+		setting = model
+	}
+	return setting, model
+}
+
+// ccTakesXHigh reports whether the session's model takes the xhigh
+// effort: only then /effort's hint names ultracode (Claude Code 2.1.358,
+// live, 2026-12-30: not for claude-sonnet-4-6, claude-opus-4-6 and the
+// 4.5 models).
+func ccTakesXHigh(ml client.ModelList) bool {
+	_, model := ccSessionModel(ml)
+	if model == "" {
+		return true
+	}
+	if _, replaced := claudemodel.LegacyRemap(model); replaced {
+		return true
+	}
+	if m, ok := ml.Find(ml.Session.Provider, model); ok {
+		return slices.Contains(m.EffortLevels, "xhigh")
+	}
+	if !strings.Contains(model, "claude-") {
+		return true // a model Claude Code does not know is called as its newest
+	}
+	return claudemodel.SupportsXHighEffort(model)
+}
+
+// ccOwnModel is the entry of the session's own model when no listed row
+// stands for it, and the family it belongs to: an older Claude model
+// ("Newer version available · select Sonnet for Sonnet 5.6"), opusplan,
+// or a custom one (Claude Code 2.1.358, live, 2026-12-30, --model with
+// 20 names; parity runs autocompact/turns, refill and refused). Unlike
+// the listed rows it leaves out what the model has not: no effort before
+// 4.5 and on Sonnet and Haiku 4.5, and neither adaptive thinking nor auto
+// mode on the models with a thinking budget.
+func ccOwnModel(ml client.ModelList, provider string) (map[string]any, string) {
+	setting, model := ccSessionModel(ml)
+	if model == "" {
+		return nil, ""
+	}
+	if _, replaced := claudemodel.LegacyRemap(model); replaced {
+		return nil, "" // claude-opus-4-1 runs as the latest Opus
+	}
+	plan := claudemodel.IsOpusPlan(setting)
+	if !plan {
+		if _, ok := ml.Find(provider, model); ok {
+			return nil, ""
+		}
+		for _, m := range ml.Models {
+			if m.Provider == provider && (m.Resolved == model || strings.EqualFold(m.Model, setting)) {
+				return nil, ""
+			}
+		}
+	}
+	e := map[string]any{"value": model, "resolvedModel": model, "displayName": model, "description": "Custom model"}
+	family := ""
+	if plan {
+		e["value"], e["displayName"], e["description"] = strings.ToLower(strings.TrimSpace(setting)), "Opus Plan Mode", "Use Opus in plan mode, Sonnet otherwise"
+	} else if cm, ok := ccprompt.LookupClaudeModel(model); ok {
+		e["displayName"], e["description"] = ccprompt.ModelName(model), "Custom model ("+model+")"
+		if strings.HasPrefix(claudemodel.Canonical(cm.ID), "claude-3-") {
+			// "Claude 3.5 Haiku", where the catalog says "Haiku 3.5".
+			if kind, number, ok := strings.Cut(cm.Name, " "); ok {
+				e["displayName"] = "Claude " + number + " " + kind
+			}
+		}
+		for _, m := range ml.Models {
+			if m.Provider == provider && m.Resolved != "" && slices.Contains(strings.Split(cm.ID, "-"), m.Model) {
+				family = m.Model
+				e["description"] = "Newer version available · select " + displayOf(m) + " for " + ccprompt.ModelName(m.Resolved)
+				if family == "fable" { // named, not called old
+					_, what, _ := strings.Cut(m.Description, " · ")
+					e["description"] = ccprompt.ModelName(model) + " · " + what
+				}
+				break
+			}
+		}
+	}
+	adaptive := claudemodel.SupportsMaxEffort(model)
+	switch {
+	case claudemodel.SupportsXHighEffort(model):
+		e["supportedEffortLevels"] = []string{"low", "medium", "high", "xhigh", "max"}
+	case adaptive:
+		e["supportedEffortLevels"] = []string{"low", "medium", "high", "max"}
+	case claudemodel.Canonical(model) == "claude-opus-4-5":
+		e["supportedEffortLevels"] = []string{"low", "medium", "high"}
+	}
+	if e["supportedEffortLevels"] != nil {
+		e["supportsEffort"] = true
+	}
+	if adaptive {
+		e["supportsAdaptiveThinking"], e["supportsAutoMode"] = true, true
+	}
+	if claudemodel.FastOutput(model) {
+		e["supportsFastMode"] = true
+	}
+	e["supportsThinkingOff"] = !claudemodel.RejectsDisabledThinking(model)
+	return e, family
 }
 
 // ccPrice is a price per million tokens as Claude Code writes it in a

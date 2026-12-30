@@ -835,6 +835,871 @@
      "pr": ""
     }
    }
+  },
+  {
+   "name": "turns",
+   "prompt": "parity autocompact turns: go",
+   "args": [
+    "--allowedTools",
+    "Bash,Read",
+    "--model",
+    "claude-sonnet-4-6"
+   ],
+   "modes": [
+    "sdk"
+   ],
+   "settings": {
+    "attribution": {
+     "commit": "",
+     "pr": ""
+    }
+   },
+   "sdk": [
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity autocompact turns: go"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555550"
+     }
+    },
+    {
+     "wait": "\"result\":\"Done one",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "say two"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555551"
+     }
+    },
+    {
+     "wait": "\"result\":\"Done two",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "say three"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555552"
+     }
+    },
+    {
+     "wait": "\"result\":\"Done three",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ],
+   "script": {
+    "rules": [
+     {
+      "name": "summary",
+      "match": {
+       "last": "TEXT ONLY"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": ""
+        }
+       ]
+      }
+     },
+     {
+      "name": "s00",
+      "match": {
+       "prompt": "parity autocompact turns",
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo a"
+         }
+        }
+       ],
+       "input_tokens": 100
+      }
+     },
+     {
+      "name": "s01",
+      "match": {
+       "prompt": "parity autocompact turns",
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo b"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s02",
+      "match": {
+       "prompt": "parity autocompact turns",
+       "step": 2,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done one."
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s03",
+      "match": {
+       "prompt": "parity autocompact turns",
+       "step": 3,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo c"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s04",
+      "match": {
+       "prompt": "parity autocompact turns",
+       "step": 4,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo d"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s05",
+      "match": {
+       "prompt": "parity autocompact turns",
+       "step": 5,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo e"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s06",
+      "match": {
+       "prompt": "parity autocompact turns",
+       "step": 6,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo f"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s07",
+      "match": {
+       "prompt": "parity autocompact turns",
+       "step": 7,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done two."
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s08",
+      "match": {
+       "prompt": "parity autocompact turns",
+       "step": 8,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done three."
+        }
+       ],
+       "input_tokens": 168000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "turns-tui",
+   "prompt": "parity autocompact turns-tui: go",
+   "args": [
+    "--allowedTools",
+    "Bash,Read",
+    "--model",
+    "claude-sonnet-4-6"
+   ],
+   "modes": [
+    "tui"
+   ],
+   "settings": {
+    "attribution": {
+     "commit": "",
+     "pr": ""
+    }
+   },
+   "tui": [
+    {
+     "preset": "start"
+    },
+    {
+     "preset": "ask"
+    },
+    {
+     "wait": "Done one\\.",
+     "timeout": 120
+    },
+    {
+     "settle": 1200
+    },
+    {
+     "type": "say two"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "wait": "Done two\\.",
+     "timeout": 120
+    },
+    {
+     "settle": 1200
+    },
+    {
+     "type": "say three"
+    },
+    {
+     "key": "Enter"
+    },
+    {
+     "wait": "Done three\\.",
+     "timeout": 120
+    },
+    {
+     "settle": 1200
+    },
+    {
+     "settle": 2500
+    },
+    {
+     "since": 12
+    },
+    {
+     "capture": "done"
+    }
+   ],
+   "script": {
+    "rules": [
+     {
+      "name": "summary",
+      "match": {
+       "last": "TEXT ONLY"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": ""
+        }
+       ]
+      }
+     },
+     {
+      "name": "s00",
+      "match": {
+       "prompt": "parity autocompact turns-tui",
+       "step": 0,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo a"
+         }
+        }
+       ],
+       "input_tokens": 100
+      }
+     },
+     {
+      "name": "s01",
+      "match": {
+       "prompt": "parity autocompact turns-tui",
+       "step": 1,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo b"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s02",
+      "match": {
+       "prompt": "parity autocompact turns-tui",
+       "step": 2,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done one."
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s03",
+      "match": {
+       "prompt": "parity autocompact turns-tui",
+       "step": 3,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo c"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s04",
+      "match": {
+       "prompt": "parity autocompact turns-tui",
+       "step": 4,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo d"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s05",
+      "match": {
+       "prompt": "parity autocompact turns-tui",
+       "step": 5,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo e"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s06",
+      "match": {
+       "prompt": "parity autocompact turns-tui",
+       "step": 6,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo f"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s07",
+      "match": {
+       "prompt": "parity autocompact turns-tui",
+       "step": 7,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done two."
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "s08",
+      "match": {
+       "prompt": "parity autocompact turns-tui",
+       "step": 8,
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done three."
+        }
+       ],
+       "input_tokens": 168000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "refill",
+   "prompt": "parity autocompact refill: go",
+   "args": [
+    "--allowedTools",
+    "Bash,Read",
+    "--model",
+    "claude-sonnet-4-6"
+   ],
+   "modes": [
+    "sdk"
+   ],
+   "settings": {
+    "attribution": {
+     "commit": "",
+     "pr": ""
+    }
+   },
+   "sdk": [
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity autocompact refill: go"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555550"
+     }
+    },
+    {
+     "wait": "\"result\":\"Done one",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "say two"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555551"
+     }
+    },
+    {
+     "wait": "\"result\":\"",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ],
+   "script": {
+    "rules": [
+     {
+      "name": "summary",
+      "match": {
+       "last": "TEXT ONLY"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "<analysis>Short.</analysis>\n<summary>Parity summary of the conversation.</summary>"
+        }
+       ]
+      }
+     },
+     {
+      "name": "l00",
+      "match": {
+       "last": "QQC1\n",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done two."
+        }
+       ],
+       "input_tokens": 100
+      }
+     },
+     {
+      "name": "l01",
+      "match": {
+       "last": "QQB1\n",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo QQC1"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "l02",
+      "match": {
+       "last": "QQA1\n",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo QQB1"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "l03",
+      "match": {
+       "last": "say two",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "tool_use",
+         "name": "Bash",
+         "input": {
+          "command": "echo QQA1"
+         }
+        }
+       ],
+       "input_tokens": 168000
+      }
+     },
+     {
+      "name": "l04",
+      "match": {
+       "last": "parity autocompact refill: go",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done one."
+        }
+       ],
+       "input_tokens": 100
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "refused",
+   "prompt": "parity autocompact refused: go",
+   "args": [
+    "--allowedTools",
+    "Bash,Read",
+    "--model",
+    "claude-sonnet-4-6"
+   ],
+   "modes": [
+    "sdk"
+   ],
+   "settings": {
+    "attribution": {
+     "commit": "",
+     "pr": ""
+    }
+   },
+   "sdk": [
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity autocompact refused: go"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555550"
+     }
+    },
+    {
+     "wait": "\"result\":\"Done one",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "say two"
+      },
+      "parent_tool_use_id": null,
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555551"
+     }
+    },
+    {
+     "wait": "\"result\":\"Done two",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ],
+   "script": {
+    "rules": [
+     {
+      "name": "summary",
+      "match": {
+       "last": "TEXT ONLY"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "<analysis>Short.</analysis>\n<summary>Parity summary of the conversation.</summary>"
+        }
+       ]
+      }
+     },
+     {
+      "name": "refuse",
+      "times": 1,
+      "match": {
+       "last": "say two",
+       "tools": true
+      },
+      "reply": {
+       "status": 400,
+       "error_type": "invalid_request_error",
+       "message": "prompt is too long: 210000 tokens > 200000 maximum"
+      }
+     },
+     {
+      "name": "l00",
+      "match": {
+       "last": "say two",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done two."
+        }
+       ],
+       "input_tokens": 100
+      }
+     },
+     {
+      "name": "l01",
+      "match": {
+       "last": "parity autocompact refused: go",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done one."
+        }
+       ],
+       "input_tokens": 100
+      }
+     }
+    ]
+   }
   }
  ]
 }

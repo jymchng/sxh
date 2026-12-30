@@ -28,7 +28,9 @@ func claudeEnv(t *testing.T) *env {
 
 // COMPACT-29 (Claude Code 2.1.358, live): an automatic compaction whose
 // summary request is answered without text fails, and the request it
-// was made for is sent all the same: the turn goes on.
+// was made for is sent all the same: the turn goes on. Before a turn's
+// first call two summary requests are one attempt: the first reads the
+// kept round too, the second does not (COMPACT-31).
 func TestL3FailedAutoCompactionSendsTheRequest(t *testing.T) {
 	e := claudeEnv(t)
 	f := e.d.Fake()
@@ -36,16 +38,21 @@ func TestL3FailedAutoCompactionSendsTheRequest(t *testing.T) {
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 180000}},
 		fake.TextStep{Chunks: []string{"second answer"}, Usage: providers.Usage{InputTokens: 368000}},
 		fake.TextStep{Chunks: []string{""}, Usage: providers.Usage{InputTokens: 368000, OutputTokens: 1}}, // the summary: no text
+		fake.TextStep{Chunks: []string{""}, Usage: providers.Usage{InputTokens: 368000, OutputTokens: 1}}, // nor without the kept round
 		fake.TextStep{Chunks: []string{"third answer"}},
 	)
 	e.run(t, "first question")
 	e.run(t, "second question")
 	e.run(t, "third question")
 	reqs := f.Requests()
-	if len(reqs) != 4 || !strings.Contains(requestText(reqs[2]), history.ForkSummaryMarker) {
-		t.Fatalf("requests = %d, the third is not the summary request", len(reqs))
+	if len(reqs) != 5 || !strings.Contains(requestText(reqs[2]), history.ForkSummaryMarker) || !strings.Contains(requestText(reqs[3]), history.ForkSummaryMarker) {
+		t.Fatalf("requests = %d, the third and fourth are not the summary requests", len(reqs))
 	}
-	if after := requestText(reqs[3]); !hasLine(after, "first question") || !hasLine(after, "third question") {
+	if first, second := requestText(reqs[2]), requestText(reqs[3]); !hasLine(first, "second answer") || hasLine(first, "third question") ||
+		!hasLine(second, "second question") || hasLine(second, "second answer") {
+		t.Fatalf("summary requests:\n%s\n---\n%s", first, second)
+	}
+	if after := requestText(reqs[4]); !hasLine(after, "first question") || !hasLine(after, "third question") {
 		t.Fatalf("the request after the failed compaction:\n%s", after)
 	}
 	if c := e.compacted(t); len(c) != 0 {
@@ -63,13 +70,14 @@ func TestL3FailedAutoCompactionAtTheBlockingLimit(t *testing.T) {
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 180000}},
 		fake.TextStep{Chunks: []string{"second answer"}, Usage: providers.Usage{InputTokens: 990000}},
 		fake.TextStep{Chunks: []string{""}, Usage: providers.Usage{InputTokens: 990000, OutputTokens: 1}},
+		fake.TextStep{Chunks: []string{""}, Usage: providers.Usage{InputTokens: 990000, OutputTokens: 1}},
 		fake.TextStep{Chunks: []string{"never sent"}},
 	)
 	e.run(t, "first question")
 	e.run(t, "second question")
 	id := e.submit(t, "third question")
 	e.wait(t, id, "FAILED")
-	if n := len(f.Requests()); n != 3 {
+	if n := len(f.Requests()); n != 4 {
 		t.Fatalf("requests = %d: the blocked request was sent", n)
 	}
 	tr, err := e.d.App.TurnGet(context.Background(), e.sid, id)
@@ -109,7 +117,10 @@ func TestL3WholeConversationCompactedAtTheBlockingLimit(t *testing.T) {
 // request refused as too long is made again without the newer half of
 // the model's rounds, whatever gap the refusal names: two of four
 // leave it, then one of two (requests of 9, 5 and 3 messages); after
-// three requests the compaction has failed and the turn goes on.
+// three requests the compaction has failed and the turn goes on. Before
+// a turn's first call the request that reads the kept round too comes
+// first and is not one of the three (probe g7 of 2026-12-30: 11, 9, 5
+// and 3 messages).
 func TestL3SummaryTooLongReadsTheOlderHalf(t *testing.T) {
 	e := claudeEnv(t)
 	f := e.d.Fake()
@@ -123,7 +134,7 @@ func TestL3SummaryTooLongReadsTheOlderHalf(t *testing.T) {
 		fake.TextStep{Chunks: []string{"answer three"}, Usage: small},
 		fake.TextStep{Chunks: []string{"answer four"}, Usage: small},
 		fake.TextStep{Chunks: []string{"answer five"}, Usage: providers.Usage{InputTokens: 368000}},
-		fake.ErrorStep{Err: tooLong}, fake.ErrorStep{Err: tooLong}, fake.ErrorStep{Err: tooLong},
+		fake.ErrorStep{Err: tooLong}, fake.ErrorStep{Err: tooLong}, fake.ErrorStep{Err: tooLong}, fake.ErrorStep{Err: tooLong},
 		fake.TextStep{Chunks: []string{"answer six"}},
 	)
 	for _, q := range []string{"question one", "question two", "question three", "question four", "question five", "question six"} {
@@ -135,10 +146,14 @@ func TestL3SummaryTooLongReadsTheOlderHalf(t *testing.T) {
 			sums = append(sums, text)
 		}
 	}
-	if len(sums) != 3 {
-		t.Fatalf("%d summary requests, want 3", len(sums))
+	if len(sums) != 4 {
+		t.Fatalf("%d summary requests, want 4", len(sums))
 	}
-	// The first reads the four rounds before the kept one.
+	if !hasLine(sums[0], "answer five") || hasLine(sums[0], "question six") {
+		t.Errorf("the first summary request reads the kept round and not the new prompt:\n%s", sums[0])
+	}
+	sums = sums[1:]
+	// The next reads the four rounds before the kept one.
 	for i, last := range []string{"question five", "question three", "question two"} {
 		after := map[string]string{"question five": "answer five", "question three": "answer three", "question two": "answer two"}[last]
 		if !hasLine(sums[i], "question one") || !hasLine(sums[i], last) || hasLine(sums[i], after) {

@@ -195,8 +195,9 @@ func noSummary(msg string) bool { return strings.Contains(msg, "empty summary") 
 // view, after a /compact as after an automatic compaction (the /compact
 // record's `Compacted (ctrl+o to see full summary)` is the only row),
 // and in the detailed view (ctrl+o) `● Compact summary` with the text
-// the model is given under `⎿`: the preamble, the summary and, when
-// messages from before follow it, the note that they do. sxh drew
+// the model is given under `⎿`: the preamble, the summary, the
+// transcript file, what the summary leaves out, the sentence to resume
+// and, when messages from before follow it, the note that they do. sxh drew
 // `✻ Conversation compacted (ctrl+o for the summary)` in both.
 func renderCompaction(it *state.Item, c transcript.RenderCtx) []string {
 	if !c.O.Detailed {
@@ -207,6 +208,19 @@ func renderCompaction(it *state.Item, c transcript.RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
 	out := []string{th.Render(theme.Text, g.Bullet+" ") + th.Spec(theme.Text).Merge(theme.Spec{Bold: true}).Render("Compact summary")}
 	text := compactSummaryPreamble + "\n\n" + compactSummaryBody(cc.Summary)
+	if cc.TranscriptPath != "" {
+		text += compactSummaryTranscript + cc.TranscriptPath
+	}
+	if cc.Truncated {
+		text += compactSummaryTruncated
+		if cc.TranscriptPath != "" {
+			text += " (the full transcript mentioned above still has it)"
+		}
+		text += ". If the task turns out to depend on something from that part, say so plainly rather than guessing at it."
+	}
+	if cc.Automatic && !cc.NoResume && cc.Trigger != "idle" {
+		text += "\n" + compactSummaryResume
+	}
 	if cc.Kept {
 		text += "\n\n" + compactSummaryKept
 	}
@@ -226,8 +240,11 @@ func renderCompaction(it *state.Item, c transcript.RenderCtx) []string {
 // Claude Code's texts around a compaction summary, as the model reads
 // them (internal/history/view.go summaryPreamble, summaryKept).
 const (
-	compactSummaryPreamble = "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation."
-	compactSummaryKept     = "The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
+	compactSummaryPreamble   = "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation."
+	compactSummaryTranscript = "\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: "
+	compactSummaryTruncated  = "\n\nNote: part of the earlier conversation was too large to include and is NOT covered by this summary"
+	compactSummaryResume     = "Continue the conversation from where it left off without asking the user any further questions. Resume directly \u2014 do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened."
+	compactSummaryKept       = "The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
 )
 
 var (

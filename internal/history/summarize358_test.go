@@ -18,15 +18,33 @@ func TestSecondSummaryRequestAsClaudeCode358(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := string(raw)
-	got := summaryGuideFor("", true)
+	got := summaryGuideFor("", true, true)
 	if !strings.HasSuffix(want, got) {
 		t.Fatalf("the request does not end with the guide:\n%s", got)
 	}
 	if lead := strings.TrimSuffix(want, got); len(lead) > 80 {
 		t.Fatalf("the guide is missing its start: %q", lead)
 	}
-	if strings.Contains(summaryGuideFor("", false), summaryThisRequest) {
+	if strings.Contains(summaryGuideFor("", false, false), summaryThisRequest) {
 		t.Fatal("the first summary request has the passages of the second")
+	}
+	// An automatic compaction (live 2.1.358, probes a3, c1 and e1 of
+	// 2026-12-30): the passage on the request itself is in the request
+	// that reads the kept round too, with or without an earlier summary
+	// (551 characters more); the request without that round has the
+	// passage on an earlier summary alone.
+	plain := guideFor(SummaryRequest{Auto: true})
+	whole := guideFor(SummaryRequest{Auto: true, Whole: true})
+	if len(whole)-len(plain) != 551 || !strings.Contains(whole, summaryThisRequest) || strings.Contains(whole, summaryEarlierListed) {
+		t.Errorf("whole request: %d characters more", len(whole)-len(plain))
+	}
+	earlier := []providers.Message{{Role: providers.RoleUser, Blocks: []providers.ContentBlock{providers.TextBlock{Text: summaryPreamble + " x"}}}}
+	kept := guideFor(SummaryRequest{Auto: true, Messages: earlier})
+	if len(kept)-len(plain) != 890 || strings.Contains(kept, summaryThisRequest) || !strings.Contains(kept, summaryEarlierListed) {
+		t.Errorf("request after an earlier summary: %d characters more", len(kept)-len(plain))
+	}
+	if got := guideFor(SummaryRequest{Messages: earlier}); got != summaryGuideFor("", true, true) {
+		t.Error("a second /compact lost a passage")
 	}
 }
 

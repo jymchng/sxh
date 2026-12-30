@@ -1,6 +1,8 @@
 package transcript
 
 import (
+	"encoding/json"
+	"slices"
 	"sort"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -421,10 +423,16 @@ func (m *Model) isOpen(b *block) bool {
 
 // view sets the visible block list: m.all, or the focus view's blocks.
 func (m *Model) view() {
-	if !m.focus {
-		m.blocks = m.all
-	} else {
-		m.blocks = m.focusBlocks(m.all)
+	blocks := m.all
+	switch {
+	case m.focus:
+		blocks = m.focusBlocks(m.all)
+	case m.detailed:
+		blocks = summariesInPlace(m.all)
+	}
+	moved := m.focus || len(blocks) > 0 && &blocks[0] != &m.all[0]
+	m.blocks = blocks
+	if moved {
 		clear(m.index)
 		m.open = m.open[:0]
 		for i := range m.blocks {
@@ -443,6 +451,93 @@ func (m *Model) view() {
 			}
 		}
 	}
+}
+
+// summariesInPlace is all with the summary of each automatic compaction
+// that kept messages before the first of them, where Claude Code draws it
+// (2.1.358, live, probes dt2, dt3 and rf9 of 2026-12-30); the item is
+// stored after them. Only the detailed view draws summaries. Without one
+// to move it is all itself.
+func summariesInPlace(all []block) []block {
+	out := all
+	var cuts []groupCut
+	for i := range all {
+		it := all[i].item
+		if all[i].kind != blockItem || it == nil || it.Type != itemCompaction {
+			continue
+		}
+		var c state.CompactionContent
+		if json.Unmarshal(it.Content, &c) != nil || !c.Automatic || !c.Kept || c.ThroughSeq <= 0 {
+			continue
+		}
+		// Earlier moves keep what stands from i on where it is.
+		at, split, cut := i, 0, 0
+		for j := i - 1; j >= 0; j-- {
+			first := firstItem(&out[j])
+			if first == nil || first.Seq <= 0 {
+				continue // a turn's closing row, a local notice
+			}
+			if first.Seq <= c.ThroughSeq || first.Type == itemCompaction {
+				split, cut = j, keptMember(&out[j], c.ThroughSeq)
+				break
+			}
+			at = j
+		}
+		if at == i && cut == 0 {
+			continue
+		}
+		if &out[0] == &all[0] {
+			out = append([]block(nil), all...)
+		}
+		b := out[i]
+		copy(out[at+1:i+1], out[at:i])
+		out[at] = b
+		if cut > 0 {
+			cuts = append(cuts, groupCut{split, cut})
+		}
+	}
+	// A group with calls on both sides of a summary is drawn as two: the
+	// summary stands right behind it.
+	for k := len(cuts) - 1; k >= 0; k-- {
+		at := cuts[k].at
+		g, rest := out[at], out[at]
+		g.members, rest.members = g.members[:cuts[k].n:cuts[k].n], g.members[cuts[k].n:]
+		rest.key = "kept:" + rest.members[0].key
+		out[at] = g
+		out = slices.Insert(out, at+2, rest)
+	}
+	return out
+}
+
+// groupCut is where a group is cut in two: the block and how many
+// members stay before the summary.
+type groupCut struct{ at, n int }
+
+// keptMember is the number of a group's members that come before the
+// messages a compaction kept (0: none follow them).
+func keptMember(b *block, through int64) int {
+	for i := range b.members {
+		if it := firstItem(&b.members[i]); i > 0 && it != nil && it.Seq > through {
+			return i
+		}
+	}
+	return 0
+}
+
+// itemCompaction is the item type of a compaction summary.
+const itemCompaction = "compaction"
+
+// firstItem is the first item a block draws.
+func firstItem(b *block) *state.Item {
+	switch {
+	case b.item != nil:
+		return b.item
+	case len(b.members) > 0:
+		return firstItem(&b.members[0])
+	case len(b.focus) > 0:
+		return b.focus[0]
+	}
+	return nil
 }
 
 // derive returns the blocks of items[from:], with the live stream at the

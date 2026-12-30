@@ -353,12 +353,24 @@ func (m *requestMetaModule) provenance(sess *session.Session, msgs []providers.M
 // (history.ForkSummaryMarker).
 const summaryPromptHead = "CRITICAL: Respond with TEXT ONLY. Do NOT call any tools."
 
-// humanReply is the id of the note that the current prompt answers an
-// answer of the model: a prompt the user typed after a turn that ended
-// (Claude Code 2.1.354, live, yinstr.tui; not after one that was
-// stopped). "" without one.
-func humanReply(msgs []providers.Message) string {
-	id, ended := "", false
+// humanReplies are the notes that a prompt answers an answer of the
+// model, one for each user message whose prompt the user typed after a
+// turn that ended, in order (Claude Code 2.1.354, live, yinstr.tui; not
+// after a turn that was stopped). The summary request of a compaction
+// has none.
+//
+// Claude Code 2.1.358 (live, 2026-12-30, the terminal in auto mode):
+// five prompts gave lists of 0, 1, 2, 3 and 4 notes, the earlier ids
+// unchanged; with the third turn stopped before its answer, the message
+// of the third and fourth prompt has one note, of another id than the
+// third prompt's alone; the summary requests of parity run
+// autocompact/turns-tui have no list.
+func humanReplies(msgs []providers.Message, summary bool) []reminderSource {
+	if summary {
+		return nil
+	}
+	var out []reminderSource
+	ended := false
 	for _, m := range msgs {
 		if m.Role == providers.RoleAssistant {
 			ended = len(m.ToolUses()) == 0
@@ -367,6 +379,7 @@ func humanReply(msgs []providers.Message) string {
 		if m.Role != providers.RoleUser {
 			continue
 		}
+		reply, texts := false, []string{}
 		for _, b := range m.Blocks {
 			tb, ok := b.(providers.TextBlock)
 			if !ok {
@@ -379,13 +392,15 @@ func humanReply(msgs []providers.Message) string {
 			if !typed || to != 0 {
 				continue
 			}
-			if id = ""; ended {
-				id = textID("human_reply\n" + text)
-			}
+			texts = append(texts, text)
+			reply = reply || ended
 			ended = false
 		}
+		if reply {
+			out = append(out, reminderSource{ID: textID("human_reply\n" + strings.Join(texts, "\n")), Provenance: "human_reply"})
+		}
 	}
-	return id
+	return out
 }
 
 // instructionsHead opens the user context's CLAUDE.md block.
@@ -526,8 +541,8 @@ func (m *requestMetaModule) classifierContext(ctx context.Context, sess *session
 		}
 		c.UserIdentity = &id
 	}
-	if id := humanReply(msgs); id != "" && c.TextProvenance.Unknown == "" {
-		c.SystemReminders = []reminderSource{{ID: id, Provenance: "human_reply"}}
+	if c.TextProvenance.Unknown == "" {
+		c.SystemReminders = humanReplies(msgs, summary)
 	}
 	c.GitState = gitState(ctx, sess.WorkspacePath)
 	c.Truncated = truncated

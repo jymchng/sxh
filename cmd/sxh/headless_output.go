@@ -693,7 +693,11 @@ func (r headlessRun) apiErrorMessage(t *state.Turn, text string, status json.Raw
 			msg["api_error"] = "prompt_too_long"
 		}
 	}
-	if t.Metadata["error_api"] == "prompt_too_long" {
+	if _, failure, ok := strings.Cut(text, " · automatic compaction failed: "); ok && t.Metadata["error_api"] == "prompt_too_long" {
+		// So does one the provider refused and whose compaction failed
+		// (Claude Code 2.1.358, live, probe rf2 of 2026-12-30).
+		msg["api_error_params"] = map[string]any{"context_full": "compaction_failed", "compaction_error": failure}
+	} else if t.Metadata["error_api"] == "prompt_too_long" {
 		// Claude Code 2.1.353 (capture cc-2.1.353/long-message): a
 		// single exchange that cannot be compacted says so in
 		// api_error_params; any other too long request in api_error.

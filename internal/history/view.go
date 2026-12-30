@@ -98,6 +98,18 @@ type Compaction struct {
 	// the hook built. What it left out stays out, on resume too.
 	Replaced bool                         `json:"replaced,omitempty"`
 	Messages []application.CompactMessage `json:"messages,omitempty"`
+
+	// Truncated: the summary request left the starting prompt out
+	// (truncatedStart), so the summary does not cover it; the model is
+	// told so (summaryTruncated).
+	Truncated bool `json:"truncated,omitempty"`
+
+	// first is what the first summary request reads when that is more
+	// than what is replaced (compactPlan.first); not stored.
+	first []conversation.Item
+	// truncateStart leaves the starting prompt out of the summary
+	// request (truncatedStart); not stored.
+	truncateStart bool
 }
 
 // DecodeCompaction reads a compaction item.
@@ -233,7 +245,14 @@ const (
 	summaryPreamble   = "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation."
 	summaryResume     = "Continue the conversation from where it left off without asking the user any further questions. Resume directly \u2014 do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened."
 	summaryTranscript = "\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: "
-	summaryKept       = "The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
+	// A summary that does not cover the starting prompt says so; the
+	// words in parentheses only with a transcript file (Claude Code
+	// 2.1.358, live, probes x1t and kor, parity run autocompact/refused;
+	// without them: bundle string).
+	summaryTruncated     = "\n\nNote: part of the earlier conversation was too large to include and is NOT covered by this summary"
+	summaryTruncatedFull = " (the full transcript mentioned above still has it)"
+	summaryTruncatedTail = ". If the task turns out to depend on something from that part, say so plainly rather than guessing at it."
+	summaryKept          = "The messages after this summary are the most recent messages from before compaction, kept verbatim. The summary was written without seeing them, so something it says has not happened yet may already have happened in them."
 )
 
 // Resumes reports a compaction whose summary tells Claude to pick up
@@ -257,6 +276,13 @@ func SummaryText(c Compaction) string {
 		FormatSummary(c.Summary)
 	if c.TranscriptPath != "" {
 		t += summaryTranscript + c.TranscriptPath
+	}
+	if c.Truncated {
+		t += summaryTruncated
+		if c.TranscriptPath != "" {
+			t += summaryTruncatedFull
+		}
+		t += summaryTruncatedTail
 	}
 	t += "\n"
 	if c.Resumes() {

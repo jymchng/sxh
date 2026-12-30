@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
 )
@@ -58,5 +59,49 @@ func TestCompactionRows(t *testing.T) {
 	}
 	if g, a := strings.Index(scr, raised), strings.Index(scr, "● all five ran"); g > a {
 		t.Fatalf("the rows stand before the answer:\n%s", scr)
+	}
+}
+
+// OWN-122: a daemon that stores the failure without its count of
+// failures in a row ("failures"): the terminal counts them itself, so
+// that giving up is told there too. An event read back again counts
+// once, another turn's failures and those before a compaction that
+// worked do not.
+func TestCompactionRowsWithoutTheCount(t *testing.T) {
+	f := contextFixture(t)
+	f.emit(f.ev("turn.started", map[string]any{"turn_id": "turn-9"}))
+	failed := func(turn string) state.Event {
+		f.clock.Advance(time.Second)
+		p := map[string]any{"session_id": "ses-1", "turn_id": turn, "automatic": true, "phase": "failed",
+			"error": "history: the model returned an empty summary", "error_code": "summarization produced empty response"}
+		ev := f.ev("session.compaction_failed", p)
+		f.emit(ev)
+		p["stored"] = true
+		f.emit(f.eph("session.compacting", p))
+		return ev
+	}
+	const row = "∷ Could not compact · summarization produced empty response"
+	// A refused request's failure has no count from any daemon.
+	for range 3 {
+		f.emit(f.ev("session.compaction_failed", map[string]any{"session_id": "ses-1", "turn_id": "turn-9", "automatic": true, "phase": "failed",
+			"reactive": true, "error": "exhausted", "error_code": "exhausted"}))
+	}
+	failed("turn-8")
+	failed("turn-9")
+	again := failed("turn-9")
+	f.emit(again)
+	f.lacks("Could not compact")
+	f.clock.Advance(time.Second)
+	ok := f.ev("message.created", map[string]any{"item_id": "cp", "turn_id": "turn-9", "type": "compaction"})
+	ok.Item = item("cp", "turn-9", "compaction", 150, map[string]any{"summary": "s", "automatic": true})
+	ok.Item.CreatedAt = f.clock.Now()
+	f.emit(ok)
+	failed("turn-9")
+	failed("turn-9")
+	f.lacks("Could not compact")
+	failed("turn-9")
+	f.mustContain(row)
+	if n := strings.Count(f.screen(), "Could not compact"); n != 1 {
+		t.Fatalf("%d rows", n)
 	}
 }

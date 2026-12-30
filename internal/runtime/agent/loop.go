@@ -296,6 +296,9 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 	// reactiveAt is the iteration whose call was made room for after the
 	// provider refused it as too long (one reactive compaction a call).
 	reactiveAt := 0
+	// compactedAt is the iteration that starts again after such a
+	// compaction: what is told again is read back from storage.
+	compactedAt := 0
 	reactiveCount := 0
 	refusals := 0    // responses of this turn the safeguards stopped (refusal.go)
 	mediaStrips := 0 // media removals of this turn (mediastrip.go)
@@ -421,7 +424,8 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			// step5/first-400 and first-403).
 			req.MaxTokens = providers.FallbackMaxTokens(settings.Model, req.Model, req.MaxTokens)
 		}
-		reloaded := false
+		reloaded := compactedAt == iteration && announced[afterCompactionKey] != ""
+		compactedAt = 0
 		if cs.ReloadHistory {
 			// The durable history changed under the turn (compaction):
 			// rebuild the running list from storage. Injected input is
@@ -440,8 +444,7 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 			return fail(fmt.Errorf("agent: notices: %w", err))
 		}
 		if reloaded && len(notices) > 0 {
-			// Told again after a compaction in the middle of the turn:
-			// the stored notices are read back, which puts the date
+			// Told again after a compaction: the stored notices are read back, which puts the date
 			// behind the summary (dateAfterCompaction), as every later
 			// request of the session will have it.
 			if messages, announced, err = l.loadView(ctx, tr.SessionID); err != nil {
@@ -541,12 +544,15 @@ func (l *Loop) Run(ctx context.Context, tr TurnRequest) (final string, err error
 				if messages, announced, err = l.loadView(ctx, tr.SessionID); err != nil {
 					return fail(err)
 				}
+				compactedAt = iteration
 				iteration--
 				continue
 			}
 			if tl, tooLong := providers.PromptTooLong(err); tooLong {
 				// Claude Code 2.1.346 says why the refusal stands.
 				switch {
+				case cs.TooLongFailure != "":
+					err = providers.WithErrorText(err, cs.TooLongFailure)
 				case reactiveAt == iteration && reactiveCount > 0:
 					err = providers.WithErrorText(err, TooLongAfterCompactionText(tl))
 				case cs.TooLongSingleExchange:

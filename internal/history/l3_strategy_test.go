@@ -57,9 +57,11 @@ func knownWindow(window int) func(*config.Config) {
 }
 
 // An enforced threshold reached in the middle of a turn: every round but
-// the last is summarized; the summary request reads them only (Claude
-// Code 2.1.358; up to 2.1.354 the last round too); the last round (the tool call and its
-// result) stays verbatim (COMPACT-08, COMPACT-09).
+// the last is summarized; the last round (the tool call and its result)
+// stays verbatim (COMPACT-08, COMPACT-09). Before the second call of a
+// turn the summary request reads the last round all the same, before a
+// later one it does not (Claude Code 2.1.358, probes a4 to a6 of
+// 2026-12-30; TestL3FirstSummaryRequestOfAnAttempt).
 func TestL3ThresholdKeepsLastRound(t *testing.T) {
 	e := setup(t, daemontest.Options{Configure: func(c *config.Config) {
 		c.History.DefaultContextWindow = 80000
@@ -85,9 +87,7 @@ func TestL3ThresholdKeepsLastRound(t *testing.T) {
 		t.Fatalf("requests = %d", len(reqs))
 	}
 	sum := requestText(reqs[2])
-	if !strings.Contains(reqs[2].System, "You are sxh") || !strings.Contains(sum, history.ForkSummaryMarker) || !hasLine(sum, "second question") || strings.Contains(sum, "NOTES-CONTENT") {
-		// Claude Code 2.1.358: the summary is written without the kept
-		// round (the Read call and its result).
+	if !strings.Contains(reqs[2].System, "You are sxh") || !strings.Contains(sum, history.ForkSummaryMarker) || !hasLine(sum, "second question") || !strings.Contains(sum, "NOTES-CONTENT") {
 		t.Fatalf("summary request:\n%s", sum)
 	}
 	after := requestText(reqs[3])
@@ -203,6 +203,7 @@ func TestL3RapidRefillNotice(t *testing.T) {
 	f := e.d.Fake()
 	big := providers.Usage{InputTokens: 20000}
 	f.SetSteps(
+		fake.TextStep{Chunks: []string{"opening answer"}, Usage: providers.Usage{InputTokens: 1000}},
 		fake.TextStep{Chunks: []string{"first answer"}, Usage: big},
 		fake.TextStep{Chunks: []string{"<summary>S0</summary>"}},
 		fake.ToolCallStep{CallID: "e1", Tool: "Bash", Args: json.RawMessage(`{"command":"echo one"}`), Usage: big},
@@ -211,6 +212,7 @@ func TestL3RapidRefillNotice(t *testing.T) {
 		fake.TextStep{Chunks: []string{"<summary>S2</summary>"}},
 		fake.TextStep{Chunks: []string{"done"}},
 	)
+	e.run(t, "opening question")
 	e.run(t, "first question")
 	e.run(t, "second question")
 	reqs := f.Requests()
@@ -220,9 +222,10 @@ func TestL3RapidRefillNotice(t *testing.T) {
 			plain = append(plain, txt)
 		}
 	}
-	if len(plain) != 4 {
+	if len(plain) != 5 {
 		t.Fatalf("%d model calls, %d in all", len(plain), len(reqs))
 	}
+	plain = plain[1:]
 	// The second turn's first call follows a compaction made just
 	// before its prompt: no instruction to carry on.
 	if !strings.Contains(plain[1], "S0") || strings.Contains(plain[1], "Continue the conversation from where it left off") || strings.Contains(plain[1], history.RefillNotice) {
@@ -267,7 +270,10 @@ func TestL3ReactiveCompaction(t *testing.T) {
 	}
 	e.run(t, "second question")
 	// The refused call, then the summary request (a fork of the
-	// conversation reading the oldest round), then the call again.
+	// conversation), then the call again. One round came before the
+	// prompt: all of it is summarized and the prompt alone kept, and the
+	// request has Claude Code's words in place of the starting prompt
+	// (2.1.358, live, probes x2, x2h and kor of 2026-12-30).
 	var sum, retry providers.Request
 	reqs := f.Requests()
 	for i, r := range reqs {
@@ -278,10 +284,11 @@ func TestL3ReactiveCompaction(t *testing.T) {
 			}
 		}
 	}
-	if text := requestText(sum); !strings.Contains(sum.System, "You are sxh") || !hasLine(text, "first question") || hasLine(text, "second question") {
+	if text := requestText(sum); !strings.Contains(sum.System, "You are sxh") || hasLine(text, "first question") || !hasLine(text, "[earlier conversation truncated for compaction retry]") ||
+		!hasLine(text, "first answer") || hasLine(text, "second question") {
 		t.Fatalf("summary request (system %.40q):\n%s", sum.System, text)
 	}
-	if text := requestText(retry); hasLine(text, "first question") || !strings.Contains(text, "REACTIVE-SUMMARY") || !hasLine(text, "first answer") || !hasLine(text, "second question") {
+	if text := requestText(retry); hasLine(text, "first question") || !strings.Contains(text, "REACTIVE-SUMMARY") || hasLine(text, "first answer") || !hasLine(text, "second question") {
 		t.Fatalf("request sent again:\n%s", text)
 	}
 	c := e.compacted(t)

@@ -80,7 +80,7 @@ func TestCoarseTokens(t *testing.T) {
 	text := func(role providers.Role, n int) providers.Message {
 		return providers.Message{Role: role, Blocks: []providers.ContentBlock{providers.TextBlock{Text: strings.Repeat("x", n)}}}
 	}
-	// pre_tokens 159480 less the usage of 140010: a 77790-byte result
+	// pre_tokens 159480 less the usage of 140010: a 77790-character result
 	// and the tokens-left reminder (49 bytes, 86 with its tags).
 	after := []providers.Message{
 		{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{Content: strings.Repeat("r", 77790)}}},
@@ -88,6 +88,12 @@ func TestCoarseTokens(t *testing.T) {
 	}
 	if got := coarseTokens(after); got != 159480-140010 {
 		t.Errorf("after the response: %d, want %d", got, 159480-140010)
+	}
+	// Characters count, not bytes (probes nc1 to nc4 of 2026-12-30).
+	for s, want := range map[string]int64{strings.Repeat("é", 8000): 2000, strings.Repeat("😀", 1000): 500} {
+		if got := coarseTokens([]providers.Message{{Role: providers.RoleTool, Blocks: []providers.ContentBlock{providers.ToolResultBlock{Content: s}}}}); got != want {
+			t.Errorf("%.4s: %d, want %d", s, got, want)
+		}
 	}
 	// post_tokens 2704: the listings, the environment and the model as
 	// reminders and the summary.

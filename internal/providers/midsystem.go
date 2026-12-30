@@ -133,11 +133,17 @@ const SystemSeparator = "\n\n"
 //   - after tool results, they, and a <system-reminder> text that
 //     follows the results (the total tokens reminder), are added to the
 //     text of the last result, each after a blank line;
-//   - elsewhere they make a user message.
+//   - elsewhere they make a user message;
+//   - after a compaction the summary, the command's record and the
+//     prompt are one message, so what is told again stands before the
+//     summary, the date last; after an automatic compaction the date
+//     comes first instead (it opens the summary's message when messages
+//     were kept) and the tokens left before the listings (2.1.358, live,
+//     claude-sonnet-4-6, probes ksw, ksk, ksr and ksc of 2026-12-30).
 //
 // msgs is not modified.
 func LegacyReminders(msgs []Message) []Message {
-	msgs = sinkNested(orderNotes(msgs))
+	msgs = endSummaries(sinkNested(orderNotes(msgs)))
 	out := make([]Message, 0, len(msgs))
 	// lastResult returns the index in out of the message whose last
 	// block is a plain tool result, or -1.
@@ -172,6 +178,9 @@ func LegacyReminders(msgs []Message) []Message {
 		m.Blocks[len(m.Blocks)-1] = tr
 		out[n] = m
 	}
+	// dated: the date stands alone behind the summary of an automatic
+	// compaction, and what else it tells again has not come yet.
+	dated := false
 	for _, m := range msgs {
 		if m.Role == RoleUser && allReminders(m.Blocks) {
 			if n := lastResult(); n >= 0 {
@@ -205,6 +214,17 @@ func LegacyReminders(msgs []Message) []Message {
 			blocks = append(blocks, TextBlock{Text: r})
 		}
 		if n := len(out) - 1; n >= 0 && out[n].Role == RoleUser {
+			var first []ContentBlock // the date of an automatic compaction
+			if out = joinSummary(out); dated {
+				blocks, first = tokensFirst(blocks), nil
+				n = len(out) - 1
+				if b := out[n].Blocks; startsSummary(b) && isDate(b[0]) {
+					first, out[n].Blocks = b[:1:1], b[1:]
+				}
+				dated = false
+			} else if n = len(out) - 1; startsSummary(out[n].Blocks) && len(blocks) == 1 && isDate(blocks[0]) {
+				dated = true
+			}
 			prev := out[n]
 			at := 0
 			for at < len(prev.Blocks) && isReminder(prev.Blocks[at]) {
@@ -212,10 +232,15 @@ func LegacyReminders(msgs []Message) []Message {
 			}
 			// The user context goes between the notices and the date.
 			date := len(blocks)
-			if strings.HasPrefix(reminders[date-1], reminderHead+"Today's date is ") {
+			if isDate(blocks[date-1]) {
 				date--
 			}
-			nb := make([]ContentBlock, 0, len(prev.Blocks)+len(blocks))
+			nb := make([]ContentBlock, 0, len(first)+len(prev.Blocks)+len(blocks))
+			for _, b := range first {
+				tb := b.(TextBlock)
+				tb.Text = strings.TrimSuffix(tb.Text, "\n")
+				nb = append(nb, tb)
+			}
 			nb = append(nb, blocks[:date]...)
 			for _, b := range prev.Blocks[:at] {
 				tb := b.(TextBlock)
@@ -235,6 +260,101 @@ func LegacyReminders(msgs []Message) []Message {
 		out = append(out, Message{Role: RoleUser, Blocks: blocks})
 	}
 	return out
+}
+
+// summaryHead opens the summary of a compaction (internal/history).
+const summaryHead = "This session is being continued from a previous conversation that ran out of context."
+
+// startsSummary reports whether the first text of blocks that is no
+// reminder is a compaction's summary.
+func startsSummary(blocks []ContentBlock) bool {
+	for _, b := range blocks {
+		if !isReminder(b) {
+			tb, ok := b.(TextBlock)
+			return ok && strings.HasPrefix(tb.Text, summaryHead)
+		}
+	}
+	return false
+}
+
+// joinSummary joins the user messages at the end of msgs into one when
+// the first of them holds a compaction's summary.
+func joinSummary(msgs []Message) []Message {
+	i := len(msgs)
+	for i > 0 && msgs[i-1].Role == RoleUser {
+		i--
+	}
+	if i >= len(msgs)-1 || !startsSummary(msgs[i].Blocks) {
+		return msgs
+	}
+	m := msgs[i]
+	m.Blocks = nil
+	for _, u := range msgs[i:] {
+		m.Blocks = append(m.Blocks, u.Blocks...)
+	}
+	return append(msgs[:i], m)
+}
+
+// endSummaries ends a compaction's summary with a newline where the
+// next prompt's text follows it, in the same message or in the next user
+// message (they are sent as one): Claude Code 2.1.358, live, probes kor,
+// kow and parity run autocompact/refused (the summary that ends with the
+// note on the messages kept). msgs is not modified.
+func endSummaries(msgs []Message) []Message {
+	var out []Message
+	for i, m := range msgs {
+		if m.Role != RoleUser {
+			continue
+		}
+		for j, b := range m.Blocks {
+			tb, ok := b.(TextBlock)
+			if !ok || !strings.HasPrefix(tb.Text, summaryHead) {
+				continue
+			}
+			next := m.Blocks[j+1:]
+			for k := i + 1; len(next) == 0 && k < len(msgs) && (msgs[k].Role == RoleUser || msgs[k].Role == RoleSystem); k++ {
+				if msgs[k].Role == RoleUser {
+					next = msgs[k].Blocks
+				}
+			}
+			if len(next) == 0 || strings.HasSuffix(tb.Text, "\n") {
+				break
+			}
+			if _, text := next[0].(TextBlock); !text {
+				break
+			}
+			if out == nil {
+				out = append([]Message(nil), msgs...)
+			}
+			tb.Text += "\n"
+			m.Blocks = append([]ContentBlock(nil), m.Blocks...)
+			m.Blocks[j] = tb
+			out[i] = m
+			break
+		}
+	}
+	if out == nil {
+		return msgs
+	}
+	return out
+}
+
+// tokensFirst puts the tokens left before the other notices.
+func tokensFirst(blocks []ContentBlock) []ContentBlock {
+	var tokens, rest []ContentBlock
+	for _, b := range blocks {
+		if noteRank(b) == 2 {
+			tokens = append(tokens, b)
+		} else {
+			rest = append(rest, b)
+		}
+	}
+	return append(tokens, rest...)
+}
+
+func isDate(b ContentBlock) bool {
+	tb, ok := b.(TextBlock)
+	return ok && strings.HasPrefix(tb.Text, reminderHead+"Today's date is ")
 }
 
 // isReminder reports whether b is a <system-reminder> text block.
@@ -337,6 +457,34 @@ func DescribesSystemTurns(ctx context.Context, p Provider, model string) bool {
 // (claude-sonnet-4-5-20250929 -> claude-sonnet-4-5).
 func CanonicalClaude(model string) string { return canonicalClaude(model) }
 
+// dateToNotices moves the date that stands alone between a compaction's
+// summary and the prompt after it to the head of the system message
+// that follows the prompt: Claude Code 2.1.358 has "Today's date is …",
+// then the listings, in one system message there (live, probes kow and
+// kor of 2026-12-30). msgs is not modified.
+func dateToNotices(msgs []Message) []Message {
+	for i := 1; i < len(msgs)-1; i++ {
+		if msgs[i].Role != RoleSystem || len(msgs[i].Blocks) != 1 || msgs[i-1].Role != RoleUser || !startsSummary(msgs[i-1].Blocks) || msgs[i+1].Role != RoleUser ||
+			!strings.HasPrefix(strings.TrimPrefix(msgs[i].Text(), reminderHead), "Today's date is ") {
+			continue
+		}
+		at := i + 1
+		for at < len(msgs) && msgs[at].Role == RoleUser {
+			at++
+		}
+		if at == len(msgs) || msgs[at].Role != RoleSystem {
+			return msgs
+		}
+		out := append(make([]Message, 0, len(msgs)-1), msgs[:i]...)
+		out = append(out, msgs[i+1:]...)
+		m := out[at-1]
+		m.Blocks = append(append([]ContentBlock(nil), msgs[i].Blocks...), m.Blocks...)
+		out[at-1] = m
+		return out
+	}
+	return msgs
+}
+
 // PlaceSystemMessages keeps a RoleSystem message only where the
 // Anthropic API accepts it: right before an assistant message or at the
 // end of the conversation ("role 'system' must precede an 'assistant'
@@ -345,7 +493,7 @@ func CanonicalClaude(model string) string { return canonicalClaude(model) }
 // user prompt, becomes a system reminder: appended to the user message
 // before it, or else to the user message after it. msgs is not modified.
 func PlaceSystemMessages(msgs []Message) []Message {
-	msgs = sinkNested(hoistReminders(orderNotes(joinInterrupted(msgs))))
+	msgs = endSummaries(sinkNested(hoistReminders(orderNotes(joinInterrupted(dateToNotices(msgs))))))
 	misplaced := func(i int) bool {
 		for j := i + 1; j < len(msgs); j++ {
 			if msgs[j].Role != RoleSystem {

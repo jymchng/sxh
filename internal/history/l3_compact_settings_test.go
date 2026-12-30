@@ -67,13 +67,15 @@ func TestL3AutoCompactWindowSettings(t *testing.T) {
 	}
 	f := e.d.Fake()
 	f.SetSteps(
-		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 170000, OutputTokens: 10}},
+		fake.TextStep{Chunks: []string{"first answer"}, Usage: providers.Usage{InputTokens: 1000}},
+		fake.TextStep{Chunks: []string{"second answer"}, Usage: providers.Usage{InputTokens: 170000, OutputTokens: 10}},
 		fake.TextStep{Chunks: []string{"<summary>WINDOW-SUMMARY</summary>"}},
-		fake.TextStep{Chunks: []string{"second answer"}},
+		fake.TextStep{Chunks: []string{"third answer"}},
 	)
 	e.run(t, "first question")
 	e.run(t, "second question")
-	if n := len(f.Requests()); n != 3 {
+	e.run(t, "third question")
+	if n := len(f.Requests()); n != 4 {
 		t.Fatalf("requests = %d, want the summary call between the turns", n)
 	}
 	if text := requestText(lastRequest(t, f)); strings.Contains(text, "first question") || !strings.Contains(text, "WINDOW-SUMMARY") {
@@ -188,8 +190,11 @@ func TestL3PrecomputedCompaction(t *testing.T) {
 			}
 			f := e.d.Fake()
 			f.SetScript(summaryScript("<summary>PRE-SUMMARY</summary>", map[string]int64{
-				"first question": 190000, "second question": 220000, "third question": 1000,
+				"opening question": 1000, "first question": 190000, "second question": 220000, "third question": 1000,
 			}))
+			// The prompt before the first answer is nothing to summarize
+			// by itself (Claude Code 2.1.358, probe g3).
+			e.run(t, "opening question")
 			e.run(t, "first question")
 			e.run(t, "second question")
 			if on {

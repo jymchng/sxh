@@ -158,3 +158,21 @@ func trimRows(s string) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// Claude Code 2.1.358 (live, probe bg-off of 2026-12-30): no hint, under
+// a "!" command or a tool's, with background tasks off.
+func TestNoBackgroundHintWithBackgroundTasksOff(t *testing.T) {
+	f, _ := bangBgFixture(t, "shell_background", "background_tools")
+	env := map[string]string{}
+	f.m.o.Term.Env = func(k string) (string, bool) { v, ok := env[k]; return v, ok }
+	st := feature[shellRuns](f.m, "shell")
+	st.runs = append(st.runs, &shellRun{key: "k-off", command: "sleep 9", started: f.m.now.Add(-5 * time.Second)})
+	f.has("(ctrl+b to run in background)")
+	if f.m.backgroundHint() == "" {
+		t.Fatal("no hint for a tool's command")
+	}
+	env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
+	if scr := f.screen(); strings.Contains(scr, "to run in background") || f.m.backgroundHint() != "" {
+		t.Fatalf("a hint with background tasks off:\n%s", scr)
+	}
+}

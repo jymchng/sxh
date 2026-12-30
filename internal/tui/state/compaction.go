@@ -37,6 +37,12 @@ type CompactionContent struct {
 	Model           string `json:"model,omitempty"`
 	// Kept: messages from before the compaction follow the summary.
 	Kept bool `json:"kept,omitempty"`
+	// TranscriptPath, NoResume, Trigger and Truncated word the text the
+	// model reads with the summary (history.SummaryText).
+	TranscriptPath string `json:"transcript_path,omitempty"`
+	NoResume       bool   `json:"no_resume,omitempty"`
+	Trigger        string `json:"trigger,omitempty"`
+	Truncated      bool   `json:"truncated,omitempty"`
 }
 
 func init() {

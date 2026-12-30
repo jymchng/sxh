@@ -21,8 +21,11 @@ func TestCompactionContentText(t *testing.T) {
 		{Summary: "<summary>\nA\n</summary>", ToolsUsed: []string{"Bash", "Read"}, Kept: true},
 		// In the middle of a turn: the sentence to resume (OWN-122).
 		{Summary: "<summary>\nA\n</summary>", Kept: true, Automatic: true, TranscriptPath: "/x/s.jsonl"},
+		// The starting prompt left out of the summary request.
+		{Summary: "<summary>\nA\n</summary>", Kept: true, Truncated: true, TranscriptPath: "/x/s.jsonl"},
+		{Summary: "<summary>\nA\n</summary>", Kept: true, Truncated: true, Automatic: true},
 	} {
-		got := compactionContent{Summary: c.Summary, ToolsUsed: c.ToolsUsed, Kept: c.Kept, TranscriptPath: c.TranscriptPath, Automatic: c.Automatic}.text()
+		got := compactionContent{Summary: c.Summary, ToolsUsed: c.ToolsUsed, Kept: c.Kept, TranscriptPath: c.TranscriptPath, Automatic: c.Automatic, Truncated: c.Truncated}.text()
 		// The daemon's text for the model ends with the newline a
 		// request puts after a text block another block follows; the
 		// message Claude Code 2.1.351 writes does not (captured, the
@@ -365,6 +368,7 @@ func TestAPIErrorMessagePromptTooLong(t *testing.T) {
 	}{
 		{"Prompt is too long · the request is ~250000 tokens (limit 200000) and this conversation's own content is most of it. A single-exchange conversation cannot be compacted; start with less content (smaller files or pasted text).", "api_error_params"},
 		{"Prompt is too long", "api_error"},
+		{"Prompt is too long · automatic compaction failed: summarization produced empty response", "api_error_params"},
 	} {
 		var out bytes.Buffer
 		r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1")}
@@ -376,6 +380,50 @@ func TestAPIErrorMessagePromptTooLong(t *testing.T) {
 		}
 		if c.key == "api_error" && m[0]["api_error"] != "prompt_too_long" || c.key == "api_error_params" && m[0]["api_error"] != nil {
 			t.Fatalf("%q: message %s", c.text, out.String())
+		}
+	}
+}
+
+// A compaction made because the provider refused the request as too long
+// writes the same lines as one made at the threshold, and so does its
+// failure (Claude Code 2.1.358, live, probes rf1 to rf5 of 2026-12-30):
+// sxh wrote nothing of one that succeeded, and of a failure only
+// too_few_groups and exhausted.
+func TestStreamJSONReactiveCompaction(t *testing.T) {
+	raw, _ := json.Marshal(history.Compaction{Summary: "<summary>S</summary>", Automatic: true, NoResume: true, Kept: true, Trigger: history.TriggerReactive, Truncated: true})
+	started := map[string]any{"turn_id": "turn-1", "automatic": true, "phase": "started", "reactive": true}
+	failed := map[string]any{"turn_id": "turn-1", "automatic": true, "phase": "failed", "reactive": true, "error_code": "API Error: 400 no"}
+	for name, c := range map[string]struct {
+		typ     string
+		payload map[string]any
+		want    string
+	}{
+		"stored": {"session.compacted", map[string]any{"turn_id": "turn-1", "item_id": "it-9", "automatic": true, "trigger": "reactive", "pre_tokens": 134, "post_tokens": 2779, "through_seq": 1},
+			"system/status system/status system/compact_boundary user"},
+		"failed": {"session.compacting", failed, "system/status system/status"},
+	} {
+		link, s := daemonlink.NewFake(), state.New()
+		var out bytes.Buffer
+		r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1")}
+		r.cc.newTurn(func() any { return map[string]any{"type": "system", "subtype": "init", "session_id": "ses-1"} })
+		r.emit(map[string]any{"type": "system", "subtype": "informational"}) // init is out
+		out.Reset()
+		events := []state.Event{link.Event("turn.started", map[string]any{"turn_id": "turn-1"}), link.Event("session.compacting", started)}
+		if name == "stored" {
+			item := link.Event("message.created", map[string]any{"item_id": "it-9", "turn_id": "turn-1", "type": "compaction"})
+			item.Item = &state.Item{ID: "it-9", Seq: 9, SessionID: "ses-1", TurnID: "turn-1", Type: "compaction", Content: raw}
+			events = append(events, item)
+		}
+		for _, e := range append(events, link.Event(c.typ, c.payload)) {
+			s.Apply(e)
+			r.ccEvent(s, e, "turn-1")
+		}
+		lines := ndjson(t, out.String())
+		if got := kinds(lines); got != c.want {
+			t.Fatalf("%s: %s, want %s", name, got, c.want)
+		}
+		if last := lines[len(lines)-1]; name == "failed" && last["compact_error"] != "API Error: 400 no" {
+			t.Errorf("failed: %v", last)
 		}
 	}
 }

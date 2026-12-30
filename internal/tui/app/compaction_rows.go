@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -39,9 +40,21 @@ func init() {
 			TurnID    string `json:"turn_id"`
 			Automatic bool   `json:"automatic"`
 			ErrorCode string `json:"error_code"`
-			Failures  int    `json:"failures"`
+			Reactive  bool   `json:"reactive"`
+			Failures  *int   `json:"failures"`
 		}
-		if e.Decode(&p) != nil || !p.Automatic || p.ErrorCode == "" || p.Failures != compactionGivenUp {
+		if e.Decode(&p) != nil || !p.Automatic || p.ErrorCode == "" {
+			return state.Change{}
+		}
+		if p.Reactive && p.Failures == nil {
+			// Made for a refused request: never counted, by any daemon.
+			return state.Change{}
+		}
+		n := countFailure(s, e, p.TurnID)
+		if p.Failures != nil {
+			n = *p.Failures
+		}
+		if n != compactionGivenUp {
 			return state.Change{}
 		}
 		return putCompactionNotice(s, e, p.TurnID, "Could not compact \u00b7 "+p.ErrorCode)
@@ -76,8 +89,44 @@ func init() {
 	})
 }
 
-// gateCompactionRows is the daemon's feature for the stored failure
-// (with its count of failures in a row).
+// extCompactionFailures (map[string]compactionFailure, by event id) are
+// the stored failures seen so far. A daemon that stores the failure
+// without its count (before the field "failures") leaves the counting
+// to the client; without it such a daemon's failures showed nothing at
+// all, for the live event says that they are stored.
+const extCompactionFailures = "compaction_failures"
+
+type compactionFailure struct {
+	turnID string
+	at     time.Time
+}
+
+// countFailure notes a failure and returns how many of its turn there
+// are up to it since the turn's last compaction. An event read back
+// again on an attach is counted once.
+func countFailure(s *state.Session, e state.Event, turnID string) int {
+	seen, _ := s.Ext(extCompactionFailures).(map[string]compactionFailure)
+	if seen == nil {
+		seen = map[string]compactionFailure{}
+		s.SetExt(extCompactionFailures, seen)
+	}
+	seen[e.ID] = compactionFailure{turnID: turnID, at: e.OccurredAt}
+	var since time.Time
+	for _, it := range s.Items() {
+		if it.Type == ItemCompaction && it.TurnID == turnID && it.CreatedAt.After(since) && !it.CreatedAt.After(e.OccurredAt) {
+			since = it.CreatedAt
+		}
+	}
+	n := 0
+	for _, f := range seen {
+		if f.turnID == turnID && !f.at.Before(since) && !f.at.After(e.OccurredAt) {
+			n++
+		}
+	}
+	return n
+}
+
+// gateCompactionRows is the daemon's feature for the stored failure.
 const gateCompactionRows = "compaction_failed_event"
 
 var compactionRowEvents = []string{"session.compaction_failed", "session.context_window_raised"}

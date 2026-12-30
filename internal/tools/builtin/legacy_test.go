@@ -3,6 +3,7 @@ package builtin
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sxh-io/sxh/internal/tools"
 	"github.com/sxh-io/sxh/internal/tools/ccdefs"
@@ -61,5 +62,21 @@ func TestReminderWording(t *testing.T) {
 	bash := ccdefs.Description("Bash")
 	if got := ReminderWording(tools.Definition{Name: "Bash", Description: bash}).Description; got != bash {
 		t.Error("the Bash text keeps the current text")
+	}
+}
+
+// The older Bash text names the session's background limit, as the
+// current one: 30 minutes with an SDK host, 10 with -p (Claude Code
+// 2.1.358, live, parity runs autocompact/refill and kept).
+func TestLegacyBashBackgroundLimit(t *testing.T) {
+	for limit, want := range map[time.Duration]string{
+		10 * time.Minute: "in the background (default 600000ms / 10 minutes, max 7200000ms / 2 hours)",
+		30 * time.Minute: "in the background (default 1800000ms / 30 minutes, max 7200000ms / 2 hours)",
+	} {
+		d := tools.Definition{Name: "Bash", InputSchema: []byte(`{"run_in_background":{}}`),
+			Description: "It re-invokes you when it exits." + BackgroundTimeoutText(limit, 2*time.Hour)}
+		if got := LegacyDefinition(d, true).Description; !strings.Contains(got, want) {
+			t.Errorf("limit %s: no %q in\n%s", limit, want, got)
+		}
 	}
 }

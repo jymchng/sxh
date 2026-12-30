@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/sxh-io/sxh/internal/envx"
 	"github.com/sxh-io/sxh/internal/tui/daemonlink"
 	"github.com/sxh-io/sxh/internal/tui/keymap"
 	"github.com/sxh-io/sxh/internal/tui/prefs"
@@ -44,7 +45,8 @@ func init() {
 // where Ctrl+B is the prefix key and must be pressed twice, and
 // "ctrl+b to run in background" outside it. The key is the one bound to
 // the action; the hint is empty when the action is unbound, the daemon
-// cannot background a call, or this client may not ask for it.
+// cannot background a call, this client may not ask for it, or
+// background tasks are off (backgroundTasksOff).
 func (m *Model) backgroundHint() string {
 	if !m.gate(string(daemonlink.GateToolBackground)) || !m.o.Role.CanSubmit() {
 		return ""
@@ -52,8 +54,24 @@ func (m *Model) backgroundHint() string {
 	return m.backgroundKeyHint()
 }
 
+// backgroundTasksOff reports CLAUDE_CODE_DISABLE_BACKGROUND_TASKS in the
+// client's environment: nothing moves to the background, and Claude
+// Code 2.1.358 shows no hint under a running command (live, probe
+// bg-off of 2026-12-30).
+func (m *Model) backgroundTasksOff() bool {
+	for _, k := range []string{"SXH_DISABLE_BACKGROUND_TASKS", "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"} {
+		if v, set := m.getenv(k); set {
+			return envx.TruthyValue(v)
+		}
+	}
+	return false
+}
+
 // backgroundKeyHint is the hint text for the key bound to ActBackground.
 func (m *Model) backgroundKeyHint() string {
+	if m.backgroundTasksOff() {
+		return ""
+	}
 	ks := m.keys.KeysFor(keymap.Global, ActBackground)
 	if len(ks) == 0 {
 		return ""

@@ -193,10 +193,13 @@ func (m *AgentsModule) titlePrompt(ctx context.Context, sess *session.Session, p
 	}
 	t := &m.titles
 	t.mu.Lock()
+	if len([]rune(prose)) < ccprompt.SessionTitleMinChars {
+		prose = "" // counted, not told
+	}
 	t.prompts[sess.ID] = append(t.prompts[sess.ID], prose)
 	first := t.tries[sess.ID] == 0 && !t.inFlight[sess.ID]
-	text := strings.Join(t.prompts[sess.ID], "\n\n")
-	if !first || len([]rune(text)) < ccprompt.SessionTitleMinChars {
+	text := t.text(sess.ID)
+	if !first || text == "" {
 		t.mu.Unlock()
 		return
 	}
@@ -231,6 +234,20 @@ func (m *AgentsModule) onTurnEndedTitle(ctx context.Context, env events.Envelope
 	m.retryTitle(ctx, sid)
 }
 
+// text is what the session is titled from: its prompts so far of at
+// least SessionTitleMinChars characters, a blank line between them
+// (Claude Code 2.1.358, live, probes tt1 to tt6 of 2026-12-30: "say
+// twooo" is left out, "say twoooo" is not). Called with mu held.
+func (t *titleState) text(sid string) string {
+	var out []string
+	for _, p := range t.prompts[sid] {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, "\n\n")
+}
+
 // newPrompts reports whether a further title request is due: the
 // second request repeats the first, a later one needs a prompt the last
 // request did not hold. Called with mu held.
@@ -247,7 +264,7 @@ func (m *AgentsModule) retryTitle(ctx context.Context, sid string) {
 		t.mu.Unlock()
 		return
 	}
-	text := strings.Join(t.prompts[sid], "\n\n")
+	text := t.text(sid)
 	t.tries[sid]++
 	t.sent[sid] = len(t.prompts[sid])
 	t.inFlight[sid] = true

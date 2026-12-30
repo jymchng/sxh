@@ -1206,10 +1206,10 @@
  {
   "id": "c-autocompact-boundary-post",
   "class": "c",
-  "run": "^autocompact/(kept|whole)\\.stream-json$",
+  "run": "^autocompact/(kept|whole|refill|refused)\\.(stream-json|sdk)$",
   "field": "^stdout\\[system/compact_boundary#\\d+\\]\\.compact_metadata\\.(post_tokens|cumulative_dropped_tokens)$",
   "title": "compact_boundary: post_tokens differs by a few tokens with the length of what is told again",
-  "note": "post_tokens is a token for four bytes of the summary, the kept messages and the notices told again. The environment notice holds the run's working directory, whose length differs between the two runs (and between the recording and the CI run), and sxh's skill and agent listings differ by a few words (AGENTS.md for CLAUDE.md, owner decision): about ten tokens of some thousands. pre_tokens, preserved_segment and preserved_messages are equal. Compaction round 2, OWN-122."
+  "note": "post_tokens is a token for four characters (UTF-16 units) of the summary, the kept messages and the notices told again. The environment notice holds the run's working directory, whose length differs between the two runs (and between the recording and the CI run), and sxh's skill and agent listings differ by a few words (AGENTS.md for CLAUDE.md, owner decision): about ten tokens of some thousands. pre_tokens, preserved_segment and preserved_messages are equal. Compaction round 2, OWN-122."
  },
  {
   "id": "c-autocompact-raised-figure",

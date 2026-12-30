@@ -1388,18 +1388,15 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 		c.hookDeferred = map[string]any{"id": p.CallID, "name": p.Tool, "input": c.calls[p.CallID].input}
 	case "session.compacting", "session.compaction_failed":
 		// An automatic compaction of the turn: Claude Code's status
-		// messages. One made because the request was refused as too
-		// long tells of itself only when it failed, with both lines
-		// then (2.1.353, capture cc-2.1.353/long-message: compact_error
-		// too_few_groups, exhausted). One made at the threshold says
-		// "compacting" when it starts and how it ended (2.1.358, live:
-		// compact_error too_few_groups, "summarization produced empty
-		// response", exhausted, or the API error's message).
+		// messages, "compacting" when it starts and how it ended
+		// (2.1.358, live: compact_error too_few_groups, "summarization
+		// produced empty response", exhausted, or the API error's
+		// message). One made because the request was refused as too long
+		// says the same (probes rf1 to rf5 of 2026-12-30).
 		var p struct {
 			TurnID    string `json:"turn_id"`
 			Phase     string `json:"phase"`
 			Automatic bool   `json:"automatic"`
-			Reactive  bool   `json:"reactive"`
 			ErrorCode string `json:"error_code"`
 			Stored    bool   `json:"stored"`
 		}
@@ -1419,16 +1416,13 @@ func (r headlessRun) ccEvent(s *state.Session, e state.Event, turnID string) {
 				"session_id": r.sid, "uuid": ccUUID(r.sid, p.TurnID, key, at), "written_at": at})
 		}
 		switch {
-		case p.Reactive && p.Phase == "failed" && p.ErrorCode != "":
-			compacting("reactive-compacting")
-			failed("reactive-failed")
-		case !p.Reactive && p.Phase == "started":
+		case p.Phase == "started":
 			if c.compactingEnded.After(e.At()) {
 				return // overtaken by its stored end, which wrote both lines
 			}
 			c.compactingSince = e.At()
 			compacting("auto-compacting")
-		case !p.Reactive && p.Phase == "failed" && p.ErrorCode != "" && (e.Sequence > 0 || !c.compactingSince.IsZero()):
+		case p.Phase == "failed" && p.ErrorCode != "" && (e.Sequence > 0 || !c.compactingSince.IsZero()):
 			if c.compactingSince.IsZero() {
 				compacting("auto-compacting")
 			}

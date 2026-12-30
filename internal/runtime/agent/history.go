@@ -64,16 +64,24 @@ func HistoryToMessagesWith(items []conversation.Item, mappers map[conversation.I
 	return applyRemovals(m.removed, m.out)
 }
 
-// dateAfterCompaction puts the date told again after a compaction made
-// in the middle of a turn right behind the summary: Claude Code 2.1.358
-// has "Today's date is …" as a system message of its own there, before
-// the model's messages that follow the summary, and tells the listings
-// (tools, agents, skills, the environment) after the last tool result
-// (live, 2026-12-29: claude-opus-5-6, probes r3 and r7; on
-// claude-sonnet-4-6, which reads it as a reminder, it opens the summary's
-// message, parity run autocompact/kept). When a prompt follows the
-// summary the date is told with the listings, after the prompt, and
-// nothing moves. items is not modified.
+// dateAfterCompaction puts the date told again after a compaction right
+// behind the summary: Claude Code 2.1.358 has "Today's date is …" as a
+// system message of its own there, before the model's messages that
+// follow the summary, and tells the listings (tools, agents, skills, the
+// environment) after the last tool result or the new prompt (live:
+// claude-opus-5-6, probes r3 and r7 of 2026-12-29, kow and kok of
+// 2026-12-30; on claude-sonnet-4-6, which reads it as a reminder, it
+// opens the summary's message, parity run autocompact/kept, probes ksk
+// and ksw). When a prompt follows the summary of a compaction the user
+// asked for, the date is told with the listings, after the prompt, and
+// nothing moves (probes koc and ksc). It moves neither when nothing but
+// what is told again follows the summary.
+//
+// A compaction made because the provider refused a prompt's request
+// follows the tokens left that were told with that prompt; they are told
+// again after it, and the first ones go (probes ksr and kor).
+//
+// items is not modified.
 func dateAfterCompaction(items []conversation.Item) []conversation.Item {
 	comp := -1
 	for i := range items {
@@ -84,33 +92,67 @@ func dateAfterCompaction(items []conversation.Item) []conversation.Item {
 	if comp < 0 {
 		return items
 	}
-	between := false
+	var c struct {
+		Automatic bool `json:"automatic"`
+	}
+	_ = items[comp].Decode(&c)
+	date, tokens, again := -1, -1, -1
+	between, prompt := false, false
+scan:
 	for i := comp + 1; i < len(items); i++ {
 		switch items[i].Type {
 		case conversation.AssistantMessage, conversation.ToolCall, conversation.ToolResult:
-			between = true
-		case conversation.System, conversation.Reasoning:
+			if date >= 0 {
+				break scan // told again before it: the rest is as stored
+			}
+			between, tokens = true, -1
+		case conversation.System, conversation.Reasoning, conversation.Context:
+			// Context (the instruction files) is no prompt: it is read
+			// again after a compaction in the middle of a turn too
+			// (probe rf8 of 2026-12-30).
 		case conversation.APISystem:
-			var c struct {
+			var n struct {
 				Kind string `json:"kind"`
 				Text string `json:"text"`
 			}
-			if items[i].Decode(&c) != nil || c.Kind != dateNoticeKind || !strings.HasPrefix(c.Text, "Today's date is ") {
+			if items[i].Decode(&n) != nil {
 				continue
 			}
-			if !between {
-				return items
+			switch {
+			case strings.HasPrefix(n.Text, "<total_tokens>"):
+				if tokens >= 0 && again < 0 {
+					again = tokens
+				}
+				tokens = i
+			case date < 0 && n.Kind == dateNoticeKind && strings.HasPrefix(n.Text, "Today's date is "):
+				date = i
 			}
-			out := make([]conversation.Item, 0, len(items))
-			out = append(out, items[:comp+1]...)
-			out = append(out, items[i])
-			out = append(out, items[comp+1:i]...)
-			return append(out, items[i+1:]...)
 		default:
-			return items // a prompt, or what a module adds: told with it
+			// A prompt, or what a module adds.
+			if date >= 0 {
+				break scan
+			}
+			prompt = true
 		}
 	}
-	return items
+	move := date >= 0 && (between && !prompt || prompt && c.Automatic)
+	if !c.Automatic || !prompt || date < 0 {
+		again = -1
+	}
+	if !move && again < 0 {
+		return items
+	}
+	out := make([]conversation.Item, 0, len(items))
+	out = append(out, items[:comp+1]...)
+	if move {
+		out = append(out, items[date])
+	}
+	for i := comp + 1; i < len(items); i++ {
+		if i != again && (i != date || !move) {
+			out = append(out, items[i])
+		}
+	}
+	return out
 }
 
 // dateNoticeKind is the kind of the date's notice (application.NoticeDate).
