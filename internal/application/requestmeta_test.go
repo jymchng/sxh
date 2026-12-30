@@ -205,14 +205,17 @@ func TestClassifierContextCLIRules351(t *testing.T) {
 func TestClassifierContextHumanReply(t *testing.T) {
 	app := newServicesWith(t, nil)
 	f := fakeOf(t, app)
-	f.SetSteps(fake.TextStep{Chunks: []string{"a"}}, fake.TextStep{Chunks: []string{"b"}})
+	f.SetSteps(fake.TextStep{Chunks: []string{"a"}}, fake.TextStep{Chunks: []string{"b"}}, fake.TextStep{Chunks: []string{"c"}})
 	ctx := context.Background()
 	sess, err := app.SessionCreateWith(ctx, application.CreateOptions{Name: "s", WorkspacePath: filepath.Join(t.TempDir(), "ws"),
 		Config: map[string]string{"permission_mode": "auto", "entrypoint": "cli"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, prompt := range []string{"first", "second"} {
+	// Claude Code 2.1.358 (live, 2026-12-30): the notes add up, one for
+	// each answered prompt, the earlier ones as they were.
+	first := ""
+	for i, prompt := range []string{"first", "second", "third"} {
 		tr, err := app.TurnSubmit(ctx, sess.ID, prompt, "")
 		if err != nil {
 			t.Fatal(err)
@@ -227,7 +230,15 @@ func TestClassifierContextHumanReply(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(c.Text.Typed) != i+1 || len(c.Reminders) != i || i == 1 && (c.Reminders[0]["provenance"] != "human_reply" || c.Text.Typed[0] == c.Text.Typed[1]) {
-			t.Errorf("prompt %d: %+v", i+1, c)
+			t.Fatalf("prompt %d: %+v", i+1, c)
+		}
+		switch i {
+		case 1:
+			first = c.Reminders[0]["id"]
+		case 2:
+			if c.Reminders[0]["id"] != first || c.Reminders[1]["id"] == first || c.Reminders[1]["provenance"] != "human_reply" {
+				t.Errorf("prompt 3: %+v", c.Reminders)
+			}
 		}
 	}
 }

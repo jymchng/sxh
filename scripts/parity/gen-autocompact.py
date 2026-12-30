@@ -64,5 +64,51 @@ for n, a, c, s, extra in [
 ]:
     scenario["variants"].append(dict({"name": n, "prompt": "parity autocompact %s: go" % n, "args": a, "modes": ["tui"], "tui": TUI,
                                      "script": script(n, c, s)}, **extra))
+# Several prompts (OWN-122, round 5). Failed compactions are counted for each turn: a turn
+# gives up at its third, and the next prompt tries again. Before a turn's first and second
+# model call the first summary request reads the whole conversation, the kept round included,
+# and the request without that round follows when it brings nothing. A compaction within three
+# calls of the last one summarizes everything and keeps nothing.
+#   turns:      an input stream of three prompts whose summaries all fail: one request in the
+#               first turn, two and two and one in the second, which gives up, two in the third.
+#   turns-tui:  the same in the terminal: the "Could not compact" row is in the second turn.
+#   refill:     an input stream of two prompts whose summaries succeed: the request before the
+#               second turn's second call keeps that turn's round; the next one, one call
+#               later, keeps nothing and the answer follows the summary with the refill notice.
+EMPTY = {"name": "summary", "match": {"last": "TEXT ONLY"}, "reply": {"content": [{"type": "text", "text": ""}]}}
+H = 168000
+def by_step(name, replies):
+    rules = [EMPTY]
+    for i, (cmd, text, usage) in enumerate(replies):
+        c = [{"type": "tool_use", "name": "Bash", "input": {"command": cmd}}] if cmd else [{"type": "text", "text": text}]
+        rules.append({"name": "s%02d" % i, "match": {"prompt": "parity autocompact " + name, "step": i, "tools": True}, "reply": {"content": c, "input_tokens": usage}})
+    return {"rules": rules}
+def by_last(pairs):
+    rules = [SUMMARY]
+    for i, (last, cmd, text, usage) in enumerate(pairs):
+        c = [{"type": "tool_use", "name": "Bash", "input": {"command": cmd}}] if cmd else [{"type": "text", "text": text}]
+        rules.append({"name": "l%02d" % i, "match": {"last": last, "tools": True}, "reply": {"content": c, "input_tokens": usage}})
+    return {"rules": rules}
+def stream(prompts):
+    st = [{"send": {"type": "control_request", "request_id": "init", "request": {"subtype": "initialize"}}}, {"wait": "\"request_id\":\"init\""}]
+    for p, w in prompts:
+        st += [{"send": {"type": "user", "message": {"role": "user", "content": p}, "parent_tool_use_id": None, "session_id": ""}},
+               {"wait": "\"result\":\"%s" % w, "timeout": 60}, {"wait": "\"state\":\"completed\"", "timeout": 10}]
+    return st + [{"close": True}]
+TURNS = [("echo a", "", 100), ("echo b", "", H), ("", "Done one.", H), ("echo c", "", H), ("echo d", "", H), ("echo e", "", H), ("echo f", "", H),
+         ("", "Done two.", H), ("", "Done three.", H)]
+THREE = lambda n: [("parity autocompact %s: go" % n, "Done one"), ("say two", "Done two"), ("say three", "Done three")]
+scenario["variants"].append({"name": "turns", "prompt": "parity autocompact turns: go", "args": SONNET, "modes": ["sdk"], "settings": NOATTR,
+                             "sdk": stream(THREE("turns")), "script": by_step("turns", TURNS)})
+steps = [{"preset": "start"}, {"preset": "ask"}, {"wait": "Done one\\.", "timeout": 120}, {"settle": 1200}]
+for word in ("two", "three"):
+    steps += [{"type": "say " + word}, {"key": "Enter"}, {"wait": "Done %s\\." % word, "timeout": 120}, {"settle": 1200}]
+steps += [{"settle": 2500}, {"since": 12}, {"capture": "done"}]
+scenario["variants"].append({"name": "turns-tui", "prompt": "parity autocompact turns-tui: go", "args": SONNET, "modes": ["tui"], "settings": NOATTR,
+                             "tui": steps, "script": by_step("turns-tui", TURNS)})
+REFILL = [("QQC1\n", "", "Done two.", 100), ("QQB1\n", "echo QQC1", "", H), ("QQA1\n", "echo QQB1", "", H), ("say two", "echo QQA1", "", H),
+          ("parity autocompact refill: go", "", "Done one.", 100)]
+scenario["variants"].append({"name": "refill", "prompt": "parity autocompact refill: go", "args": SONNET, "modes": ["sdk"], "settings": NOATTR,
+                             "sdk": stream([("parity autocompact refill: go", "Done one"), ("say two", "")]), "script": by_last(REFILL)})
 json.dump(scenario, open(sys.argv[1] + "/autocompact.json", "w"), indent=1)
 open(sys.argv[1] + "/autocompact.json", "a").write("\n")

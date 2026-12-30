@@ -477,6 +477,7 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 	// summaryAttempts (live 2.1.358, probe g7: requests of 11, 9, 5 and
 	// 3 messages when each is refused as too long).
 	whole := c.first
+	var spent *providers.Usage
 	if !sameItems(items, read) || len(whole) <= len(read) {
 		whole = nil
 	}
@@ -508,16 +509,18 @@ func (m *Module) summarizeRange(ctx context.Context, sessionID string, prov prov
 		}
 		summary, usage, err := Summarize(ctx, sreq)
 		if err == nil {
-			return summary, usage, items, nil
+			return summary, addUsage(spent, usage), items, nil
 		}
 		lastErr = err
 		_, tooLong := providers.PromptTooLong(err)
 		if whole != nil && ctx.Err() == nil && (tooLong || errors.Is(err, ErrEmptySummary)) {
-			whole = nil
+			// It was paid for too (live 2.1.358, parity run
+			// autocompact/turns: the result's modelUsage).
+			whole, spent = nil, addUsage(spent, usage)
 			continue
 		}
 		if !tooLong || ctx.Err() != nil || c.Scope == ScopeFrom {
-			return "", usage, nil, err
+			return "", addUsage(spent, usage), nil, err
 		}
 		// Read fewer rounds: the newer half of the model's rounds leaves
 		// the request (three of five, one of two), whatever the gap the

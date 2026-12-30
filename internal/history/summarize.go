@@ -356,6 +356,7 @@ func addUsage(a, b *providers.Usage) *providers.Usage {
 	s.CacheReadTokens += b.CacheReadTokens
 	s.CacheWriteTokens += b.CacheWriteTokens
 	s.CacheWrite1hTokens += b.CacheWrite1hTokens
+	s.WebSearchRequests += b.WebSearchRequests
 	return &s
 }
 
