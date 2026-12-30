@@ -547,7 +547,7 @@
           "timeout": 60
         },
         {
-          "sleep": 1000
+          "served": "slow"
         },
         {
           "send": {
@@ -670,7 +670,7 @@
           "timeout": 60
         },
         {
-          "sleep": 1000
+          "served": "slow"
         },
         {
           "send": {
@@ -1012,7 +1012,7 @@
           "timeout": 60
         },
         {
-          "sleep": 1000
+          "served": "slow"
         },
         {
           "send": {

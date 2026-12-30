@@ -364,10 +364,16 @@ func TestSDKHookAndMCP(t *testing.T) {
 		}
 		return map[string]any{}, ""
 	})
+	began := time.Now()
 	h.control("i1", map[string]any{"subtype": "initialize", "sdkMcpServers": []any{"calc"},
 		"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": "mcp__calc__add", "hookCallbackIds": []any{"hk1"}}}}})
 	if r := h.response("i1"); r["subtype"] != "success" {
 		t.Fatalf("initialize: %v", r)
+	}
+	// Nothing in the answer waits for the server, whose handshake goes on
+	// only after it (commands.list did, for the whole of its 10 s limit).
+	if d := time.Since(began); d >= 9*time.Second {
+		t.Errorf("initialize was answered after %s", d)
 	}
 	// Before the first turn Claude Code lists no SDK server (it connects
 	// them then; parity scenario sdk/mcp).

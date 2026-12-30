@@ -8,7 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -18,7 +20,7 @@ import (
 
 // runSDK runs a program in the sdk mode: it writes the steps' lines on
 // its stdin, answers its control requests and returns what it wrote.
-func runSDK(ctx context.Context, bin string, args, env []string, dir string, steps []SDKStep, timeout time.Duration) (int, string, string, error) {
+func runSDK(ctx context.Context, bin string, args, env []string, dir string, steps []SDKStep, served func(rule string) int, timeout time.Duration) (int, string, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
@@ -86,7 +88,19 @@ func runSDK(ctx context.Context, bin string, args, env []string, dir string, ste
 			if t == 0 {
 				t = 30
 			}
-			d.wait(re, time.Duration(t)*time.Second)
+			if !d.wait(re, time.Duration(t)*time.Second) {
+				fmt.Fprintf(os.Stderr, "parity: %s: no line matching %s within %d s; going on\n", filepath.Base(bin), st.Wait, t)
+			}
+		case st.Served != "":
+			t := st.Timeout
+			if t == 0 {
+				t = 60
+			}
+			for end := time.Now().Add(time.Duration(t) * time.Second); served(st.Served) == 0 && ctx.Err() == nil; time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(end) {
+					return -1, stdout.String(), stderr.String(), fmt.Errorf("no request for the rule %s within %d s", st.Served, t)
+				}
+			}
 		case st.Sleep > 0:
 			time.Sleep(time.Duration(st.Sleep) * time.Millisecond)
 		case st.Close:
@@ -133,17 +147,18 @@ func (d *sdkDriver) write(line []byte) {
 	_, _ = d.in.Write(b.Bytes())
 }
 
-func (d *sdkDriver) wait(re *regexp.Regexp, timeout time.Duration) {
+// wait reports whether a line matched, or the program ended, in time.
+func (d *sdkDriver) wait(re *regexp.Regexp, timeout time.Duration) bool {
 	t := time.NewTimer(timeout)
 	defer t.Stop()
 	for {
 		select {
 		case l, ok := <-d.lines:
 			if !ok || re.MatchString(l) {
-				return
+				return true
 			}
 		case <-t.C:
-			return
+			return false
 		}
 	}
 }

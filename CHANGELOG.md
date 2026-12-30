@@ -8,6 +8,7 @@
 - EnterWorktree takes a link to one of sxh's own worktrees without asking.
 - Bypass mode: `sxh -p` enters a worktree of an untrusted nested repository (which stays untrusted), and a workflow's agents run in bypass mode instead of auto mode.
 - stream-json: a subagent's shell command without output has a result object, and refusals in a worktree name their reason.
+- SDK mode: a session whose host brings its own MCP servers started 10 seconds late (since v0.1.126). It starts at once.
 
 ## v0.1.130 — 2026-12-30 — the last known differences from Claude Code 2.1.358
 

@@ -135,6 +135,9 @@ var Features = []string{
 	// last_used_num_startups (Claude Code's pluginUsage) and the client's
 	// num_startups, for /plugin's "Not used recently" group.
 	"plugin_usage",
+	// commands.list no_wait: a print run's list does not wait for its
+	// MCP servers.
+	"commands_no_wait",
 	// mcp.list carries each server's log_path: its JSONL log of
 	// connection events and stderr lines (Claude Code's mcp-logs).
 	"mcp_log",
@@ -306,11 +309,14 @@ func routes(s *server.Server) []server.RouteSpec {
 			}
 			return m.RunSessionStart(ctx, p.SessionID)
 		})},
-		{Method: methods.CommandsList, Handler: handler(s, func(ctx context.Context, m *Module, p sessionP) (any, error) {
+		{Method: methods.CommandsList, Handler: handler(s, func(ctx context.Context, m *Module, p struct {
+			SessionID string `json:"session_id"`
+			NoWait    bool   `json:"no_wait"`
+		}) (any, error) {
 			if err := requireSession(p.SessionID); err != nil {
 				return nil, err
 			}
-			return m.CommandsList(ctx, p.SessionID)
+			return m.CommandsList(ctx, p.SessionID, p.NoWait)
 		})},
 		// Concurrent: a render with run_shell may wait for an approval, which
 		// the same connection must be able to decide.

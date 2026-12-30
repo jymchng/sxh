@@ -119,6 +119,10 @@ type SDKStep struct {
 	// Error answers the program's requests of the Answer subtype with an
 	// error response carrying this text.
 	Error string `json:"error,omitempty"`
+	// Served waits until the stub answers a request with this rule: the
+	// program is in the middle of it when the rule has a delay (Timeout
+	// as for Wait).
+	Served string `json:"served,omitempty"`
 	// Sleep waits this many milliseconds.
 	Sleep int `json:"sleep,omitempty"`
 	// Close closes stdin.

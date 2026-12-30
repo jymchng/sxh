@@ -90,6 +90,7 @@ Methods, events, tools and capability strings of the extensions area
 | `mcp_retrying` | `mcp.list` `retrying_after` per server: set while the daemon tries a failed server again on its own (`status` is `connecting` then), with the error of the failure it retries after; `issue` keeps that failure's wording. The lists of the client keep such a server failed, as Claude Code's do |
 | `model_only_skills` | `commands.list` `model_only`: the skills only the model may invoke; typed as `/name` the client answers Claude Code's "This skill can only be invoked by …" |
 | `plugin_usage` | `plugin.list` `usage_count`, `last_used_at`, `last_used_num_startups` per plugin and `num_startups` (see [plugin usage](#plugin-usage)) |
+| `commands_no_wait` | `commands.list {session_id, no_wait?}`: the list of a print run waits up to 10 s for its MCP servers, whose prompts are commands; with `no_wait` it has those of the servers connected by now |
 | `mcp_log` | `mcp.list` `log_path` per server: its JSONL log of connection events and stderr lines (see [`mcp.list`](#mcplist-session_id)) |
 | `mcp_tools_error` | `mcp.list` `tools_error` (a connected server whose `tools/list` does not match the MCP schema: no tools) and `tools_left_out` (tools left out for an input schema the API would reject); see [`mcp.list`](#mcplist-session_id) |
 | `mcp_elicitation_url` | URL-mode MCP elicitation (payload `mode: "url"`) and the `mcp.elicitation_complete` event ([interactions.md](interactions.md#elicitation)) |

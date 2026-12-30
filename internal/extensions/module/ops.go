@@ -195,7 +195,7 @@ func (m *Module) invocables(snap *snapshot) ([]invocable, []extensions.Problem) 
 // SessionCommands lists a session's commands for the mods'
 // $.command.list, as commands.list does.
 func (m *Module) SessionCommands(ctx context.Context, sessionID string) ([]extensions.CommandDescription, error) {
-	res, err := m.CommandsList(ctx, sessionID)
+	res, err := m.CommandsList(ctx, sessionID, false)
 	if err != nil {
 		return nil, err
 	}
@@ -216,8 +216,9 @@ func (m *Module) invocableNow(sessionID string, e invocable) bool {
 	return e.skill == nil || isBundled(*e.skill) || m.skillOffered(sessionID, *e.skill)
 }
 
-// CommandsList implements commands.list.
-func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.CommandsListResult, error) {
+// CommandsList implements commands.list. noWait: a print run's list has
+// the prompts of the servers connected by now.
+func (m *Module) CommandsList(ctx context.Context, sessionID string, noWait bool) (dto.CommandsListResult, error) {
 	snap, err := m.view(ctx, sessionID, false)
 	if err != nil {
 		return dto.CommandsListResult{}, err
@@ -235,7 +236,7 @@ func (m *Module) CommandsList(ctx context.Context, sessionID string) (dto.Comman
 		return res, nil
 	}
 	if m.mayDrive(ctx, sessionID) {
-		if headless, _, _ := m.headlessOf(ctx, sessionID); headless {
+		if headless, _, _ := m.headlessOf(ctx, sessionID); headless && !noWait {
 			// A print run looks its "/name" up once, at its start: the
 			// prompts of the servers are commands only once the servers
 			// are connected, so the list waits for them as the turn

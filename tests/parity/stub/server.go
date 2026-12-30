@@ -36,6 +36,7 @@ type Server struct {
 	script  *Script
 	mu      sync.Mutex
 	used    map[int]int
+	served  map[string]int // by rule name, from the moment it is chosen
 	records []Record
 	out     io.Writer
 	secrets []string
@@ -59,7 +60,7 @@ func New(script *Script, o Options) *Server {
 	if script == nil {
 		script = &Script{}
 	}
-	return &Server{script: script, used: map[int]int{}, out: o.Log, secrets: o.Secrets}
+	return &Server{script: script, used: map[int]int{}, served: map[string]int{}, out: o.Log, secrets: o.Secrets}
 }
 
 // Start listens on addr ("127.0.0.1:0" for any port) and serves in the
@@ -244,6 +245,13 @@ func (s *Server) models(w http.ResponseWriter, p string) int {
 	return 200
 }
 
+// Served is how many requests the named rule answered or is answering.
+func (s *Server) Served(rule string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.served[rule]
+}
+
 // pick chooses the rule that answers req.
 func (s *Server) pick(req *Request) (Reply, string) {
 	s.mu.Lock()
@@ -260,6 +268,7 @@ func (s *Server) pick(req *Request) (Reply, string) {
 		if name == "" {
 			name = fmt.Sprintf("rule%d", i+1)
 		}
+		s.served[name]++
 		return rule.Reply, name
 	}
 	if s.script.Default != nil {

@@ -192,10 +192,12 @@ func TestSandboxBackgroundNoticeCountsSites(t *testing.T) {
 	bg("none", "true")
 	e.waitNotice("system", `<summary>Background command "none" completed (exit code 0)</summary>`)
 	// Another command starts, and is refused a site, while the first runs.
-	if out := e.run(get("c.denied.invalid") + "touch go1"); !strings.Contains(out, "c.denied.invalid:80") {
+	// The first goes on once that turn is over: its notice, taken inside
+	// the turn, would end the script of e.run.
+	if out := e.run(get("c.denied.invalid") + "true"); !strings.Contains(out, "c.denied.invalid:80") {
 		t.Fatalf("the other command: %q", out)
 	}
-	if _, err := os.Stat(go1); err != nil {
+	if err := os.WriteFile(go1, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	e.waitNotice("system", `<summary>Background command "first" completed (exit code 0); the sandbox blocked 2 sites</summary>`)

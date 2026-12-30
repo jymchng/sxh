@@ -149,7 +149,7 @@ func Exec(ctx context.Context, p Program, r Run, dir string) (*Result, error) {
 		args := append(p.baseArgs(socket), "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
 		args = append(args, r.Args...)
 		args = append(args, p.ownArgs(r)...)
-		code, stdout, stderr, err := runSDK(ctx, p.Bin, args, env, ws, r.SDK, time.Duration(r.Timeout)*time.Second)
+		code, stdout, stderr, err := runSDK(ctx, p.Bin, args, env, ws, r.SDK, s.Served, time.Duration(r.Timeout)*time.Second)
 		if err != nil {
 			res.Error = err.Error()
 		}

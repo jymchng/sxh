@@ -256,7 +256,11 @@ func (c *sdkCtl) ccCommands(ctx context.Context, ultracode bool) []any {
 	}
 	byName := map[string]map[string]any{}
 	listed := []ccListedCommand{}
-	if c.link.Call(ctx, "commands.list", map[string]any{"session_id": c.sid}, &cmds) == nil {
+	// no_wait: the host's servers finish their handshake after this
+	// answer only (serveSDKMCP), and Claude Code's lists no prompt of a
+	// server. Waiting for them held every such start up for 10 s.
+	params := map[string]any{"session_id": c.sid, "no_wait": true}
+	if c.link.Call(ctx, "commands.list", params, &cmds) == nil {
 		for _, x := range cmds.Commands {
 			if x.Unlisted {
 				continue
