@@ -230,6 +230,7 @@ func TestTranscriptFooterKeepsVerboseOverTheEffortNotice(t *testing.T) {
 // `Jump to bottom` label, the search field starts with `⌕ `, a search
 // opens on its last match, and Esc leaves at once with a kept search.
 func TestTranscriptModeRowsAndSearch(t *testing.T) {
+	searchTakes(t, 0)
 	f := newFixture(t, daemonlink.RoleApprover)
 	conversation(f, 12)
 	f.screen()

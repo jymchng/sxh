@@ -99,6 +99,7 @@ func TestTranscriptModeOpensAndLeaves(t *testing.T) {
 }
 
 func TestTranscriptModeNavigationAndSearch(t *testing.T) {
+	searchTakes(t, 0)
 	f := newFixture(t, daemonlink.RoleApprover)
 	conversation(f, 6)
 	f.screen() // the program paints after every update
@@ -686,4 +687,14 @@ func TestTranscriptSearchInSlices(t *testing.T) {
 	if !strings.Contains(f.screen(), "No matches for zzz") || f.m.tr.Query() != "zzz" {
 		t.Fatalf("no-match toast after the index was built, query kept (%q):\n%s", f.m.tr.Query(), f.screen())
 	}
+}
+
+// searchTakes makes each measured slice of a search's index take d,
+// whatever the machine: from 20 ms on the bar says `indexed in Nms`
+// where it would count the matches.
+func searchTakes(t *testing.T, d time.Duration) {
+	t.Helper()
+	old, now := searchClock, time.Unix(0, 0)
+	searchClock = func() time.Time { now = now.Add(d); return now }
+	t.Cleanup(func() { searchClock = old })
 }
