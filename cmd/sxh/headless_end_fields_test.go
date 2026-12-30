@@ -23,6 +23,9 @@ func TestBackgroundToolResults(t *testing.T) {
 	if got := asJSON(t, ccWorkflowResult(wf)); got != want {
 		t.Errorf("workflow: %s", got)
 	}
+	if got := asJSON(t, ccToolUseResult("Skill", json.RawMessage(`{"skill":"hello"}`), "Launching skill: hello")); got != `{"commandName":"hello","success":true}` {
+		t.Errorf("skill: %s", got)
+	}
 	if got := ccWorkflowResult("Workflow script has a syntax error and was not launched:\nx"); got != nil {
 		t.Errorf("a script that did not start: %v", got)
 	}

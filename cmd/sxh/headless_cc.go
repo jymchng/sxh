@@ -3429,6 +3429,12 @@ func ccToolUseResult(name string, input json.RawMessage, out string) any {
 		path = str("path")
 	}
 	switch name {
+	case "Skill":
+		// Claude Code 2.1.358 (live, parity run oddprog; the hooks'
+		// tool_response too, knowledge 05).
+		if skill, ok := strings.CutPrefix(out, "Launching skill: "); ok {
+			return map[string]any{"success": true, "commandName": skill}
+		}
 	case "Bash":
 		res := map[string]any{"stdout": out, "stderr": "", "interrupted": false, "isImage": false, "noOutputExpected": false}
 		// Claude Code 2.1.351 (live): the sandbox's refusals are the

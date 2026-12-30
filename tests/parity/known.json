@@ -286,7 +286,7 @@
  {
   "id": "c-cron-next-fire",
   "class": "c",
-  "run": "^(sdk/cron)\\.",
+  "run": "^(sdk/cron|oddend/once(-sdk)?|oddprog)\\.",
   "field": "^stdout\\[user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.nextFireAt$",
   "cc": "^\\d{13}$",
   "sxh": "^\\d{13}$",
@@ -1280,10 +1280,10 @@
   "id": "c-bg-clock",
   "class": "c",
   "run": "^(oddend/|oddprog\\.)",
-  "field": "^stdout\\[(system/task_(progress|notification)#\\d+\\]\\.(workflow_progress\\[\\d+\\]\\.(queuedAt|startedAt|lastProgressAt|durationMs)|mcp_task\\.(start_time|end_time))|user\\(tool_result\\)#\\d+\\]\\.tool_use_result\\.nextFireAt)$",
+  "field": "^stdout\\[system/task_(progress|notification)#\\d+\\]\\.(workflow_progress\\[\\d+\\]\\.(queuedAt|startedAt|lastProgressAt|durationMs)|mcp_task\\.(start_time|end_time))$",
   "cc": "^\\d+$",
   "sxh": "^\\d+$",
-  "title": "When a workflow's agents and an MCP task began and ended, and when a job fires next (the clock of the run)",
+  "title": "When a workflow's agents and an MCP task began and ended (the clock of the run)",
   "note": "See c-wall-clock.",
   "location": ""
  },
