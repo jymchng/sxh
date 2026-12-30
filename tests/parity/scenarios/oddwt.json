@@ -74,7 +74,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "ln -s {{ws}} link; pwd | grep -c worktrees/"
+                "command": "ln -s \"$(dirname \"$(git rev-parse --git-common-dir)\")\" link && pwd | grep -c worktrees/"
               }
             }
           ]
@@ -386,7 +386,7 @@
               "type": "tool_use",
               "name": "Bash",
               "input": {
-                "command": "ln -s {{ws}} link; pwd | grep -c worktrees/"
+                "command": "ln -s \"$(dirname \"$(git rev-parse --git-common-dir)\")\" link && pwd | grep -c worktrees/"
               }
             }
           ]

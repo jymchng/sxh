@@ -28,7 +28,7 @@ def seq(tag, calls, final):
 # the shell.
 def writes(name):
     return [
-        ("Bash", {"command": "ln -s " + W + " link; pwd | grep -c worktrees/"}),
+        ("Bash", {"command": "ln -s \"$(dirname \"$(git rev-parse --git-common-dir)\")\" link && pwd | grep -c worktrees/"}),
         ("Write", {"file_path": W + "/shared.txt", "content": "x\n"}),
         ("Edit", {"file_path": W + "/none.txt", "old_string": "a", "new_string": "b"}),
         ("NotebookEdit", {"notebook_path": W + "/nb.ipynb", "new_source": "print(2)", "cell_id": "c1"}),
