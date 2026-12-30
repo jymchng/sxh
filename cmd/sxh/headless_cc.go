@@ -1895,6 +1895,9 @@ func (r headlessRun) ccChildDenied(cs *state.Session, child, callID string, d cc
 	if why := ccOutsideReason(message, d.reason, r.workspace); why != "" {
 		line["decision_reason_type"], line["decision_reason"] = "workingDir", why
 	}
+	if why := ccWorktreeReason(name, message, d.reason); why != "" {
+		line["decision_reason_type"], line["decision_reason"] = "safetyCheck", why
+	}
 	r.emit(line)
 }
 
@@ -1933,6 +1936,9 @@ func (r headlessRun) ccFlushDenied(callID, message string) {
 	if why := ccOutsideReason(message, p.reason, r.workspace); why != "" {
 		line["decision_reason_type"], line["decision_reason"] = "workingDir", why
 	}
+	if why := ccWorktreeReason(p.tool, message, p.reason); why != "" {
+		line["decision_reason_type"], line["decision_reason"] = "safetyCheck", why
+	}
 	if p.hookAsk != "" {
 		// A PreToolUse hook's "ask" nobody could answer (live 2.1.358,
 		// oddhooks/pre-ask).
@@ -1967,6 +1973,17 @@ func (r headlessRun) ccWorktreeDenied(callID, child, message string) {
 		line["agent_id"] = child
 	}
 	r.emit(line)
+}
+
+// ccWorktreeReason is the decision_reason of a refused EnterWorktree
+// call that would have asked, type "safetyCheck" (Claude Code 2.1.358,
+// live, 2026-12-30): why the daemon asked, while the message is the
+// question; "" for another refusal.
+func ccWorktreeReason(tool, message, reason string) string {
+	if tool != "EnterWorktree" || !strings.Contains(message, `Enter the worktree at "`) || !strings.Contains(reason, "permission-root relocation to ") {
+		return ""
+	}
+	return reason
 }
 
 // hookNoStderr stands in for the stderr of a hook that wrote none.

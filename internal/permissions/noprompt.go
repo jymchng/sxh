@@ -125,6 +125,9 @@ func noPromptText(q Query, tool, ask string) string {
 // directories (shellInsideWriteReason), else Claude Code's generic
 // question.
 func askMessage(q Query, v Verdict) string {
+	if why := worktreeMoveRefusal(q, v.Reason); why != "" {
+		return why
+	}
 	if v.XargsHint != "" {
 		if q.PrintMode && isShellTool(q.Effects) {
 			// With other operations beside it the part is named first

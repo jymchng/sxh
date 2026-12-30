@@ -201,6 +201,9 @@ type Query struct {
 	// WorktreeLoss says what work an ExitWorktree call throws away
 	// ("" for none and for other tools).
 	WorktreeLoss string
+	// UntrustedRepo is the repository an EnterWorktree call's path
+	// belongs to, when the user has not trusted it (worktree.go).
+	UntrustedRepo string
 	// HostPrompts: an SDK host answers the prompts
 	// (--permission-prompt-tool stdio).
 	HostPrompts bool

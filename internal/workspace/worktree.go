@@ -159,7 +159,7 @@ func CreateSessionWorktree(ctx context.Context, spec WorktreeSpec) (WorktreeResu
 		if spec.BaseDir == "" {
 			return WorktreeResult{}, fmt.Errorf("workspace: worktree base directory is not configured")
 		}
-		path = filepath.Join(spec.BaseDir, filepath.Base(top)+"-"+shortHash(top), name)
+		path = filepath.Join(LaunchWorktreesDir(spec.BaseDir, top), name)
 	}
 	if !filepath.IsAbs(path) {
 		return WorktreeResult{}, fmt.Errorf("workspace: worktree path %q must be absolute", path)
@@ -348,6 +348,12 @@ func RepoKey(ctx context.Context, dir string) string {
 		return filepath.Dir(common)
 	}
 	return common // bare repository or unusual layout
+}
+
+// LaunchWorktreesDir is the folder below base of the worktrees made for
+// the repository at top when no path is given (`sxh -w`).
+func LaunchWorktreesDir(base, top string) string {
+	return filepath.Join(base, filepath.Base(top)+"-"+shortHash(top))
 }
 
 // shortHash is a short stable identifier of a path.

@@ -63,8 +63,16 @@ func (m *AgentsModule) sweepStaleWorktrees(dir string) {
 		if days <= 0 {
 			return
 		}
-		if n := m.removeStaleWorktrees(ctx, top, time.Now().Add(-time.Duration(days)*24*time.Hour)); n > 0 {
-			m.s.log.Info("agents: removed stale agent worktrees", "repo", top, "count", n)
+		repos := []string{top} // a linked worktree: earlier versions kept its agents' worktrees in it
+		if main := worktreesHome(top); main != top {
+			if _, done := sweptRepos.LoadOrStore(main, true); !done {
+				repos = append(repos, main)
+			}
+		}
+		for _, repo := range repos {
+			if n := m.removeStaleWorktrees(ctx, repo, time.Now().Add(-time.Duration(days)*24*time.Hour)); n > 0 {
+				m.s.log.Info("agents: removed stale agent worktrees", "repo", repo, "count", n)
+			}
 		}
 	}()
 }

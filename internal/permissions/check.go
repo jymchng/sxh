@@ -324,6 +324,7 @@ func (s *Service) evaluateRules(ctx context.Context, req tools.CheckRequest) (Qu
 		}
 	}
 	q.GitTopUntrusted = s.untrustedGitTop(ctx, q)
+	q.UntrustedRepo = s.untrustedWorktreeRepo(ctx, q)
 	rs, _, err := s.RuleSetFor(ctx, s.db.SQL(), sessionID, q.WorkspaceRoot)
 	if err != nil {
 		return q, Verdict{}, rs, fmt.Errorf("permissions: load rules: %w", err)

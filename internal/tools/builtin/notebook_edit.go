@@ -19,7 +19,10 @@ import (
 // inserts or deletes one cell of a Jupyter notebook. Like Edit it
 // needs a prior Read of the notebook in the session, and refuses a
 // notebook that changed on disk since.
-type notebookEdit struct{ ws *workspace.Workspace }
+type notebookEdit struct {
+	ws    *workspace.Workspace
+	limit writeLimit
+}
 
 // NewNotebookEdit returns the NotebookEdit tool over a workspace.
 func NewNotebookEdit(ws *workspace.Workspace) tools.Tool { return &notebookEdit{ws: ws} }
@@ -78,7 +81,11 @@ func (t *notebookEdit) Validate(ctx context.Context, input json.RawMessage) stri
 	if err != nil || a.Path == "" {
 		return ""
 	}
-	_, msg := t.check(ctx, t.ws.Locate(a.Path), a)
+	loc := t.ws.Locate(a.Path)
+	if msg := t.limit.refusal(ctx, loc); msg != "" {
+		return msg
+	}
+	_, msg := t.check(ctx, loc, a)
 	return msg
 }
 

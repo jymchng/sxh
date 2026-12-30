@@ -286,20 +286,17 @@ func outsideManaged(ctx context.Context, sess *session.Session, path string) boo
 
 // agentMayEnter is why a subagent cannot switch to the worktree at path
 // ("" when it can): one that runs in the repository's main folder is in
-// no worktree to switch from, and one isolated in a worktree writes
-// there only (Claude Code 2.1.358, live, 2026-12-30). Claude Code says
-// "Entering … would not give this agent write access there, so the
-// switch was not made. This agent is isolated in the worktree …, so its
-// writes are limited to that folder.": it refuses such an agent's writes
-// to the shared checkout and to other worktrees, sxh does not, so the
-// text here does not say it.
-func agentMayEnter(sess *session.Session, repo, path string) string {
-	switch {
-	case isolated(sess):
-		own := sess.Metadata[MetaWorktreePath]
-		return fmt.Sprintf("The switch to %s was not made. This agent is isolated in the worktree %s and stays there. This path is in a different worktree (%s). Edit the copy of this file under %s instead.",
-			curlyQuote(path), own, path, own)
-	case filepath.Clean(sess.WorkspacePath) == repo:
+// no worktree to switch from, and one whose writes are limited to a
+// worktree (writeLimitOf: its own, or the one its session works in)
+// would not be able to write there (Claude Code 2.1.358, live,
+// 2026-12-30).
+func (m *workspaceModule) agentMayEnter(ctx context.Context, sess *session.Session, repo, path string) string {
+	if l, ok := m.s.writeLimitOf(ctx, sess); ok {
+		if why := l.Refusal(path); why != "" {
+			return fmt.Sprintf("Entering %s would not give this agent write access there, so the switch was not made. %s", curlyQuote(path), why)
+		}
+	}
+	if filepath.Clean(sess.WorkspacePath) == repo {
 		return fmt.Sprintf("Cannot enter worktree: the current working directory %s is the repository root, not an isolated worktree — switching is only available to sessions whose working directory is inside a worktree of this repository.", repo)
 	}
 	return ""
@@ -421,6 +418,12 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(SessionCwd(sess), p)
 		}
+		p = filepath.Clean(p)
+		if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
+			// Reached in bypassPermissions or once it was allowed
+			// (Claude Code 2.1.358, live, 2026-12-30).
+			return wtError("Cannot enter worktree: %s: ENOENT: no such file or directory, realpath '%s'", p, p)
+		}
 		info, found, err := workspace.FindWorktree(ctx, top, p)
 		if err != nil {
 			return wtError("Cannot enter worktree: %s", err.Error())
@@ -438,8 +441,15 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 			}
 		}
 		repo := workspace.RepoKey(ctx, top)
-		if !found && repo != top {
-			// From inside a worktree (2.1.358, live, 2026-12-30).
+		if found && info.Path == repo {
+			return wtError("Cannot enter worktree: %s is the main working tree, not a linked worktree.", p)
+		}
+		if why := unmanagedWorktree(ctx, top, p, workspace.RealPath(p), prev != nil); !found && why != "" {
+			return wtError("%s", why)
+		}
+		if !found && (repo != top || strings.HasPrefix(p, filepath.Join(repo, builtin.WorktreeDir)+string(filepath.Separator))) {
+			// From inside a worktree, and a folder kept with the
+			// worktrees (2.1.358, live, 2026-12-30).
 			return wtError("Cannot enter worktree: %s is not a linked worktree of %s.", req.Path, repo)
 		}
 		if !found {
@@ -449,11 +459,11 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 			return wtError("Cannot enter worktree: %s is the current working directory.", info.Path)
 		}
 		if agent {
-			if why := agentMayEnter(sess, repo, info.Path); why != "" {
+			if why := m.agentMayEnter(ctx, sess, repo, info.Path); why != "" {
 				return wtError("%s", why)
 			}
 		}
-		if why := unmanagedWorktree(ctx, top, filepath.Clean(p), info.Path, prev != nil || agent); why != "" {
+		if why := unmanagedWorktree(ctx, top, p, info.Path, prev != nil || agent); why != "" {
 			return wtError("%s", why)
 		}
 		st.WorktreePath, st.Branch, st.EnteredExisting = info.Path, info.Branch, true
@@ -468,9 +478,14 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		// (Claude Code 2.1.358, live, tests/parity/told/auto-worktree:
 		// "feat/one" is worktrees/feat+one on worktree-feat+one).
 		flat := strings.ReplaceAll(name, "/", "+")
-		path := filepath.Join(top, builtin.WorktreeDir, flat)
+		path := filepath.Join(worktreesHome(top), builtin.WorktreeDir, flat)
 		branch := builtin.WorktreeBranchPrefix + flat
-		if info, found, _ := workspace.FindWorktree(ctx, top, path); found {
+		info, found, _ := workspace.FindWorktree(ctx, top, path)
+		if nested := filepath.Join(top, builtin.WorktreeDir, flat); !found && nested != path {
+			// Made by an earlier version, inside the worktree top.
+			info, found, _ = workspace.FindWorktree(ctx, top, nested)
+		}
+		if found {
 			st.WorktreePath, st.Branch = info.Path, info.Branch
 			verb, note = "Resumed", wtResumed
 		} else {
