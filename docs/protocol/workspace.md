@@ -490,6 +490,17 @@ resolved is refused. Reads, shell commands and files elsewhere are not
 limited, nor is a session that was merely created in a folder that is a
 worktree.
 
+**Git limit** (Claude Code 2.1.358). Shell commands of the same sessions and
+subagents (`Bash`, in the background too, and `Monitor`) that run git in one
+of those places are refused with an error result, after the permission
+check and in every mode; so is an isolated subagent's `git update-ref` on a
+branch. The command's text is read, not the processes it starts: git inside
+`bash -c`, a script or `xargs` is not seen.
+
+**Reach of an isolated subagent.** The folder of its session is one of its
+working directories, beside its own worktree: it reads there, and in
+`acceptEdits` its file commands write there, without an approval.
+
 **Locks.** A worktree is locked (`git worktree lock`) while sxh works in it:
 `sxh session <name> (pid <n> start <n>)` by `EnterWorktree` and
 `session.create_worktree`, `sxh agent agent-<id> (…)` by an isolated subagent

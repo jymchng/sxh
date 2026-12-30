@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.131 — 2026-12-30 — worktrees and bypass mode as in Claude Code 2.1.358
+
+- **An agent isolated in a worktree reaches your main checkout as the session does.** It reads files there without asking, and in accept-edits mode its shell commands (`touch`, `rm`, `echo … >`) can change files there without asking. Its Write, Edit and NotebookEdit stay limited to its own worktree.
+- Git commands of an isolated agent, or of a session working in a worktree, are refused when they work in the shared checkout or another worktree, in every permission mode. An isolated agent's `git update-ref` on a branch is refused too.
+- `sxh -w` in accept-edits mode edits files in its own worktree without asking.
+- EnterWorktree takes a link to one of sxh's own worktrees without asking.
+- Bypass mode: `sxh -p` enters a worktree of an untrusted nested repository (which stays untrusted), and a workflow's agents run in bypass mode instead of auto mode.
+- stream-json: a subagent's shell command without output has a result object, and refusals in a worktree name their reason.
+
 ## v0.1.130 — 2026-12-30 — the last known differences from Claude Code 2.1.358
 
 - An agent isolated in a worktree, and a session working in one (`-w`, EnterWorktree), can no longer Write, Edit or NotebookEdit in the shared checkout or another worktree of the repository, in any permission mode.
