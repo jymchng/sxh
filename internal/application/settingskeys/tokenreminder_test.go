@@ -151,6 +151,30 @@ func TestTokensReminderPaddedCountdown(t *testing.T) {
 	}
 }
 
+// A call made again because the provider refused it as too long gets no
+// second reminder after the tool results: with everything summarized the
+// request has none (Claude Code 2.1.358, live, probes x1t and rf8 of
+// 2026-12-30). A prompt's reminder is told again (probe ksr).
+func TestTokensReminderOfACallMadeAgain(t *testing.T) {
+	refused := fake.ErrorStep{Err: &providers.Error{Provider: "fake", Kind: providers.ErrBadRequest, StatusCode: 400,
+		Msg: "prompt is too long: 210000 tokens > 200000 maximum"}}
+	e := startReminder(t, `{"totalTokensReminder": "padded-countdown", "totalTokensReminderBudget": 1000000}`)
+	f := e.d.Fake()
+	steps := toolThenText(providers.Usage{InputTokens: 1500})
+	f.SetSteps(steps[0], refused, fake.TextStep{Chunks: []string{"<summary>S</summary>"}}, steps[1])
+	e.run(t, "first task")
+	reqs := f.Requests()
+	if got := reminders(reqs[len(reqs)-1]); len(reqs) != 4 || len(got) != 0 {
+		t.Fatalf("%d requests; the call made again has %q", len(reqs), got)
+	}
+	f.SetSteps(refused, fake.TextStep{Chunks: []string{"<summary>S</summary>"}}, fake.TextStep{Chunks: []string{"done"}})
+	e.run(t, "second task")
+	reqs = f.Requests()
+	if got := reminders(reqs[len(reqs)-1]); len(got) != 1 || got[0] != promptReminder("1000000") {
+		t.Fatalf("after a prompt refused as too long: %q", got)
+	}
+}
+
 // totalTokensReminderAfterUserTurn false: no reminder after the prompt,
 // and the padded countdown runs over the whole session.
 func TestTokensReminderAfterUserTurnOff(t *testing.T) {

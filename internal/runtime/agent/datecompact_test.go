@@ -49,6 +49,17 @@ func TestDateAfterCompaction(t *testing.T) {
 	if msgs, _ := cache.Map(midTurn, mappers); roles(msgs) != got {
 		t.Errorf("cached:\n%s\nwant\n%s", roles(msgs), got)
 	}
+	// The instruction files read again are no prompt: in the middle of a
+	// turn with nothing kept all stays as stored (probe rf8).
+	alone := []conversation.Item{
+		g.item(conversation.Compaction, map[string]any{"summary": "s", "automatic": true}),
+		g.item(conversation.Context, map[string]any{"source": "instructions"}),
+		g.item(conversation.APISystem, map[string]any{"kind": "deferred_tools", "text": "The tools"}),
+		g.item(conversation.APISystem, map[string]any{"kind": "date", "text": "Today's date is 2026-12-29."}),
+	}
+	if moved := dateAfterCompaction(alone); moved[3].ID != alone[3].ID {
+		t.Errorf("nothing kept in the middle of a turn: the date moved, %v", moved)
+	}
 	// A prompt after the summary: the date is told with the listings.
 	prompted := []conversation.Item{
 		g.item(conversation.Compaction, map[string]any{"summary": "s"}),

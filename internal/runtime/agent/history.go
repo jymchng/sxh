@@ -106,7 +106,10 @@ scan:
 				break scan // told again before it: the rest is as stored
 			}
 			between, tokens = true, -1
-		case conversation.System, conversation.Reasoning:
+		case conversation.System, conversation.Reasoning, conversation.Context:
+			// Context (the instruction files) is no prompt: it is read
+			// again after a compaction in the middle of a turn too
+			// (probe rf8 of 2026-12-30).
 		case conversation.APISystem:
 			var n struct {
 				Kind string `json:"kind"`

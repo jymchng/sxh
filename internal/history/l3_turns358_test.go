@@ -245,7 +245,7 @@ func TestL3RefusedPromptSaysWhatFailed(t *testing.T) {
 			}
 			id := e.submit(t, "the last one")
 			e.wait(t, id, "FAILED")
-			if turn, err := e.c.TurnGet(ctx(t), e.sid, id); err != nil || turn.Metadata["error_text"] != c.want && turn.Error != c.want {
+			if turn, err := e.c.TurnGet(ctx(t), e.sid, id); err != nil || turn.Metadata["error_message"] != c.want {
 				t.Errorf("error %q %v (%v), want %q", turn.Error, turn.Metadata, err, c.want)
 			}
 		})

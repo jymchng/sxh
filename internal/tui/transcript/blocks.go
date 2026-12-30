@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"encoding/json"
 	"sort"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -421,10 +422,16 @@ func (m *Model) isOpen(b *block) bool {
 
 // view sets the visible block list: m.all, or the focus view's blocks.
 func (m *Model) view() {
-	if !m.focus {
-		m.blocks = m.all
-	} else {
-		m.blocks = m.focusBlocks(m.all)
+	blocks := m.all
+	switch {
+	case m.focus:
+		blocks = m.focusBlocks(m.all)
+	case m.detailed:
+		blocks = summariesInPlace(m.all)
+	}
+	moved := m.focus || len(blocks) > 0 && &blocks[0] != &m.all[0]
+	m.blocks = blocks
+	if moved {
 		clear(m.index)
 		m.open = m.open[:0]
 		for i := range m.blocks {
@@ -443,6 +450,63 @@ func (m *Model) view() {
 			}
 		}
 	}
+}
+
+// summariesInPlace is all with the summary of each automatic compaction
+// that kept messages before the first of them, where Claude Code draws it
+// (2.1.358, live, probes dt2, dt3 and rf9 of 2026-12-30); the item is
+// stored after them. Only the detailed view draws summaries. Without one
+// to move it is all itself.
+func summariesInPlace(all []block) []block {
+	out := all
+	for i := range all {
+		it := all[i].item
+		if all[i].kind != blockItem || it == nil || it.Type != itemCompaction {
+			continue
+		}
+		var c state.CompactionContent
+		if json.Unmarshal(it.Content, &c) != nil || !c.Automatic || !c.Kept || c.ThroughSeq <= 0 {
+			continue
+		}
+		// Earlier moves keep what stands from i on where it is.
+		at := i
+		for j := i - 1; j >= 0; j-- {
+			first := firstItem(&out[j])
+			if first == nil || first.Seq <= 0 {
+				continue // a turn's closing row, a local notice
+			}
+			if first.Seq <= c.ThroughSeq || first.Type == itemCompaction {
+				break
+			}
+			at = j
+		}
+		if at == i {
+			continue
+		}
+		if &out[0] == &all[0] {
+			out = append([]block(nil), all...)
+		}
+		b := out[i]
+		copy(out[at+1:i+1], out[at:i])
+		out[at] = b
+	}
+	return out
+}
+
+// itemCompaction is the item type of a compaction summary.
+const itemCompaction = "compaction"
+
+// firstItem is the first item a block draws.
+func firstItem(b *block) *state.Item {
+	switch {
+	case b.item != nil:
+		return b.item
+	case len(b.members) > 0:
+		return firstItem(&b.members[0])
+	case len(b.focus) > 0:
+		return b.focus[0]
+	}
+	return nil
 }
 
 // derive returns the blocks of items[from:], with the live stream at the

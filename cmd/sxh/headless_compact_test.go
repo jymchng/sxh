@@ -398,17 +398,19 @@ func TestStreamJSONReactiveCompaction(t *testing.T) {
 		want    string
 	}{
 		"stored": {"session.compacted", map[string]any{"turn_id": "turn-1", "item_id": "it-9", "automatic": true, "trigger": "reactive", "pre_tokens": 134, "post_tokens": 2779, "through_seq": 1},
-			"system/init system/status system/status system/compact_boundary user"},
-		"failed": {"session.compacting", failed, "system/init system/status system/status"},
+			"system/status system/status system/compact_boundary user"},
+		"failed": {"session.compacting", failed, "system/status system/status"},
 	} {
 		link, s := daemonlink.NewFake(), state.New()
 		var out bytes.Buffer
 		r := headlessRun{sid: "ses-1", out: &out, errw: &bytes.Buffer{}, format: formatStreamJSON, cc: newCCOut("ses-1")}
 		r.cc.newTurn(func() any { return map[string]any{"type": "system", "subtype": "init", "session_id": "ses-1"} })
-		item := link.Event("message.created", map[string]any{"item_id": "it-9", "turn_id": "turn-1", "type": "compaction"})
-		item.Item = &state.Item{ID: "it-9", Seq: 9, SessionID: "ses-1", TurnID: "turn-1", Type: "compaction", Content: raw}
+		r.emit(map[string]any{"type": "system", "subtype": "informational"}) // init is out
+		out.Reset()
 		events := []state.Event{link.Event("turn.started", map[string]any{"turn_id": "turn-1"}), link.Event("session.compacting", started)}
 		if name == "stored" {
+			item := link.Event("message.created", map[string]any{"item_id": "it-9", "turn_id": "turn-1", "type": "compaction"})
+			item.Item = &state.Item{ID: "it-9", Seq: 9, SessionID: "ses-1", TurnID: "turn-1", Type: "compaction", Content: raw}
 			events = append(events, item)
 		}
 		for _, e := range append(events, link.Event(c.typ, c.payload)) {

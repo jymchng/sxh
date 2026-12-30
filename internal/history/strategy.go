@@ -593,7 +593,7 @@ func (m *Module) reactiveCompact(ctx context.Context, cs *agent.CallState, tl pr
 		"tokens": tl.Actual, "reactive": true,
 	})
 	c := Compaction{
-		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: tl.Actual, TokensEstimated: tl.Actual == 0,
+		FromSeq: plan.from, ThroughSeq: plan.through, TokensBefore: tl.Actual, TokensEstimated: tl.Actual == 0, PreTokens: m.roughTokens(cs),
 		Automatic: true, Scope: ScopeAll, Trigger: TriggerReactive, NoResume: cs.Iteration <= 1, truncateStart: truncate,
 	}
 	if c.TokensBefore == 0 {
