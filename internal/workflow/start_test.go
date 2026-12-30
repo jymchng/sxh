@@ -178,3 +178,40 @@ return await parallel([() => agent('p1'), () => agent('p2', {model: 'haiku'}), (
 		t.Error("a schema shares the prefix of an agent without one")
 	}
 }
+
+// slowKeys is a host that takes its time to name an agent's prefix.
+type slowKeys struct{ Spawner }
+
+func (slowKeys) PrefixKey(context.Context, AgentRequest) string {
+	time.Sleep(60 * time.Millisecond)
+	return "same"
+}
+
+// TestPrefixIsAskedBeforeTheRow: the host's look-up comes before an
+// agent's queued row, not between that row and its start (parity run
+// oddend/wfqueue on a busy machine: one line became two).
+func TestPrefixIsAskedBeforeTheRow(t *testing.T) {
+	var mu sync.Mutex
+	var queued, begun time.Time
+	Run(context.Background(), "return await agent('a')", Options{Spawner: slowKeys{idleSpawner{}}, OnProgress: func(p Progress) {
+		mu.Lock()
+		defer mu.Unlock()
+		if p.Type != "workflow_agent" || p.State != "start" {
+			return
+		}
+		if queued.IsZero() {
+			queued = time.Now()
+		} else if begun.IsZero() {
+			begun = time.Now()
+		}
+	}})
+	if begun.IsZero() || begun.Sub(queued) > 40*time.Millisecond {
+		t.Errorf("the agent began %v after its queued row", begun.Sub(queued))
+	}
+}
+
+type idleSpawner struct{}
+
+func (idleSpawner) RunAgent(context.Context, AgentRequest, AgentEvents) AgentOutcome {
+	return AgentOutcome{Text: "ok"}
+}

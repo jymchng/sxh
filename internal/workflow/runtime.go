@@ -115,7 +115,8 @@ type Spawner interface {
 // prefix (see prefixGates); without it the options of the call decide.
 type PrefixKeyer interface {
 	// PrefixKey names the prefix of an agent's request; "" for an agent
-	// that shares it with no other.
+	// that shares it with no other. Called on the script's loop, one
+	// call at a time.
 	PrefixKey(ctx context.Context, req AgentRequest) string
 }
 
@@ -926,6 +927,9 @@ func (r *realm) agentCall(call goja.FunctionCall) goja.Value {
 	} else if !r.live {
 		r.live = true
 	}
+	// Asked before the row: what the host looks up for it would come
+	// between the rows of agents that are called together.
+	prefix := r.prefixKey(req)
 	queuedAt := time.Now().UnixMilli()
 	r.emit(Progress{Type: "workflow_agent", Index: idx, Label: req.Label, PhaseIndex: req.PhaseIndex, PhaseTitle: req.Phase,
 		AgentType: req.AgentType, Isolation: isolationShown(req.Isolation), Model: model, State: "start",
@@ -936,7 +940,7 @@ func (r *realm) agentCall(call goja.FunctionCall) goja.Value {
 	st := &agentStart{}
 	begun := func() {
 		st.at = time.Now().UnixMilli()
-		if st.gate, st.open = r.prefix.join(r.prefixKey(req)); st.gate == nil {
+		if st.gate, st.open = r.prefix.join(prefix); st.gate == nil {
 			r.emitBegun(req, model, preview, queuedAt, st.at)
 		}
 	}
