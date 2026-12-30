@@ -192,7 +192,7 @@ func ShapeOf(res *Result, mode string) *Shape {
 	case ModeTUI:
 		sh.Screens = map[string]string{}
 		for k, v := range res.Screens {
-			sh.Screens[k] = normalizeScreen(n.text(v))
+			sh.Screens[k] = normalizeScreen(n.text(joinCutPath(v, res.Workspace)))
 		}
 	default:
 		code := res.ExitCode
@@ -201,6 +201,36 @@ func ShapeOf(res *Result, mode string) *Shape {
 		sh.Stdout = n.stdout(res.Stdout, mode)
 	}
 	return sh
+}
+
+// joinCutPath puts the working folder's path on one row again where a
+// dialog drew it over several, behind a "│" bar, because the pane is too
+// narrow for it (the trust dialog of both programs). How long the path is
+// depends on the harness's -out folder, and the two programs' folders
+// differ in length, so one may be cut and the other not. Only rows that
+// make up the whole path and nothing else are joined: another text, or a
+// path with a character lost at the cut, stays as it is.
+func joinCutPath(screen, folder string) string {
+	const bar = " │ "
+	if folder == "" || !strings.Contains(screen, bar) {
+		return screen
+	}
+	rows := strings.Split(screen, "\n")
+	var out []string
+	for i := 0; i < len(rows); i++ {
+		joined, end := "", i
+		for end < len(rows) && strings.HasPrefix(rows[end], bar) && len(joined) < len(folder) {
+			joined += strings.TrimRight(strings.TrimPrefix(rows[end], bar), " ")
+			end++
+		}
+		if joined == folder {
+			out = append(out, " "+folder)
+			i = end - 1
+			continue
+		}
+		out = append(out, rows[i])
+	}
+	return strings.Join(out, "\n")
 }
 
 func (n *normalizer) request(rec stub.Record, counts map[string]int) ReqShape {
