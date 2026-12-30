@@ -84,7 +84,7 @@ func TestRunAgentText(t *testing.T) {
 			}
 		}
 	}
-	if strings.Join(states, ",") != "start,start,progress,done" {
+	if strings.Join(states, ",") != "start,start,start,progress,done" {
 		t.Fatalf("states %v", states)
 	}
 }

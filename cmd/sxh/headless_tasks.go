@@ -43,6 +43,7 @@ type ccTaskState struct {
 	// wfRows and wfCalls: the workflow rows last written, by task: what
 	// a task_progress shows of them, and their tool calls.
 	wfRows, wfCalls map[string]string
+	wfWait          map[string]*wfPending // gathering, by task
 	// remote: the subagents that run on a remote daemon (task_type
 	// remote_agent); worktree: the worktree path of an isolated one;
 	// mcp: the running MCP tasks (task_type mcp_task).
@@ -79,7 +80,7 @@ func (ts *ccTaskState) agentType(childID string) string {
 func (c *ccOut) taskState() *ccTaskState {
 	if c.tasks == nil {
 		c.tasks = &ccTaskState{started: map[string]bool{}, ended: map[string]bool{}, progress: map[string]string{},
-			wfRows: map[string]string{}, wfCalls: map[string]string{},
+			wfRows: map[string]string{}, wfCalls: map[string]string{}, wfWait: map[string]*wfPending{},
 			remote: map[string]bool{}, worktree: map[string]string{}, mcp: map[string]ccMCPTask{},
 			monitors: map[string]ccMonitorTask{}}
 	}
@@ -363,17 +364,14 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 			Tool        string `json:"tool"`
 			Description string `json:"description"`
 			CallID      string `json:"call_id"`
-			StartedAt   int64  `json:"started_at"`
 		}
 		if e.Decode(&p) != nil || p.TaskID == "" || ts.started[p.TaskID] {
 			return
 		}
-		start := e.At()
-		if p.StartedAt > 0 {
-			start = time.Unix(0, p.StartedAt)
-		}
+		// The task starts when the call is moved, not when it was made
+		// (Claude Code 2.1.358, live).
 		ts.started[p.TaskID] = true
-		ts.mcp[p.TaskID] = ccMCPTask{desc: p.Server + "/" + p.Tool, callID: p.CallID, start: start}
+		ts.mcp[p.TaskID] = ccMCPTask{desc: p.Server + "/" + p.Tool, callID: p.CallID, start: e.At()}
 		r.ccLiveTasks(s, e)
 		r.emit(r.taskMsg("task_started", p.TaskID, e, map[string]any{"tool_use_id": p.CallID,
 			"description": p.Server + "/" + p.Tool, "task_type": "mcp_task"}))
@@ -500,6 +498,7 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		if !ts.started[w.TaskID] || ts.ended[w.TaskID] {
 			return
 		}
+		r.ccWorkflowFlush(w.TaskID)
 		ts.ended[w.TaskID] = true
 		task, notif := "completed", "completed"
 		summary := fmt.Sprintf("Dynamic workflow %q completed", firstOf(w.Description, w.Name))
@@ -700,17 +699,20 @@ func (r headlessRun) workflowScript(w *state.Workflow) string {
 // tool call counts (workflow_agent_tool_calls) when nothing else
 // changed. description and last_tool_name name the agent that moved.
 //
-// Claude Code gathers what changes within a few milliseconds into one
-// line, so (2.1.358, live, parity runs oddend/wf and wfphase) no line
-// shows a phase alone, an agent before it has begun, or the tokens of an
-// agent's last response before the agent is done. Those are held here
-// until the next line, whatever the daemon takes between two events.
+// What changes within a moment is one line (wfPending): an agent's end
+// and the start of the one that waited for its slot, agents that start
+// together. A queued agent is shown by itself when it goes on waiting.
+// No line shows a phase alone, or the tokens of an agent's last response
+// before the agent is done (2.1.358, live, parity runs oddend/wf and
+// wfphase): those are held here until the next line, whatever the daemon
+// takes between two events. (Claude Code writes the phases alone when
+// their agents come later than its moment: a matter of the machine.)
 func (r headlessRun) ccWorkflowProgress(s *state.Session, e state.Event) {
 	var p struct {
 		TaskID string            `json:"task_id"`
 		Row    state.WorkflowRow `json:"row"`
 	}
-	if e.Decode(&p) != nil {
+	if e.Decode(&p) != nil || p.Row.Type != "workflow_agent" {
 		return
 	}
 	ts := r.cc.taskState()
@@ -718,17 +720,17 @@ func (r headlessRun) ccWorkflowProgress(s *state.Session, e state.Event) {
 	if w == nil || !ts.started[p.TaskID] || ts.ended[p.TaskID] {
 		return
 	}
-	rows := []map[string]any{}
-	key, callKey := "", ""
+	now := &wfPending{first: time.Now(), index: p.Row.Index, over: p.Row.State != "start" && p.Row.State != "progress"}
 	for _, row := range w.Progress {
 		switch row.Type {
 		case "workflow_phase":
-			key += fmt.Sprint("p", row.Index, row.Title, "\x00")
+			now.key += fmt.Sprint("p", row.Index, row.Title, "\x00")
 		case "workflow_agent":
 			// An agent that got its first reply is a change of its
 			// counts only: workflow_agent_tool_calls.
-			key += fmt.Sprint("a", row.Index, strings.Replace(row.State, "progress", "start", 1), row.AgentID, row.Attempt, "\x00")
-			callKey += fmt.Sprint(row.Index, ":", row.ToolCalls, " ")
+			now.key += fmt.Sprint("a", row.Index, strings.Replace(row.State, "progress", "start", 1), row.AgentID, row.Attempt, "\x00")
+			now.callKey += fmt.Sprint(row.Index, ":", row.ToolCalls, " ")
+			now.starting = now.starting || row.State == "start" && row.Attempt > 0 && row.AgentID == ""
 		default:
 			continue
 		}
@@ -738,29 +740,107 @@ func (r headlessRun) ccWorkflowProgress(s *state.Session, e state.Event) {
 		if row.Type == "workflow_agent" && row.State != "start" {
 			m["tokens"], m["toolCalls"] = row.Tokens, row.ToolCalls
 		}
-		rows = append(rows, m)
+		now.rows = append(now.rows, m)
 	}
-	if len(rows) == 0 || ts.wfRows[p.TaskID] == key && ts.wfCalls[p.TaskID] == callKey {
+	was := ts.wfWait[p.TaskID]
+	key, callKey := ts.wfRows[p.TaskID], ts.wfCalls[p.TaskID]
+	if was != nil {
+		key, callKey = was.key, was.callKey
+	}
+	if key == now.key && callKey == now.callKey {
 		return
 	}
-	if p.Row.Type != "workflow_agent" || p.Row.State == "start" && p.Row.AgentID == "" {
-		return
+	now.calls = map[string]any{"index": p.Row.Index, "toolCalls": p.Row.ToolCalls}
+	now.msg = r.taskMsg("task_progress", w.TaskID, e, map[string]any{"tool_use_id": w.CallID, "description": p.Row.Label,
+		"last_tool_name": p.Row.Label, "summary": firstOf(w.Description, w.Name),
+		"usage": map[string]any{"total_tokens": w.Tokens, "tool_uses": w.ToolCalls, "duration_ms": w.Elapsed(e.At()).Milliseconds()}})
+	if p.Row.PhaseTitle != "" {
+		now.msg["description"] = p.Row.PhaseTitle + ": " + p.Row.Label
 	}
-	f := map[string]any{"tool_use_id": w.CallID, "description": firstOf(w.Description, w.Name), "summary": firstOf(w.Description, w.Name),
-		"usage": map[string]any{"total_tokens": w.Tokens, "tool_uses": w.ToolCalls, "duration_ms": w.Elapsed(e.At()).Milliseconds()}}
-	if p.Row.Type == "workflow_agent" {
-		f["description"], f["last_tool_name"] = p.Row.Label, p.Row.Label
-		if p.Row.PhaseTitle != "" {
-			f["description"] = p.Row.PhaseTitle + ": " + p.Row.Label
+	if was != nil {
+		queued := p.Row.State == "start" && p.Row.Attempt == 0 && p.Row.AgentID == ""
+		if was.over && queued || was.key == now.key || now.over && !was.over && was.index == now.index {
+			// The script went on after an agent ended, only counts
+			// changed, or the agent that had just begun ended: two
+			// moments, however fast.
+			r.ccWorkflowFlush(p.TaskID)
+		} else {
+			now.first, now.over = was.first, now.over || was.over
 		}
 	}
-	if ts.wfRows[p.TaskID] == key {
-		f["workflow_agent_tool_calls"] = []map[string]any{{"index": p.Row.Index, "toolCalls": p.Row.ToolCalls}}
-	} else {
-		f["workflow_progress"] = rows
+	ts.wfWait[p.TaskID] = now
+	if ts.wfRows[p.TaskID] == now.key {
+		r.ccWorkflowFlush(p.TaskID) // counts only
 	}
-	ts.wfRows[p.TaskID], ts.wfCalls[p.TaskID] = key, callKey
-	r.emit(r.taskMsg("task_progress", w.TaskID, e, f))
+}
+
+// wfGather is how long a workflow's changes are gathered into one line
+// (Claude Code 2.1.358: its lines are 100 ms apart when changes follow
+// one another), and wfStart how long a line waits for the id of an agent
+// that has its slot.
+const (
+	wfGather = 100 * time.Millisecond
+	wfStart  = 5 * time.Second
+)
+
+// wfPending is a workflow's task_progress line that is still gathering:
+// the rows as they were at its last event, the agent of that event,
+// whether an agent ended (over), and whether one has its slot but no id
+// yet (starting).
+type wfPending struct {
+	first          time.Time
+	key, callKey   string
+	rows           []map[string]any
+	msg, calls     map[string]any
+	index          int
+	over, starting bool
+}
+
+func (p *wfPending) due() time.Time {
+	if p.starting {
+		return p.first.Add(wfStart)
+	}
+	return p.first.Add(wfGather)
+}
+
+// workflowDue is ready when a gathered line is due; nil without one.
+func (r headlessRun) workflowDue() <-chan time.Time {
+	if r.cc == nil || r.cc.tasks == nil || len(r.cc.tasks.wfWait) == 0 {
+		return nil
+	}
+	var at time.Time
+	for _, p := range r.cc.tasks.wfWait {
+		if d := p.due(); at.IsZero() || d.Before(at) {
+			at = d
+		}
+	}
+	return time.After(time.Until(at))
+}
+
+// workflowLines writes the gathered lines that are due.
+func (r headlessRun) workflowLines() {
+	for id, p := range r.cc.tasks.wfWait {
+		if !p.due().After(time.Now()) {
+			r.ccWorkflowFlush(id)
+		}
+	}
+}
+
+// ccWorkflowFlush writes a workflow's gathered line, if it has one.
+func (r headlessRun) ccWorkflowFlush(taskID string) {
+	ts := r.cc.taskState()
+	p := ts.wfWait[taskID]
+	if p == nil {
+		return
+	}
+	delete(ts.wfWait, taskID)
+	if ts.wfRows[taskID] == p.key {
+		p.msg["workflow_agent_tool_calls"] = []map[string]any{p.calls}
+	} else {
+		p.msg["workflow_progress"] = p.rows
+	}
+	ts.wfRows[taskID], ts.wfCalls[taskID] = p.key, p.callKey
+	r.emit(p.msg)
 }
 
 // blockedSitesText ends the summary of a background command whose sites

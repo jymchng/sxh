@@ -386,6 +386,8 @@ type Hooks struct {
 	// request again, once per model call. Hooks run in order until one
 	// returns true.
 	OnPromptTooLong []func(ctx context.Context, cs *CallState, tooLong providers.TooLong, err error) bool
+	// OnResponding observes the first event of a model call's response.
+	OnResponding []func(ctx context.Context, cs *CallState)
 	// AfterModelCall observes (and may modify) a completed response,
 	// including its Usage, before usage.recorded is emitted and the
 	// response is persisted. (Use an event commit hook to enrich the
@@ -551,6 +553,7 @@ func (h *Hooks) Merge(o *Hooks) *Hooks {
 		out.Identity = append(out.Identity, x.Identity...)
 		out.HistoryViews = append(out.HistoryViews, x.HistoryViews...)
 		out.ToolEvents = append(out.ToolEvents, x.ToolEvents...)
+		out.OnResponding = append(out.OnResponding, x.OnResponding...)
 		out.AfterModelCall = append(out.AfterModelCall, x.AfterModelCall...)
 		out.OnPromptTooLong = append(out.OnPromptTooLong, x.OnPromptTooLong...)
 		out.BeforeToolCall = append(out.BeforeToolCall, x.BeforeToolCall...)
@@ -1037,4 +1040,12 @@ func (h *Hooks) beforeFinish(ctx context.Context, info TurnInfo) string {
 		}
 	}
 	return ""
+}
+
+// respondingHooks is OnResponding of hooks that may be nil.
+func (h *Hooks) respondingHooks() []func(context.Context, *CallState) {
+	if h == nil {
+		return nil
+	}
+	return h.OnResponding
 }

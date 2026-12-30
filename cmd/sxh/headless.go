@@ -1211,6 +1211,8 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		select {
 		case <-r.aliveDue(&wait, s):
 			r.keepAlive()
+		case <-r.workflowDue():
+			r.workflowLines()
 		case <-idleWake:
 			if taken() {
 				wait.ticker.Stop()

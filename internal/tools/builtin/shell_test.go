@@ -126,14 +126,14 @@ func TestShellDescriptionAndMetadataInEvents(t *testing.T) {
 	if err != nil || res.IsError || res.Output != "hi" {
 		t.Fatalf("run: %+v %v", res, err)
 	}
-	if res.Data["description"] != "Print a greeting" || res.Data["cwd"] != ws.Root() {
+	if res.Data["description"] != "  Print a greeting  " || res.Data["cwd"] != ws.Root() {
 		t.Fatalf("result data: %+v", res.Data)
 	}
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	var started, done, chunk bool
 	for _, ev := range rec.events {
-		if ev["description"] != "Print a greeting" || ev["cwd"] != ws.Root() || ev["timeout_ms"] != int64(5000) || ev["call_id"] != "call_d" {
+		if ev["description"] != "  Print a greeting  " || ev["cwd"] != ws.Root() || ev["timeout_ms"] != int64(5000) || ev["call_id"] != "call_d" {
 			t.Fatalf("event without metadata: %+v", ev)
 		}
 		switch {

@@ -631,6 +631,30 @@ func (sp *wfSpawner) RunAgent(ctx context.Context, req workflow.AgentRequest, ev
 		RunID: sp.run.RunID, TaskID: sp.run.TaskID, Req: req, Blocks: blocks}, ev)
 }
 
+// PrefixKey is workflow.PrefixKey with the model the agent would run on
+// (an alias, "inherit" and the id of the same model share a prefix).
+func (sp *wfSpawner) PrefixKey(ctx context.Context, req workflow.AgentRequest) string {
+	model := req.Model
+	if a := sp.m.s.Agents(); a != nil {
+		if parent, err := sp.m.s.SessionGet(ctx, sp.run.SessionID); err == nil {
+			cfg := map[string]string{}
+			for _, k := range []string{ConfigProvider, ConfigModel} {
+				if v := parent.Config[k]; v != "" {
+					cfg[k] = v
+				}
+			}
+			if model == "inherit" {
+				model = ""
+			}
+			a.workflowModel(ctx, parent, cfg, model, "")
+			if ms, err := sp.m.s.modelSettingsNoCache(&session.Session{Config: cfg}); err == nil {
+				model = ms.Model
+			}
+		}
+	}
+	return workflow.PrefixKey(req, model)
+}
+
 func (m *workflowsModule) execute(run *wfRun, body string, journal *workflow.Journal, relay string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	run.mu.Lock()

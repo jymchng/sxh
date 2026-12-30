@@ -496,3 +496,15 @@ func TestMonitorEventsForClients(t *testing.T) {
 		t.Error("the end names no output file")
 	}
 }
+
+// TestMonitorDescriptionAsGiven: Claude Code 2.1.358 (live) keeps a
+// monitor's description as the call gave it: outer spaces, line breaks,
+// a blank one and 602 characters.
+func TestMonitorDescriptionAsGiven(t *testing.T) {
+	h := newHarness(t, nil)
+	for _, d := range []string{"  Watch  padded ", "   ", "a\n b\t", " " + strings.Repeat("d", 600) + " "} {
+		if mon := h.monitor(MonitorSpec{Description: d, Command: "true"}); mon.Description != d {
+			t.Errorf("description %q, want %q", mon.Description, d)
+		}
+	}
+}

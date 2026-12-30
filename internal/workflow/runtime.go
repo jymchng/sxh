@@ -79,6 +79,9 @@ type AgentEvents struct {
 	Started func(agentID, model string)
 	// Progress: the agent's running totals and its last tool.
 	Progress func(tokens int64, toolCalls int, lastTool, lastToolSummary string)
+	// Responding: the model began to answer the agent's request, so its
+	// prompt prefix is cached for the agents that share it.
+	Responding func()
 }
 
 // AgentOutcome is how an agent ended.
@@ -106,6 +109,14 @@ type AgentOutcome struct {
 // Spawner runs workflow agents.
 type Spawner interface {
 	RunAgent(ctx context.Context, req AgentRequest, ev AgentEvents) AgentOutcome
+}
+
+// PrefixKeyer is a Spawner that knows which agents send the same prompt
+// prefix (see prefixGates); without it the options of the call decide.
+type PrefixKeyer interface {
+	// PrefixKey names the prefix of an agent's request; "" for an agent
+	// that shares it with no other.
+	PrefixKey(ctx context.Context, req AgentRequest) string
 }
 
 // Child is a workflow() target resolved by the host.
@@ -247,7 +258,8 @@ type realm struct {
 	childN    int
 	childSeen map[string]int
 
-	sem      chan struct{}
+	slots    *slots
+	prefix   prefixGates
 	timers   map[int64]*time.Timer
 	timerSeq int64
 	pending  sync.WaitGroup
@@ -280,7 +292,7 @@ func Run(ctx context.Context, body string, opts Options) Result {
 	if n <= 0 {
 		n = Concurrency()
 	}
-	r.sem = make(chan struct{}, n)
+	r.slots = &slots{free: n}
 	r.syncTO = opts.SyncTimeout
 	if r.syncTO <= 0 {
 		r.syncTO = SyncTimeout
@@ -919,10 +931,20 @@ func (r *realm) agentCall(call goja.FunctionCall) goja.Value {
 		AgentType: req.AgentType, Isolation: isolationShown(req.Isolation), Model: model, State: "start",
 		QueuedAt: queuedAt, PromptPreview: preview, LastProgressAt: queuedAt})
 
+	// The place in the queue is taken here, on the loop: agents start in
+	// the order of their calls.
+	st := &agentStart{}
+	begun := func() {
+		st.at = time.Now().UnixMilli()
+		if st.gate, st.open = r.prefix.join(r.prefixKey(req)); st.gate == nil {
+			r.emitBegun(req, model, preview, queuedAt, st.at)
+		}
+	}
+	turn := r.slots.take(begun)
 	r.pending.Add(1)
 	go func() {
 		defer r.pending.Done()
-		out, agentID, startedOK := r.runAgent(req, model, preview, queuedAt, key)
+		out, agentID, startedOK := r.runAgent(req, model, preview, queuedAt, key, turn, st)
 		r.post(func() {
 			r.settle(req, out, agentID, startedOK, key, replaced, ctxSlot, resolve, reject, model, preview, queuedAt)
 		})
@@ -948,21 +970,60 @@ func (r *realm) addTools(names []string) {
 	}
 }
 
-// runAgent waits for a concurrency slot and runs the agent (off the
-// loop).
-func (r *realm) runAgent(req AgentRequest, model, preview string, queuedAt int64, key string) (AgentOutcome, string, bool) {
+// agentStart is how an agent that got its slot starts: when, and what
+// it waits for (gate) or opens for the agents behind it (open).
+type agentStart struct {
+	at   int64
+	gate <-chan struct{}
+	open func()
+}
+
+// emitBegun shows an agent as begun before the spawner made its session.
+// An isolated one stays queued until its worktree is there (Claude Code
+// 2.1.358, live).
+func (r *realm) emitBegun(req AgentRequest, model, preview string, queuedAt, startedAt int64) {
+	if req.Isolation != "" {
+		return
+	}
+	r.emit(Progress{Type: "workflow_agent", Index: req.Index, Label: req.Label, PhaseIndex: req.PhaseIndex, PhaseTitle: req.Phase,
+		AgentType: req.AgentType, Model: model, State: "start", StartedAt: startedAt, QueuedAt: queuedAt, Attempt: 1,
+		PromptPreview: preview, PromptFramed: true, LastProgressAt: time.Now().UnixMilli()})
+}
+
+func (r *realm) prefixKey(req AgentRequest) string {
+	if req.Isolation != "" {
+		return ""
+	}
+	if k, ok := r.opts.Spawner.(PrefixKeyer); ok {
+		return k.PrefixKey(r.ctx, req)
+	}
+	return PrefixKey(req, r.model(req.Model))
+}
+
+// runAgent waits for a concurrency slot, then for the agent that warms
+// the prompt cache, and runs the agent (off the loop).
+func (r *realm) runAgent(req AgentRequest, model, preview string, queuedAt int64, key string, turn *slotTurn, st *agentStart) (AgentOutcome, string, bool) {
+	defer r.slots.release(turn)
 	select {
-	case r.sem <- struct{}{}:
+	case <-turn.ready:
 	case <-r.ctx.Done():
 		return AgentOutcome{Err: errors.New(ErrAborted)}, "", false
 	}
-	defer func() { <-r.sem }()
+	if st.gate != nil {
+		select {
+		case <-st.gate:
+		case <-r.ctx.Done():
+			return AgentOutcome{Err: errors.New(ErrAborted)}, "", false
+		}
+		r.emitBegun(req, model, preview, queuedAt, st.at)
+	}
+	defer st.open()
 	var retries []string
 	for attempt := 1; ; attempt++ {
 		if attempt > 1 {
 			req.ContinueAgentID = "" // a retry the user asked for starts over
 		}
-		out, agentID, started, cause, startedAt := r.runAttempt(req, model, preview, queuedAt, key, attempt, retries)
+		out, agentID, started, cause, startedAt := r.runAttempt(req, model, preview, queuedAt, key, attempt, retries, st)
 		if !errors.Is(cause, errUserRetry) || r.ctx.Err() != nil {
 			return out, agentID, started
 		}
@@ -982,14 +1043,17 @@ func (r *realm) runAgent(req AgentRequest, model, preview string, queuedAt int64
 
 // runAttempt runs one attempt of an agent() call; cause is why the
 // host stopped it (errUserSkip, errUserRetry), if it did.
-func (r *realm) runAttempt(req AgentRequest, model, preview string, queuedAt int64, key string, attempt int, retries []string) (AgentOutcome, string, bool, error, int64) {
+func (r *realm) runAttempt(req AgentRequest, model, preview string, queuedAt int64, key string, attempt int, retries []string, st *agentStart) (AgentOutcome, string, bool, error, int64) {
 	actx, acancel := context.WithCancelCause(r.ctx)
 	defer acancel(nil)
 	reason := ""
 	if len(retries) > 0 {
 		reason = retries[len(retries)-1]
 	}
-	startedAt := time.Now().UnixMilli()
+	startedAt := st.at
+	if attempt > 1 {
+		startedAt = time.Now().UnixMilli()
+	}
 	var agentID string
 	var mu sync.Mutex
 	var tokens int64
@@ -1025,6 +1089,7 @@ func (r *realm) runAttempt(req AgentRequest, model, preview string, queuedAt int
 			mu.Unlock()
 			r.emit(row("progress"))
 		},
+		Responding: st.open,
 	}
 	out := r.opts.Spawner.RunAgent(actx, req, ev)
 	cause := context.Cause(actx)
@@ -1053,6 +1118,10 @@ func (r *realm) runAttempt(req AgentRequest, model, preview string, queuedAt int
 	}
 	p := row("done")
 	p.DurationMs = out.DurationMs
+	if !started && req.Isolation != "" {
+		// Its worktree could not be made: it never began.
+		p.StartedAt, p.Attempt, p.DurationMs, p.PromptFramed, p.AgentType, p.Isolation = 0, 0, 0, false, "", ""
+	}
 	if errors.Is(cause, errUserSkip) {
 		out = AgentOutcome{AgentID: out.AgentID, Tokens: out.Tokens, ToolCalls: out.ToolCalls, DurationMs: out.DurationMs, ToolsUsed: out.ToolsUsed, Skipped: true}
 	}

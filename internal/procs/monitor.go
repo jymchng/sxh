@@ -141,14 +141,13 @@ func TooMuchOutputText(n int, over time.Duration) string {
 // of stdout lines that pass the filter becomes one monitor.event and one
 // agent input; see docs/protocol/processes.md for the delivery rules.
 func (m *Manager) StartMonitor(ctx context.Context, spec MonitorSpec) (*Monitor, error) {
-	spec.Description = strings.TrimSpace(spec.Description)
+	// The description is kept as it was given, blank or long ones
+	// included (Claude Code 2.1.358, live).
 	switch {
 	case spec.SessionID == "":
 		return nil, fmt.Errorf("%w: session_id is required", ErrInvalid)
 	case spec.Description == "":
 		return nil, fmt.Errorf("%w: description is required", ErrInvalid)
-	case len(spec.Description) > 500:
-		return nil, fmt.Errorf("%w: description is longer than 500 bytes", ErrInvalid)
 	case countSet(spec.Command != "", spec.ProcessID != "", spec.WS != nil) != 1:
 		return nil, fmt.Errorf("%w: give exactly one of command, process_id and ws", ErrInvalid)
 	case spec.Deadline < 0:

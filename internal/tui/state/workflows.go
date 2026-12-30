@@ -139,7 +139,12 @@ func (w *Workflow) sum() {
 // workflowsKey is the Ext key of the mirror.
 const workflowsKey = "workflows"
 
-type workflowStore struct{ runs map[string]*Workflow }
+type workflowStore struct {
+	runs map[string]*Workflow
+	// early: the rows of runs whose workflow.started has not come yet.
+	// The rows are ephemeral and can overtake that durable event.
+	early map[string][]WorkflowRow
+}
 
 func (s *Session) wfStore() *workflowStore {
 	st, _ := s.Ext(workflowsKey).(*workflowStore)
@@ -226,6 +231,10 @@ func init() {
 		if old := st.runs[w.TaskID]; old != nil {
 			w.Progress = old.Progress
 		}
+		for _, row := range st.early[w.TaskID] {
+			w.put(row)
+		}
+		delete(st.early, w.TaskID)
 		if w.Status == "" {
 			w.Status = "running"
 		}
@@ -240,8 +249,15 @@ func init() {
 		if e.Decode(&p) != nil {
 			return Change{}
 		}
-		w := s.wfStore().runs[p.TaskID]
+		st := s.wfStore()
+		w := st.runs[p.TaskID]
 		if w == nil {
+			if st.early == nil {
+				st.early = map[string][]WorkflowRow{}
+			}
+			if len(st.early[p.TaskID]) < 64 {
+				st.early[p.TaskID] = append(st.early[p.TaskID], p.Row)
+			}
 			return Change{}
 		}
 		w.put(p.Row)
