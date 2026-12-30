@@ -75,6 +75,9 @@ for n, a, c, s, extra in [
 #   refill:     an input stream of two prompts whose summaries succeed: the request before the
 #               second turn's second call keeps that turn's round; the next one, one call
 #               later, keeps nothing and the answer follows the summary with the refill notice.
+#   refused:    an input stream whose second prompt is refused as too long: everything before
+#               it is summarized, the starting prompt replaced by "[earlier conversation
+#               truncated for compaction retry]", and the prompt alone kept.
 EMPTY = {"name": "summary", "match": {"last": "TEXT ONLY"}, "reply": {"content": [{"type": "text", "text": ""}]}}
 H = 168000
 def by_step(name, replies):
@@ -110,5 +113,10 @@ REFILL = [("QQC1\n", "", "Done two.", 100), ("QQB1\n", "echo QQC1", "", H), ("QQ
           ("parity autocompact refill: go", "", "Done one.", 100)]
 scenario["variants"].append({"name": "refill", "prompt": "parity autocompact refill: go", "args": SONNET, "modes": ["sdk"], "settings": NOATTR,
                              "sdk": stream([("parity autocompact refill: go", "Done one"), ("say two", "")]), "script": by_last(REFILL)})
+TOOLONG = {"name": "refuse", "times": 1, "match": {"last": "say two", "tools": True},
+           "reply": {"status": 400, "error_type": "invalid_request_error", "message": "prompt is too long: 210000 tokens > 200000 maximum"}}
+scenario["variants"].append({"name": "refused", "prompt": "parity autocompact refused: go", "args": SONNET, "modes": ["sdk"], "settings": NOATTR,
+                             "sdk": stream([("parity autocompact refused: go", "Done one"), ("say two", "Done two")]),
+                             "script": {"rules": [SUMMARY, TOOLONG] + by_last([("say two", "", "Done two.", 100), ("parity autocompact refused: go", "", "Done one.", 100)])["rules"][1:]}})
 json.dump(scenario, open(sys.argv[1] + "/autocompact.json", "w"), indent=1)
 open(sys.argv[1] + "/autocompact.json", "a").write("\n")

@@ -1556,6 +1556,143 @@
      }
     ]
    }
+  },
+  {
+   "name": "refused",
+   "prompt": "parity autocompact refused: go",
+   "args": [
+    "--allowedTools",
+    "Bash,Read",
+    "--model",
+    "claude-sonnet-4-6"
+   ],
+   "modes": [
+    "sdk"
+   ],
+   "settings": {
+    "attribution": {
+     "commit": "",
+     "pr": ""
+    }
+   },
+   "sdk": [
+    {
+     "send": {
+      "type": "control_request",
+      "request_id": "init",
+      "request": {
+       "subtype": "initialize"
+      }
+     }
+    },
+    {
+     "wait": "\"request_id\":\"init\""
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "parity autocompact refused: go"
+      },
+      "parent_tool_use_id": null,
+      "session_id": ""
+     }
+    },
+    {
+     "wait": "\"result\":\"Done one",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "send": {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "say two"
+      },
+      "parent_tool_use_id": null,
+      "session_id": ""
+     }
+    },
+    {
+     "wait": "\"result\":\"Done two",
+     "timeout": 60
+    },
+    {
+     "wait": "\"state\":\"completed\"",
+     "timeout": 10
+    },
+    {
+     "close": true
+    }
+   ],
+   "script": {
+    "rules": [
+     {
+      "name": "summary",
+      "match": {
+       "last": "TEXT ONLY"
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "<analysis>Short.</analysis>\n<summary>Parity summary of the conversation.</summary>"
+        }
+       ]
+      }
+     },
+     {
+      "name": "refuse",
+      "times": 1,
+      "match": {
+       "last": "say two",
+       "tools": true
+      },
+      "reply": {
+       "status": 400,
+       "error_type": "invalid_request_error",
+       "message": "prompt is too long: 210000 tokens > 200000 maximum"
+      }
+     },
+     {
+      "name": "l00",
+      "match": {
+       "last": "say two",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done two."
+        }
+       ],
+       "input_tokens": 100
+      }
+     },
+     {
+      "name": "l01",
+      "match": {
+       "last": "parity autocompact refused: go",
+       "tools": true
+      },
+      "reply": {
+       "content": [
+        {
+         "type": "text",
+         "text": "Done one."
+        }
+       ],
+       "input_tokens": 100
+      }
+     }
+    ]
+   }
   }
  ]
 }
