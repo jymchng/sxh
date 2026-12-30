@@ -15,6 +15,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -2582,6 +2583,16 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 			if strings.HasPrefix(call.name, "mcp__") {
 				block["content"], result = ccMCPResult(call.name, out, it.Content)
 			}
+			if call.name == "Workflow" {
+				if res := ccWorkflowResult(out); res != nil {
+					result = res
+				}
+			}
+			if call.name == "Monitor" {
+				if res := ccMonitorResult(out, it.Content); res != nil {
+					result = res
+				}
+			}
 			if call.name == "CronCreate" {
 				if res := ccCronResult(it.Content); res != nil {
 					result = res
@@ -2630,8 +2641,10 @@ func (r headlessRun) ccItem(it *state.Item, parent any) {
 				// probe sm of round 7: --allowedTools SendMessage).
 				delete(decision, "reason_type")
 			}
-			if call.name == "CronCreate" {
-				delete(decision, "reason_type") // live 2.1.358, sdk/cron
+			if call.name == "CronCreate" && !ccAllowedByRule(it.Content) {
+				// live 2.1.358, sdk/cron; "rule" with an allow rule
+				// that names the tool (oddend/once).
+				delete(decision, "reason_type")
 			}
 			if call.name == "AskUserQuestion" {
 				// The user's answer is the decision (live 2.1.358,
@@ -3662,6 +3675,49 @@ func ccResultBlocks(name string, input json.RawMessage, result any, out string, 
 		return blocks
 	}
 	return nil
+}
+
+// ccMonitorResult is Monitor's tool_use_result (Claude Code 2.1.358,
+// live, parity runs oddend/mon and montimed): the task's id, its time
+// limit in milliseconds (0 without one) and whether it runs until it is
+// stopped. nil: the text is not that of a started monitor.
+func ccMonitorResult(out string, content json.RawMessage) map[string]any {
+	rest, ok := strings.CutPrefix(out, "Monitor started (task ")
+	id, _, more := strings.Cut(rest, ",")
+	if !ok || !more {
+		return nil
+	}
+	var c struct {
+		Timeout int64 `json:"timeout_ms"`
+	}
+	_ = json.Unmarshal(content, &c)
+	return map[string]any{"taskId": id, "timeoutMs": c.Timeout, "persistent": c.Timeout == 0}
+}
+
+// ccWorkflowResult is Workflow's tool_use_result (Claude Code 2.1.358,
+// live, parity run oddend/wf): the lines of its text by name, and the
+// workflow's name, which starts the script file's. nil: the text is not
+// that of a launched workflow.
+func ccWorkflowResult(out string) map[string]any {
+	id, ok := strings.CutPrefix(out, "Workflow launched in background. Task ID: ")
+	if !ok {
+		return nil
+	}
+	id, rest, _ := strings.Cut(id, "\n")
+	res := map[string]any{"status": "async_launched", "taskId": id, "taskType": "local_workflow"}
+	for _, line := range strings.Split(rest, "\n") {
+		for lead, key := range map[string]string{"Summary: ": "summary", "Transcript dir: ": "transcriptDir", "Script file: ": "scriptPath", "Run ID: ": "runId"} {
+			if v, ok := strings.CutPrefix(line, lead); ok && res[key] == nil {
+				res[key] = v
+			}
+		}
+	}
+	run, _ := res["runId"].(string)
+	script, _ := res["scriptPath"].(string)
+	if name, ok := strings.CutSuffix(filepath.Base(script), "-"+run+".js"); ok && run != "" {
+		res["workflowName"] = name
+	}
+	return res
 }
 
 // ccCronResult is CronCreate's tool_use_result (Claude Code 2.1.358,

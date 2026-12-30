@@ -720,7 +720,9 @@ func (m *Module) moveToBackground(ctx context.Context, t *mcpTool, ref *callRef,
 		"you'll receive a notification with the result when it completes. You can keep working in the meantime. "+
 		"To stop it, use %s with task_id %q. Note: it does not survive a restart of sxh-daemon.",
 		task.Description, secs, task.ID, "TaskStop", task.ID)
-	return tools.Result{Output: text, Data: map[string]any{
+	// A text block, as the result of a call that ended (2.1.358, live,
+	// parity run oddend/mcp).
+	return tools.Result{Output: text, Parts: []tools.Part{{Type: tools.PartText, Text: text}}, Data: map[string]any{
 		"server": t.server, "tool": t.tool.Name, "mcp_task_id": task.ID, "moved_to_background": true,
 	}}
 }

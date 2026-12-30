@@ -21,16 +21,26 @@ for line in sys.stdin:
     if m["method"] == "initialize":
         r = {"protocolVersion": m["params"]["protocolVersion"], "capabilities": {"tools": {}}, "serverInfo": {"name": "slow", "version": "1"}}
     elif m["method"] == "tools/list":
-        r = {"tools": [{"name": "ping", "description": "Ping", "inputSchema": {"type": "object", "properties": {}}}]}
+        r = {"tools": [{"name": "ping", "description": "Ping", "inputSchema": {"type": "object", "properties": {}}},
+                       {"name": "fail", "description": "Fail", "inputSchema": {"type": "object", "properties": {}}},
+                       {"name": "die", "description": "Die", "inputSchema": {"type": "object", "properties": {}}}]}
     elif m["method"] == "tools/call":
         time.sleep(6)
-        r = {"content": [{"type": "text", "text": "pong"}]}
+        if m["params"]["name"] == "die":
+            sys.exit(3)
+        r = {"content": [{"type": "text", "text": "pong"}], "isError": m["params"]["name"] == "fail"}
     else:
         r = {}
     sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}) + "\\n")
     sys.stdout.flush()
 '''
 WF = "export const meta = {name: 'w', description: 'probe wf', phases: [{title:'one'}]}\nconst r = await agent('oddendwf: go', {label:'x'})\nreturn r"
+
+# The same with phase() calls and two agents in turn.
+WFP = "export const meta = {name: 'w2', description: 'probe phases', phases: [{title:'one'},{title:'two'}]}\nphase('one')\nawait agent('oddendwf: go', {label:'x'})\nphase('two')\nreturn await agent('oddendwf: go on', {label:'y'})"
+
+# A phase that no agent follows.
+WFE = "export const meta = {name: 'w3', description: 'probe last phase', phases: [{title:'one'},{title:'two'}]}\nphase('one')\nconst r = await agent('oddendwf: go', {label:'x'})\nphase('two')\nreturn r"
 
 
 def seq(tag, calls, final, **last):
@@ -50,7 +60,10 @@ def sdk(*prompts, tail=()):
     for i, p in enumerate(prompts):
         steps.append({"send": {"type": "user", "message": {"role": "user", "content": p}, "parent_tool_use_id": None,
                                "session_id": "", "uuid": "11111111-1111-4111-8111-11111111111%d" % (i + 1)}})
-        steps.append({"wait": ".*".join(["\"type\":\"result\""] * (i + 1)), "timeout": 120})
+        # The message's own end, after its result: a host that sends the
+        # next one between the two races with the program's lines.
+        steps.append({"wait": '"type":"result"', "timeout": 60})
+        steps.append({"wait": '"type":"command_lifecycle".*"state":"completed"|"state":"completed".*"type":"command_lifecycle"', "timeout": 20})
     steps += list(tail)
     steps.append({"close": True})
     return steps
@@ -66,7 +79,14 @@ rules += seq(N + " mon", [("Monitor", {"command": "for i in 1 2 3; do echo tick$
                                        "timeout_ms": 60000, "persistent": False})], "Monitor started.")
 rules += seq(N + " monquiet", [("Monitor", {"command": "sleep 3", "description": "Watch nothing",
                                             "timeout_ms": 60000, "persistent": False})], "Quiet monitor started.")
-rules += seq(N + " wf", [("Workflow", {"script": WF})], "Workflow started.")
+# The late answers: the agent has begun by then, so that its first line
+# has one place in both programs.
+rules += seq(N + " wf", [("Workflow", {"script": WF})], "Workflow started.", delay_ms=800)
+rules += seq(N + " wfphase", [("Workflow", {"script": WFP})], "Phased workflow started.", delay_ms=800)
+rules += seq(N + " wflast", [("Workflow", {"script": WFE})], "Workflow with a last phase started.", delay_ms=800)
+rules += seq(N + " mcpdie", [("mcp__slow__die", {})], "Dying ping sent.")
+rules += seq(N + " monpers", [("Monitor", {"command": "echo tick; sleep 300", "description": "Watch for good", "persistent": True})], "Persistent monitor started.")
+rules += seq(N + " mcpfail", [("mcp__slow__fail", {})], "Failing ping sent.")
 rules += seq(N + " mcp", [("mcp__slow__ping", {})], "Ping sent.")
 rules += seq(N + " once", [("CronCreate", {"cron": "* * * * *", "prompt": "oddend fired: the reminder", "recurring": False})], "Scheduled once.")
 rules += seq(N + " monlong", [("Monitor", {"command": "sleep 300", "description": "Watch for long",
@@ -94,7 +114,7 @@ s = {
     "description": "The end of the input with background work that is not an agent or a command: a Monitor, a workflow, an MCP call moved to the background (also one of an earlier turn), a task scheduled once.",
     "prompt": N + " mon: go", "modes": ["stream-json"], "args": ARGS, "env": ENV, "timeout": 170, "files": FILES,
     "script": {"rules": rules},
-    "variants": variants(["mon", "monquiet", "montimed", "wf", "mcp", "once"]) + [
+    "variants": variants(["mon", "monquiet", "montimed", "wf", "wfphase", "mcp", "mcpfail", "once"]) + [
         {"name": "mcp-earlier-sdk", "prompt": N + " mcp: go", "modes": ["sdk"],
          "sdk": sdk(N + " mcp: go", N + " quick: go")},
     ],
@@ -103,7 +123,8 @@ with open("%s/oddend.json" % out, "w") as f:
     json.dump(s, f, indent=2)
     f.write("\n")
 if len(sys.argv) > 2:
-    s = dict(s, name="oddendless", timeout=100, variants=variants(["monlong", "rec"]),
+    s = dict(s, name="oddendless", timeout=100, variants=variants(["monlong", "rec"]) + [
+        dict(v, name=v["name"] + "-ceil", env=dict(ENV, CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS="8000")) for v in variants(["monlong", "monpers"])] + variants(["wflast", "mcpdie"]),
              description="Probe only: background work that has no end.")
     with open("%s/oddendless.json" % out, "w") as f:
         json.dump(s, f, indent=2)

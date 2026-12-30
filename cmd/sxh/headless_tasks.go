@@ -389,27 +389,21 @@ func (r headlessRun) ccTask(s *state.Session, e state.Event) {
 		t := ts.mcp[p.TaskID]
 		ts.ended[p.TaskID] = true
 		delete(ts.mcp, p.TaskID)
-		// Claude Code 2.1.337 (Wn, Efa.kill): the summary is the
-		// server's status message where it may be shown (a failed
-		// call's error), else "<server>/<tool> <status>"; a task the
-		// user stopped has no terminal summary, so its description.
+		// The summary is "<server>/<tool>" however the call ended, and
+		// a call that failed says no reason here: the model reads it in
+		// the notice (Claude Code 2.1.358, live, parity runs oddend/mcp
+		// and mcpfail; 2.1.337's bundle had "… completed" and the error).
 		task, notif := "completed", "completed"
-		summary := t.desc // 2.1.358, live, parity run oddend/mcp ("… completed" in 2.1.337's bundle)
 		patch := map[string]any{"end_time": e.At().UnixMilli()}
 		switch p.Status {
 		case "failed":
 			task, notif = "failed", "failed"
-			summary = firstOf(p.Error, t.desc+" failed")
-			if p.Error != "" {
-				patch["error"] = p.Error
-			}
 		case "stopped":
 			task, notif = "killed", "stopped"
-			summary = t.desc
 		}
 		patch["status"] = task
 		r.emit(r.taskMsg("task_updated", p.TaskID, e, map[string]any{"patch": patch}))
-		msg := r.taskMsg("task_notification", p.TaskID, e, map[string]any{"tool_use_id": t.callID, "status": notif, "summary": summary,
+		msg := r.taskMsg("task_notification", p.TaskID, e, map[string]any{"tool_use_id": t.callID, "status": notif, "summary": t.desc,
 			"mcp_task": map[string]any{"start_time": t.start.UnixMilli(), "end_time": e.At().UnixMilli()}})
 		msg["output_file"] = ""
 		r.emit(msg)
@@ -707,6 +701,12 @@ func (r headlessRun) workflowScript(w *state.Workflow) string {
 // every phase and agent row when an agent started or ended, and only the
 // tool call counts (workflow_agent_tool_calls) when nothing else
 // changed. description and last_tool_name name the agent that moved.
+//
+// Claude Code gathers what changes within a few milliseconds into one
+// line, so (2.1.358, live, parity runs oddend/wf and wfphase) no line
+// shows a phase alone, an agent before it has begun, or the tokens of an
+// agent's last response before the agent is done. Those are held here
+// until the next line, whatever the daemon takes between two events.
 func (r headlessRun) ccWorkflowProgress(s *state.Session, e state.Event) {
 	var p struct {
 		TaskID string            `json:"task_id"`
@@ -730,7 +730,7 @@ func (r headlessRun) ccWorkflowProgress(s *state.Session, e state.Event) {
 			// An agent that got its first reply is a change of its
 			// counts only: workflow_agent_tool_calls.
 			key += fmt.Sprint("a", row.Index, strings.Replace(row.State, "progress", "start", 1), row.AgentID, row.Attempt, "\x00")
-			callKey += fmt.Sprint(row.Index, row.State, ":", row.ToolCalls, " ", row.Tokens, " ")
+			callKey += fmt.Sprint(row.Index, ":", row.ToolCalls, " ")
 		default:
 			continue
 		}
@@ -743,6 +743,9 @@ func (r headlessRun) ccWorkflowProgress(s *state.Session, e state.Event) {
 		rows = append(rows, m)
 	}
 	if len(rows) == 0 || ts.wfRows[p.TaskID] == key && ts.wfCalls[p.TaskID] == callKey {
+		return
+	}
+	if p.Row.Type != "workflow_agent" || p.Row.State == "start" && p.Row.AgentID == "" {
 		return
 	}
 	f := map[string]any{"tool_use_id": w.CallID, "description": firstOf(w.Description, w.Name), "summary": firstOf(w.Description, w.Name),
