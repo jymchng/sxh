@@ -1049,10 +1049,18 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 		}
 	}
 	if turn.ID == "" && !r.idle {
-		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown, Images: r.images, MaxTurns: r.submitLimit()})
+		// The end of background work can have started its notification's
+		// turn since the run looked: the message then waits behind it
+		// (without queue the daemon refuses it as busy).
+		mayWait := r.followBG && r.cc != nil && r.cc.bgEver && r.sdk != nil && r.sdk.caps.Gate(daemonlink.GateTurnQueue)
+		turn, err = r.link.Submit(ctx, r.sid, prompt, daemonlink.SubmitOptions{IdempotencyKey: newKey(), UnknownCommand: unknown, Images: r.images, MaxTurns: r.submitLimit(), Queue: mayWait})
 		if err != nil {
 			fmt.Fprintln(r.errw, submitFailure(err))
 			return exitError
+		}
+		if mayWait && turn.Status == state.TurnQueued {
+			r.sdk.waitBehind(turn.ID)
+			return exitBehind
 		}
 	}
 	if !r.idle {
@@ -1322,10 +1330,13 @@ func (r headlessRun) run(ctx context.Context, prompt string, sigs <-chan os.Sign
 				}
 				if wait.active {
 					wait.activity()
-					if next := s.ActiveTurn(); next != nil && r.sdk.carries(next.ID) {
+					if next := s.ActiveTurn(); next != nil && r.sdk.carries(next.ID) && (!r.sdk.isBehind() || startedTurn(e) == next.ID) {
 						// A message of the SDK host that waited in the
 						// daemon's queue: the run's next turn
 						// (headless_sdk_fold.go), followed by the turn loop.
+						// While it waits behind another turn (waitBehind),
+						// that one's events come first, though the snapshot
+						// may show the message's turn already.
 						if wait.ticker != nil {
 							wait.ticker.Stop()
 						}
@@ -1793,7 +1804,7 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 		}
 		msg := u.msg
 		text := u.text
-		if replay && msg != nil {
+		if replay && msg != nil && !u.begun {
 			r.emitReplay(c.replayOf(u))
 		}
 		if text == "" {
@@ -1806,7 +1817,9 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 			text = ""
 		}
 		c.waitSDKMCP(ctx) // the host's servers have listed their tools
-		c.lifecycle(u.uuid, "started")
+		if !u.begun {
+			c.lifecycle(u.uuid, "started")
+		}
 		if r.cc != nil {
 			// Claude Code 2.1.351 writes an init before each turn of a
 			// stream-json input (probe3).
@@ -1815,6 +1828,14 @@ func (r headlessRun) runSDK(ctx context.Context, in io.Reader, first string, rep
 		turn := r
 		turn.images = u.images
 		code = turn.run(ctx, text, sigs)
+		if code == exitBehind {
+			// Another turn began first (waitBehind): its lines come
+			// first, then this message is taken again.
+			if code = r.followIdle(ctx, sigs); code != exitOK {
+				return code
+			}
+			continue
+		}
 		// Claude Code 2.1.353 ends the command of a turn that failed
 		// (an API error as its result) as cancelled, with idle, and
 		// goes on with the next message; the run's status is the last

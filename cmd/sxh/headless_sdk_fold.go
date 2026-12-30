@@ -467,7 +467,9 @@ func (r headlessRun) sdkTake(queued, turnID string, atStart bool) bool {
 	if c.replay && u.msg != nil {
 		r.emitReplay(c.replayOf(u))
 	}
-	c.lifecycle(u.uuid, "started")
+	if !u.begun {
+		c.lifecycle(u.uuid, "started")
+	}
 	if r.cc != nil && u.uuid != "" {
 		if len(r.cc.userUUIDs) == 0 && r.cc.userUUID != "" {
 			r.cc.userUUIDs = []string{r.cc.userUUID}
