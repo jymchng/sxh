@@ -1,0 +1,254 @@
+[
+ {
+  "command": "mkdir -p ../zz/in sub/deep && echo set",
+  "claude_code": "run"
+ },
+ {
+  "command": "cd sub && rmdir ..",
+  "claude_code": "ask"
+ },
+ {
+  "command": "cd sub && rmdir ../",
+  "claude_code": "ask"
+ },
+ {
+  "command": "cd sub && rmdir ../..",
+  "claude_code": "ask"
+ },
+ {
+  "command": "cd sub && rmdir ../../",
+  "claude_code": "ask"
+ },
+ {
+  "command": "cd sub && rmdir ../../ws/",
+  "claude_code": "run"
+ },
+ {
+  "command": "cd sub && rmdir ../../*",
+  "claude_code": "ask"
+ },
+ {
+  "command": "cd sub && rmdir ../../zz/*",
+  "claude_code": "ask"
+ },
+ {
+  "command": "mkdir -p ../zz/in sub/deep && echo set",
+  "claude_code": "run"
+ },
+ {
+  "command": "cd sub && rmdir ../../../../../../../../../../../../../tmp",
+  "claude_code": "ask"
+ },
+ {
+  "command": "cd sub && rmdir ../../ws/..",
+  "claude_code": "ask"
+ },
+ {
+  "command": "cd $NOPE . && rmdir ../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "cd \"$(pwd)\" && rmdir ../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "cd sub; rmdir ..",
+  "claude_code": "ask"
+ },
+ {
+  "command": "(cd sub; rmdir ..)",
+  "claude_code": "ask"
+ },
+ {
+  "command": "(cd sub; rmdir ../..)",
+  "claude_code": "ask"
+ },
+ {
+  "command": "mkdir -p ../zz/in sub/deep && echo set",
+  "claude_code": "run"
+ },
+ {
+  "command": "pushd sub && rmdir ..",
+  "claude_code": "ask"
+ },
+ {
+  "command": "pushd sub && rmdir ../..",
+  "claude_code": "ask"
+ },
+ {
+  "command": "(rmdir ../ws)",
+  "claude_code": "ask"
+ },
+ {
+  "command": "(rmdir ../zz)",
+  "claude_code": "run"
+ },
+ {
+  "command": "{ rmdir ../ws; }",
+  "claude_code": "ask"
+ },
+ {
+  "command": "if true; then rmdir ../ws; fi",
+  "claude_code": "ask"
+ },
+ {
+  "command": "if true; then cd sub; rmdir ../../ws; fi",
+  "claude_code": "run"
+ },
+ {
+  "command": "mkdir -p ../zz/in sub/deep && echo set",
+  "claude_code": "run"
+ },
+ {
+  "command": "bash -c 'rmdir ../ws'",
+  "claude_code": "ask"
+ },
+ {
+  "command": "env rmdir ../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir ../$NOPE/..",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir ../$NOPE/ws",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir ../ws$NOPE",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir $NOPE../ws",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir $OLDPWD/../ws",
+  "claude_code": "run"
+ },
+ {
+  "command": "mkdir -p ../zz/in sub/deep && echo set",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir ../{ws,zz}/*",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir ../w*/",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir ../w*/../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir ../?s",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir ../../o*",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir ..//ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir ./../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "mkdir -p ../zz/in sub/deep && echo set",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir \"../w\"s",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir ../\\ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir ../w\\*",
+  "claude_code": "run"
+ },
+ {
+  "command": "cd {{ws}}/sub && rmdir ../../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "cd {{ws}}/sub && rmdir ../nope",
+  "claude_code": "run"
+ },
+ {
+  "command": "cd {{ws}} && rmdir ../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "cd . && rmdir ../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "mkdir -p ../zz/in sub/deep && echo set",
+  "claude_code": "run"
+ },
+ {
+  "command": "cd .. && rmdir ws",
+  "claude_code": "run"
+ },
+ {
+  "command": "cd .. && rmdir ./ws",
+  "claude_code": "run"
+ },
+ {
+  "command": "cd .. && rmdir *",
+  "claude_code": "run"
+ },
+ {
+  "command": "cd / && rmdir tmp",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir ../ws && cd sub",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir -p ../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir -- ../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "mkdir -p ../zz/in sub/deep && echo set",
+  "claude_code": "run"
+ },
+ {
+  "command": "rmdir $PWD",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir \"$PWD/..\"",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir ${PWD}/../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir ~/../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir $HOME/../ws",
+  "claude_code": "ask"
+ },
+ {
+  "command": "rmdir \"$HOME\"/../home",
+  "claude_code": "run"
+ }
+]

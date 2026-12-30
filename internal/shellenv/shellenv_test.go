@@ -131,8 +131,18 @@ func TestWrapKeepsExitCodeAndReportsCwd(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if out, code := run(t, p.Argv, p.Dir, testEnv(root)); code != 7 || out != "hi\n" {
+			t.Fatalf("%s: out=%q code=%d", sh.Kind, out, code)
+		}
+		if cwd, _, ok := p.Finish(); ok {
+			t.Fatalf("%s: a failed command keeps no directory, got %q", sh.Kind, cwd)
+		}
+		p, err = Prepare(PrepareOptions{Shell: sh, Command: "cd 'sub dir' && echo hi", Primary: root, Track: true, TmpDir: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
 		out, code := run(t, p.Argv, p.Dir, testEnv(root))
-		if code != 7 || out != "hi\n" {
+		if code != 0 || out != "hi\n" {
 			t.Fatalf("%s: out=%q code=%d", sh.Kind, out, code)
 		}
 		cwd, reset, ok := p.Finish()
@@ -149,12 +159,12 @@ func TestWrapKeepsExitCodeAndReportsCwd(t *testing.T) {
 func TestWrapSurvivesExitAndSyntaxErrors(t *testing.T) {
 	sh := bashOrSkip(t)
 	root := t.TempDir()
-	// "exit" inside the command still reports the directory.
+	// "exit" inside the command ends the shell before it reports the directory.
 	p, _ := Prepare(PrepareOptions{Shell: sh, Command: "mkdir d; cd d; exit 3", Primary: root, Track: true, TmpDir: t.TempDir()})
 	if _, code := run(t, p.Argv, p.Dir, testEnv(root)); code != 3 {
 		t.Fatalf("exit code %d", code)
 	}
-	if cwd, _, ok := p.Finish(); !ok || filepath.Base(cwd) != "d" {
+	if cwd, _, ok := p.Finish(); ok {
 		t.Fatalf("cwd after exit: %q ok=%v", cwd, ok)
 	}
 	// A syntax error fails the command, not the wrapper.
@@ -163,7 +173,7 @@ func TestWrapSurvivesExitAndSyntaxErrors(t *testing.T) {
 	if code == 0 || !strings.Contains(out, "syntax error") {
 		t.Fatalf("syntax error: out=%q code=%d", out, code)
 	}
-	if cwd, reset, ok := p.Finish(); !ok || reset || cwd == "" {
+	if cwd, reset, ok := p.Finish(); ok {
 		t.Fatalf("cwd after a syntax error: %q reset=%v ok=%v", cwd, reset, ok)
 	}
 }

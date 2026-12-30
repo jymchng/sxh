@@ -24,3 +24,16 @@ auto-allowed by permission rules.":
 - "This command would remove a critical system directory." (home, /tmp)
 - "This command's removal target cannot be statically resolved to a directory." (`../*`, `../zz/*`)
 - "Claude Code can't follow the directory changes in this command, so it can't tell what that target would remove." (`cd sub && rmdir ..`)
+
+Second round, the same day and setup, one result a command:
+
+- `removals.json`: relative targets again, each command after a
+  `cd {{ws}}`, so that all start in the workspace.
+- `wrapped.json`: `rmdir ~` behind other commands and constructs.
+- `folders.json`: the folder the command after a `cd` starts in
+  (`{{dir}}/ws` is the workspace), after successes and failures.
+- `wrapper.json`: `set -e`, `set -x`, traps and syntax errors.
+
+`run` in the last line of "cd .. && rmdir *" is Claude Code's general
+refusal of several operations, not its check of removals. Not probed:
+targets that are an unset variable and a slash (`$X/`).

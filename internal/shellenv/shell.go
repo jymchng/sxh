@@ -133,8 +133,9 @@ type WrapOptions struct {
 	// sourced, so a session's own environment (launch environment,
 	// settings env) wins over what the rc files set.
 	Export []string
-	// CwdFile, when set, receives the shell's final working directory
-	// (pwd -P) when the shell exits.
+	// CwdFile, when set, receives the shell's working directory (pwd -P)
+	// once the command succeeded. A command that fails, or ends the shell
+	// (exit 0), reports none, as in Claude Code 2.1.358.
 	CwdFile string
 	// PathFirst, when set, is put first on PATH after the exports: the
 	// rm guard's folder (rmguard.go).
@@ -143,7 +144,7 @@ type WrapOptions struct {
 
 // Argv builds the argument vector that runs o.Command in the shell. The
 // command is passed through eval, so a syntax error in it cannot disturb
-// the prologue or the exit trap, aliases of the snapshot apply, and the
+// the prologue, aliases of the snapshot apply, and the
 // command's exit status is the shell's.
 //
 // The prologue and the eval are one script line, so the shell counts the
@@ -175,14 +176,17 @@ func (s Shell) Argv(o WrapOptions) []string {
 	if o.PathFirst != "" {
 		b.WriteString("PATH=" + quote(o.PathFirst) + `"${PATH:+:$PATH}"; export PATH; `)
 	}
+	b.WriteString("eval " + Quote(o.Command))
 	if o.CwdFile != "" {
 		redirect := ">|" // not stopped by noclobber
 		if s.Kind == Posix {
 			redirect = ">"
 		}
-		b.WriteString("trap " + quote("pwd -P "+redirect+" "+Quote(o.CwdFile)+" 2>/dev/null") + " EXIT; ")
+		// Claude Code's form: with && the shell also passes over the
+		// command's own `set -e`.
+		b.WriteString(" && { pwd -P " + redirect + " " + quote(o.CwdFile) + " 2>/dev/null || :; }")
 	}
-	b.WriteString("eval " + Quote(o.Command) + "\n")
+	b.WriteString("\n")
 	return []string{s.Path, "-c", b.String()}
 }
 

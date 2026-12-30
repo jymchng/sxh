@@ -1,0 +1,118 @@
+[
+ {
+  "command": "mkdir -p sub/deep other && echo set",
+  "claude_code": "set"
+ },
+ {
+  "command": "cd sub && false",
+  "claude_code": "Exit code 1"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws"
+ },
+ {
+  "command": "cd sub; false",
+  "claude_code": "Exit code 1"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws"
+ },
+ {
+  "command": "cd sub && exit 3",
+  "claude_code": "Exit code 3"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws"
+ },
+ {
+  "command": "cd sub; exit 0",
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws"
+ },
+ {
+  "command": "(cd sub); true",
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws"
+ },
+ {
+  "command": "cd sub && ls nope",
+  "claude_code": "Exit code 2\nls: cannot access 'nope': No such file or directory"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws"
+ },
+ {
+  "command": "cd sub && cat <<X",
+  "claude_code": "/bin/bash: line 1: warning: here-document at line 1 delimited by end-of-file (wanted `X')"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws/sub"
+ },
+ {
+  "command": "false; cd sub",
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws/sub"
+ },
+ {
+  "command": "cd sub | cat",
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws"
+ },
+ {
+  "command": "cd sub &",
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws"
+ },
+ {
+  "command": "set -e; cd sub; false",
+  "claude_code": "Exit code 1"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws"
+ },
+ {
+  "command": "trap 'cd {{ws}}/other' EXIT; cd sub",
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws/sub"
+ },
+ {
+  "command": "cd sub && return 4",
+  "claude_code": "Exit code 2\n/bin/bash: line 1: return: can only `return' from a function or sourced script"
+ },
+ {
+  "command": "pwd; cd {{ws}}",
+  "claude_code": "{{dir}}/ws"
+ },
+ {
+  "command": "cd sub && kill -9 $$",
+  "claude_code": "Exit code 1"
+ },
+ {
+  "command": "pwd",
+  "claude_code": "{{dir}}/ws"
+ }
+]

@@ -7,176 +7,148 @@ import (
 )
 
 // rm and rmdir on a path that climbs out of the shell's directory
-// (../build). Claude Code 2.1.358 works out where it leads and asks only
-// when that is a critical path (OWN-134, live 2026-12-30); before, sxh
-// asked about every operand that began with "../".
-//
-// sxh is stricter in one respect: it follows the directory changes of the
-// command, where Claude Code runs `cd sub && rm -rf ../../home`. A path
-// whose start or target cannot be told still asks.
+// (../build), as Claude Code 2.1.358 checks them (OWN-134, OWN-137, live
+// 2026-12-30): the path is worked out from the directory the command
+// starts in, or from the last `cd` to an absolute folder, and asks when
+// it leads to a critical path. What the text does not say is not looked
+// for: a relative cd before it (cd sub && rm -rf ../../home), a variable
+// (../$X), braces and wildcards (../w?) run in bypass mode. The owner
+// chose this over the stricter reading of v0.1.132.
 
-// maxBases bounds the directories a command's cd commands may lead to.
-const maxBases = 64
-
-// shellBases lists the directories the commands of a line may run in: the
-// shell's directory and where every `cd <folder>` of the line leads from
-// each of them (a cd may fail, or run in a subshell). ok is false when a
-// directory change cannot be followed.
-func shellBases(p shellParse, root, cwd, home string) (bases []string, ok bool) {
-	start := cwd
-	if start == "" {
-		start = root
+// removalBase is the directory relative operands of the segment after
+// segs are worked out from ("" when it is not known).
+func removalBase(segs [][]string, root, cwd, home string) string {
+	base := cwd
+	if base == "" {
+		base = root
 	}
-	if !path.IsAbs(start) {
-		return nil, false
-	}
-	bases = []string{start}
-	seen := map[string]bool{start: true}
-	for _, seg := range p.Segments {
-		if len(seg) == 0 {
+	for _, seg := range segs {
+		if len(seg) != 2 || seg[0] != "cd" {
 			continue
 		}
-		to := ""
-		switch {
-		case len(seg) == 1 && seg[0] == "cd":
-			to = "~"
-		case len(seg) == 2 && seg[0] == "cd" && seg[1] != "" && seg[1][0] != '-':
-			to = seg[1]
-		case changesDirectory(seg):
-			return nil, false
-		default:
-			continue
-		}
-		if to == "~" || strings.HasPrefix(to, "~/") {
-			if home == "" {
-				return nil, false
-			}
+		to := seg[1]
+		if home != "" && (to == "~" || strings.HasPrefix(to, "~/")) {
 			to = strings.TrimSuffix(home, "/") + to[1:]
 		}
-		if strings.ContainsAny(to, "$`*?[]{}()~\\") {
-			return nil, false
-		}
-		for _, b := range bases {
-			next := to
-			if !path.IsAbs(to) {
-				next = b + "/" + to
-			}
-			// The shell takes ".." by name (cd), the kernel by the
-			// folder (cd -P): both are kept when they differ.
-			real, _ := followPath(next)
-			for _, d := range []string{path.Clean(next), real} {
-				if !seen[d] {
-					seen[d] = true
-					bases = append(bases, d)
-				}
-			}
-		}
-		if len(bases) > maxBases {
-			return nil, false
+		if path.IsAbs(to) && !strings.ContainsAny(to, "$`*?[]{}()\\") {
+			base = to
 		}
 	}
-	return bases, true
-}
-
-// changesDirectory reports a command that may change the directory of the
-// commands after it, or run its own program in another one.
-func changesDirectory(seg []string) bool {
-	switch strings.TrimLeft(seg[0], "({!$`") {
-	case "eval", "source", ".":
-		return true
-	case "env", "sudo", "doas":
-		for _, w := range seg[1:] {
-			if strings.HasPrefix(w, "-C") || strings.HasPrefix(w, "-D") || strings.HasPrefix(w, "--chdir") {
-				return true
-			}
-		}
-	}
-	for _, w := range seg {
-		if oneOf(strings.Trim(w, "(){};!$`\\"), "cd", "pushd", "popd", "eval", "source") {
-			return true
-		}
-	}
-	return false
-}
-
-// climbingTarget is criticalTarget for a relative path that leaves the
-// directory it starts in; clean is arg cleaned. A path that cannot be
-// told counts as the working directory or above it.
-func climbingTarget(arg, clean, home string, dirs, bases []string) string {
-	rest := clean
-	for strings.HasPrefix(rest, "../") {
-		rest = rest[len("../"):]
-	}
-	last := arg[strings.LastIndexByte(arg, '/')+1:]
-	switch {
-	case rest == "..", len(bases) == 0:
-		return removalWorkDir // nothing but "..", or from an unknown place
-	case last == "*", last == ".*":
-		return removalWorkDir // everything in a folder (Claude Code asks too)
-	case strings.ContainsAny(arg, "$`[]{}()~\\"):
-		return removalWorkDir
-	}
-	if strings.ContainsAny(arg, "*?") {
-		// A wildcard may match one of the critical folders; a ".."
-		// behind another folder is not worked out.
-		if arg != clean && arg != clean+"/" && arg != "./"+clean {
-			return removalWorkDir
-		}
-		for _, b := range bases {
-			real, _ := followPath(b)
-			for _, from := range []string{b, real} {
-				pattern := path.Join(from, clean)
-				if strings.Count(pattern, "/") == 1 {
-					return removalDrive
-				}
-				if matchesOrAbove(pattern, home) {
-					return removalHome
-				}
-				for _, d := range dirs {
-					if matchesOrAbove(pattern, d) {
-						return removalWorkDir
-					}
-				}
-			}
-		}
+	if !path.IsAbs(base) {
 		return ""
 	}
-	// The last directory first: the one a line's cd commands end in when
-	// all of them work names the kind.
-	for i := len(bases) - 1; i >= 0; i-- {
-		full := bases[i] + "/" + arg
-		cands := []string{path.Clean(full)}
-		if strings.HasSuffix(arg, "/") || last == "." || last == ".." {
-			real, _ := followPath(full)
-			cands = append(cands, real)
-		} else {
-			// Without a trailing slash rm removes a link, not what it
-			// leads to: only the folder it is in is followed.
-			real, _ := followPath(full[:strings.LastIndexByte(full, '/')])
-			cands = append(cands, path.Join(real, last))
-		}
-		for _, c := range cands {
-			if k := criticalFolder(c, home, dirs); k != "" {
-				return k
-			}
+	return base
+}
+
+// climbingTarget is criticalTarget for a relative path that leaves base,
+// the directory it is worked out from.
+func climbingTarget(arg, home string, dirs []string, base string) string {
+	last := arg[strings.LastIndexByte(arg, '/')+1:]
+	switch {
+	case base == "":
+		return removalWorkDir // from an unknown place
+	case strings.Contains(arg, "{"):
+		return ""
+	case last == "*", last == ".*":
+		return removalWorkDir // everything in a folder
+	case strings.ContainsAny(arg, "$`"):
+		return ""
+	}
+	full := base + "/" + arg
+	cands := []string{path.Clean(full)}
+	if strings.HasSuffix(arg, "/") || last == "." || last == ".." {
+		real, _ := followPath(full)
+		cands = append(cands, real)
+	} else {
+		// Without a trailing slash rm removes a link, not what it leads
+		// to: only the folder it is in is followed.
+		real, _ := followPath(full[:strings.LastIndexByte(full, '/')])
+		cands = append(cands, path.Join(real, last))
+	}
+	for _, c := range cands {
+		if k := criticalFolder(c, home, dirs); k != "" {
+			return k
 		}
 	}
 	return ""
 }
 
-// matchesOrAbove reports whether pattern matches dir or a parent of it.
-func matchesOrAbove(pattern, dir string) bool {
-	if !path.IsAbs(dir) {
-		return false
-	}
-	for d := path.Clean(dir); ; d = path.Dir(d) {
-		if ok, err := path.Match(pattern, d); ok || err != nil {
-			return true
+// removalSegments are the simple commands of a line without what may
+// stand around them: the parentheses of a subshell, braces and keywords
+// (if …; then rm), assignments and env, and `bash -c '…'`, whose own
+// commands take its place.
+func removalSegments(cmd string, nested int) [][]string {
+	var out [][]string
+	depth := 0
+	for _, seg := range parseShell(cmd).Segments {
+		argv := append([]string(nil), seg...)
+		for len(argv) > 0 && strings.HasPrefix(argv[0], "(") {
+			depth++
+			if argv[0] = argv[0][1:]; argv[0] == "" {
+				argv = argv[1:]
+			}
 		}
-		if d == "/" {
-			return false
+		for last := len(argv) - 1; last >= 0 && depth > 0 && strings.HasSuffix(argv[last], ")"); depth-- {
+			argv[last] = strings.TrimSuffix(argv[last], ")")
+		}
+		if argv = removalCommand(argv); len(argv) == 0 {
+			continue
+		}
+		if nested < 3 && len(argv) > 2 && oneOf(path.Base(argv[0]), "bash", "sh", "zsh", "dash") {
+			for i, a := range argv[1 : len(argv)-1] {
+				if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.HasSuffix(a, "c") {
+					out = append(out, removalSegments(argv[i+2], nested+1)...)
+					break
+				}
+			}
+		}
+		out = append(out, argv)
+	}
+	return out
+}
+
+// removalCommand is simpleCommand that also looks behind env with options
+// (env -i rm) and names rm and rmdir without their folder (/bin/rm).
+func removalCommand(argv []string) []string {
+	argv = simpleCommand(argv)
+	for len(argv) > 1 && path.Base(argv[0]) == "env" {
+		i := 1
+		for ; i < len(argv); i++ {
+			a := argv[i]
+			if a == "-u" || a == "-C" || a == "--unset" || a == "--chdir" {
+				i++ // its value
+			} else if !strings.HasPrefix(a, "-") && !envAssignRe.MatchString(a) {
+				break
+			}
+		}
+		if i >= len(argv) {
+			return argv
+		}
+		argv = simpleCommand(argv[i:])
+	}
+	if len(argv) > 0 && path.IsAbs(argv[0]) && oneOf(path.Base(argv[0]), "rm", "rmdir") {
+		argv = append([]string{path.Base(argv[0])}, argv[1:]...)
+	}
+	return argv
+}
+
+// substitutedCommands are the commands of a line that has a command or
+// process substitution, those inside it included.
+func substitutedCommands(cmd string) [][]string {
+	if !strings.Contains(cmd, "$(") && !strings.ContainsAny(cmd, "`") && !strings.Contains(cmd, "<(") && !strings.Contains(cmd, ">(") {
+		return nil
+	}
+	var out [][]string
+	for _, words := range scanShell(cmd).cmds {
+		argv := make([]string, len(words))
+		for i, w := range words {
+			argv[i] = w.val
+		}
+		if argv = removalCommand(argv); len(argv) > 0 {
+			out = append(out, argv)
 		}
 	}
+	return out
 }
 
 // criticalFolder is the kind of a critical folder, named by a clean

@@ -935,21 +935,21 @@ func criticalRemovalBy(cmd, root, cwd, home string) (prog, arg, kind string) {
 	if unKind == removalUnread || unKind == removalUnreadRm {
 		return "rm", unArg, unKind
 	}
-	p := parseShell(cmd)
 	root = filepath.Clean(root)
 	if cwd != "" {
 		cwd = filepath.Clean(cwd)
 	}
 	dirs := []string{root, cwd}
-	bases, _ := shellBases(p, root, cwd, home)
-	for _, seg := range p.Segments {
+	segs := removalSegments(cmd, 0)
+	for i, seg := range append(segs[:len(segs):len(segs)], substitutedCommands(cmd)...) {
 		argv := stripWrappers(seg)
 		for len(argv) > 1 && oneOf(argv[0], "sudo", "doas") {
-			argv = stripWrappers(argv[1:])
+			argv = stripWrappers(removalCommand(argv[1:]))
 		}
 		if len(argv) < 2 || !oneOf(argv[0], "rm", "rmdir") {
 			continue
 		}
+		base := removalBase(segs[:min(i, len(segs))], root, cwd, home)
 		flags := true
 		for _, a := range argv[1:] {
 			if flags && a == "--" {
@@ -959,7 +959,7 @@ func criticalRemovalBy(cmd, root, cwd, home string) (prog, arg, kind string) {
 			if flags && strings.HasPrefix(a, "-") {
 				continue
 			}
-			if k := criticalTarget(a, home, dirs, bases); k != "" {
+			if k := criticalTarget(a, home, dirs, base); k != "" {
 				return argv[0], a, k
 			}
 		}
@@ -1015,9 +1015,8 @@ func RemovalWarning(cmd, root, cwd, home string) string {
 	}
 	if !strings.HasPrefix(t, "/") {
 		if strings.HasPrefix(path.Clean(t), "../") {
-			// After a cd of the line, from where it leads.
-			if bases, ok := shellBases(parseShell(cmd), filepath.Clean(root), cwd, home); ok {
-				cwd = bases[len(bases)-1]
+			if base := removalBase(removalSegments(cmd, 0), root, cwd, home); base != "" {
+				cwd = base
 			}
 		}
 		t = strings.TrimSuffix(cwd, "/") + "/" + t
@@ -1042,9 +1041,9 @@ func above(dir, p string) bool {
 }
 
 // criticalTarget is the kind of critical path an operand of rm or rmdir
-// names. dirs are the working directories, bases the directories the
-// command may run in (none: not known).
-func criticalTarget(arg, home string, dirs, bases []string) string {
+// names. dirs are the working directories, base the directory a path that
+// climbs is worked out from ("": not known).
+func criticalTarget(arg, home string, dirs []string, base string) string {
 	for _, pwd := range []string{"$PWD/", "${PWD}/"} {
 		if rest, ok := strings.CutPrefix(arg, pwd); ok {
 			arg = "./" + rest // $PWD/../x climbs as ../x does
@@ -1069,7 +1068,7 @@ func criticalTarget(arg, home string, dirs, bases []string) string {
 			return removalHome
 		}
 	}
-	if strings.HasPrefix(t, "~/") || strings.HasPrefix(t, "$HOME/") {
+	if strings.HasPrefix(t, "~/") || strings.HasPrefix(t, "$HOME/") || strings.HasPrefix(t, "${HOME}/") {
 		if home == "" {
 			return ""
 		}
@@ -1080,7 +1079,7 @@ func criticalTarget(arg, home string, dirs, bases []string) string {
 		return removalWorkDir // the working directory or above it
 	}
 	if strings.HasPrefix(clean, "../") {
-		return climbingTarget(arg, path.Clean(arg), home, dirs, bases)
+		return climbingTarget(arg, home, dirs, base)
 	}
 	if !filepath.IsAbs(clean) {
 		return ""

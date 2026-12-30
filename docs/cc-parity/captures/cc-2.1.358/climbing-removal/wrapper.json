@@ -1,0 +1,74 @@
+[
+ {
+  "command": "mkdir -p sub other",
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "command": "set -e; false; echo after",
+  "claude_code": "after"
+ },
+ {
+  "command": "set -x; echo a",
+  "claude_code": "++ echo a\na\n+ pwd -P"
+ },
+ {
+  "command": "set -v; echo a",
+  "claude_code": "a"
+ },
+ {
+  "command": "set -x; false",
+  "claude_code": "Exit code 1\n++ false"
+ },
+ {
+  "command": "cd sub; set -x",
+  "claude_code": "+ pwd -P"
+ },
+ {
+  "command": "pwd",
+  "claude_code": "{{dir}}/ws/sub"
+ },
+ {
+  "command": "echo a; exit 5",
+  "claude_code": "Exit code 5\na"
+ },
+ {
+  "command": "trap 'echo bye' EXIT; echo a",
+  "claude_code": "a\nbye"
+ },
+ {
+  "command": "trap 'echo bye' EXIT; false",
+  "claude_code": "Exit code 1\nbye"
+ },
+ {
+  "command": "pwd() { echo fake; }; cd other",
+  "claude_code": "Exit code 1\n/bin/bash: line 1: cd: other: No such file or directory"
+ },
+ {
+  "command": "/bin/pwd",
+  "claude_code": "{{dir}}/ws/sub"
+ },
+ {
+  "command": "set -u; echo $NOPE; echo after",
+  "claude_code": "Exit code 127\n/bin/bash: line 1: NOPE: unbound variable"
+ },
+ {
+  "command": "echo 'unclosed",
+  "claude_code": "Exit code 2\n/bin/bash: eval: line 1: unexpected EOF while looking for matching `''"
+ },
+ {
+  "command": "if true; then",
+  "claude_code": "Exit code 2\n/bin/bash: eval: line 2: syntax error: unexpected end of file from `if' command on line 1"
+ },
+ {
+  "command": "set -o noclobber; cd {{ws}}/sub",
+  "claude_code": "(Bash completed with no output)"
+ },
+ {
+  "command": "/bin/pwd",
+  "claude_code": "{{dir}}/ws/sub"
+ },
+ {
+  "command": "echo $-; echo $0; echo $BASH_EXECUTION_STRING | wc -l",
+  "claude_code": "hBc\n/bin/bash\n1"
+ }
+]

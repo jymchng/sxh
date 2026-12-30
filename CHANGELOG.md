@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.133 — 2026-12-30 — removals and folders in Bash as in Claude Code 2.1.358
+
+- **sxh now asks before removals it used to miss in bypass mode.** Removing your home folder, the project or a top-level folder asks also inside `( … )`, `{ …; }`, `if … then`, `$(…)` and `<(…)`, after `A=1`, and behind `env`, `bash -c` and `/bin/rm`.
+- In bypass mode, a `../` path behind a relative `cd`, a wildcard, braces or a variable runs without asking, as in Claude Code: `cd sub && rm -rf ../../home` and `rm -rf ../w?` are no longer stopped.
+- Bash: a `cd` counts for the next command only when the whole command succeeded, as in Claude Code. After `cd sub && make` with a failing `make`, the next command starts where this one did.
+- Bash: `set -e` at the start of a command no longer ends it at the first failure, as in Claude Code.
+
 ## v0.1.132 — 2026-12-30 — `rm -rf ../folder` in bypass mode as in Claude Code
 
 - **Bypass mode: `rm -rf ../some-folder` runs without asking, as in Claude Code.** sxh works out where a path with `../` leads. It still asks when that is the project, a folder the project is in, your home folder or a top-level folder, for everything in a folder (`../x/*`), and when it can't tell. In other modes such a command follows your permission rules.

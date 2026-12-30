@@ -1747,10 +1747,4 @@ are:
   space) or an angle bracket is refused with a line that names it.
   Claude Code 2.1.358 keeps the skill under its folder's name (live,
   case sk16; knowledge/07, "Fourth round"). sxh keeps the refusal: a
-  name that reads as another one is not to be passed over in silence;
-- a removal whose `../` path is hidden from Claude Code's check: Claude
-  Code 2.1.358 runs `cd sub && rm -rf ../../home`, `rm -rf ../w?` (which
-  matches the project) and `rm -rf ../$UNSET` in bypass mode. sxh follows
-  the `cd`, compares the wildcard with the project and home folders, and
-  asks when it cannot tell what goes. A plain `rm -rf ../some-folder`
-  runs as in Claude Code (OWN-134, 2026-12-30; knowledge/04).
+  name that reads as another one is not to be passed over in silence.
