@@ -310,6 +310,11 @@ func noteShellRead(sessionID, command, dir string) {
 	if sessionID == "" || p == "" {
 		return
 	}
+	// A regular file only: reading a pipe again waits for a writer that
+	// never comes, and a device such as /dev/zero has no end.
+	if st, err := os.Stat(p); err != nil || !st.Mode().IsRegular() {
+		return
+	}
 	data, err := os.ReadFile(p)
 	if err != nil {
 		return
