@@ -1,6 +1,12 @@
 package extmodule
 
-import "testing"
+import (
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/sxh-io/sxh/internal/mcp"
+)
 
 // A session's MCP servers stay while a call of its tree that was moved
 // to the background runs (idleSessionMCP): a -p run with an input
@@ -22,5 +28,20 @@ func TestMCPCallsRunningIn(t *testing.T) {
 	}
 	if c.runningIn(nil) {
 		t.Fatal("no session")
+	}
+}
+
+// A failed call's notice: what the server's error says, and "Connection
+// closed" for a server that went away (Claude Code 2.1.358, live, probe
+// oddendless/mcpdie).
+func TestTaskNotificationOfAFailedCall(t *testing.T) {
+	task := MCPTask{ID: "mcpt_1", Status: TaskFailed, Description: "slow/die"}
+	for want, err := range map[string]error{
+		"Connection closed": fmt.Errorf("%w: server process exited: exit status 3", mcp.ErrClosed),
+		"no such tool":      errors.New("no such tool"),
+	} {
+		if n := taskNotification(task, "", err); n.Body != "\n<result>\nTask failed: "+want+"\n</result>" {
+			t.Errorf("%v: %q", err, n.Body)
+		}
 	}
 }
