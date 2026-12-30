@@ -81,6 +81,11 @@ func TestCompactionRowsWithoutTheCount(t *testing.T) {
 		return ev
 	}
 	const row = "∷ Could not compact · summarization produced empty response"
+	// A refused request's failure has no count from any daemon.
+	for range 3 {
+		f.emit(f.ev("session.compaction_failed", map[string]any{"session_id": "ses-1", "turn_id": "turn-9", "automatic": true, "phase": "failed",
+			"reactive": true, "error": "exhausted", "error_code": "exhausted"}))
+	}
 	failed("turn-8")
 	failed("turn-9")
 	again := failed("turn-9")

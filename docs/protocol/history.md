@@ -434,7 +434,9 @@ row including this one: at the third, compaction is given up, and the
 terminal client writes its row then (`∷ Could not compact · <error_code>`,
 after the group of calls it happened in; Claude Code 2.1.358, live: one
 or two failures show nothing). A failure made for a refused request
-(`reactive: true`) has no count. The terminal client reads
+(`reactive: true`) has no count. With a daemon that stores a failure
+that is not reactive without `failures`, the terminal client counts the
+turn's stored failures since its last compaction itself. It reads
 `session.compaction_failed` and `session.context_window_raised` back on
 every attach (`events.replay` with `types`) and writes the row of a
 raise where the event stands
@@ -444,7 +446,7 @@ Feature `compacted_coarse_tokens` (OWN-122; Claude Code 2.1.358, live):
 `session.compacted` of an automatic compaction made for a model call,
 and its compaction item, carry `pre_tokens` and `post_tokens`, Claude
 Code's own figures of `compact_boundary`: the last response's usage plus
-a token for four bytes of each text, call and result after it (each
+a token for four characters (UTF-16 units) of each text, call and result after it (each
 rounded on its own, a notice counted with its `<system-reminder>` tags),
 and the same count of what is left: the summary, the kept messages and
 the notices told again (not the date, not the tokens left).

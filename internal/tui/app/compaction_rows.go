@@ -40,9 +40,14 @@ func init() {
 			TurnID    string `json:"turn_id"`
 			Automatic bool   `json:"automatic"`
 			ErrorCode string `json:"error_code"`
+			Reactive  bool   `json:"reactive"`
 			Failures  *int   `json:"failures"`
 		}
 		if e.Decode(&p) != nil || !p.Automatic || p.ErrorCode == "" {
+			return state.Change{}
+		}
+		if p.Reactive && p.Failures == nil {
+			// Made for a refused request: never counted, by any daemon.
 			return state.Change{}
 		}
 		n := countFailure(s, e, p.TurnID)

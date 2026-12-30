@@ -159,10 +159,10 @@ func (m *Module) currentTokens(cs *agent.CallState) (int64, bool) {
 
 // roughTokens is Claude Code's coarse count of the call about to be
 // made, which decides the blocking limit: what the last response's usage
-// said, plus one token for four bytes of the messages after that
+// said, plus one token for four characters of the messages after that
 // response; with no response seen, the messages alone (live 2.1.358: a
 // 391794-byte result after a usage of 110 is 98081 tokens in
-// compact_boundary's pre_tokens, and a context of usage plus bytes/4
+// compact_boundary's pre_tokens, and a context of usage plus characters/4
 // over the limit is blocked where one whose estimate alone is over it
 // is not).
 func (m *Module) roughTokens(cs *agent.CallState) int64 {
@@ -182,17 +182,19 @@ func (m *Module) roughTokens(cs *agent.CallState) int64 {
 }
 
 // coarseTokens is Claude Code's coarse count of messages: a token for
-// four bytes of each text, call and result, each rounded on its own, a
-// notice counted as the <system-reminder> text it is
+// four characters (UTF-16 units, as JavaScript counts: a result of 8000
+// "é" is 2000 tokens, not 4000; live, probes nc1 to nc4 of 2026-12-30)
+// of each text, call and result, each rounded on its own, a notice
+// counted as the <system-reminder> text it is
 // (compact_boundary's pre_tokens and post_tokens, live 2.1.358: 159480
-// for a usage of 140010, a 77790-byte result and the 86-byte tokens-left
+// for a usage of 140010, a 77790-character result and the 86-character tokens-left
 // reminder after it; 2704 for six texts of 443, 1880, 6552, 846, 167
-// and 923 bytes).
+// and 923 characters).
 func coarseTokens(msgs []providers.Message) int64 {
 	var n int64
 	for _, msg := range msgs {
 		for _, b := range msg.Blocks {
-			size := messageBytes(providers.Message{Role: msg.Role, Blocks: []providers.ContentBlock{b}})
+			size := messageChars(providers.Message{Role: msg.Role, Blocks: []providers.ContentBlock{b}})
 			if tb, ok := b.(providers.TextBlock); ok && tb.Text != "" && msg.Role == providers.RoleSystem {
 				size += reminderWrap
 			}
@@ -202,23 +204,34 @@ func coarseTokens(msgs []providers.Message) int64 {
 	return n
 }
 
-// messageBytes is the size of a message's texts, calls and results; an
+// messageChars is the size in UTF-16 units of a message's texts, calls and results; an
 // image counts as its token estimate.
-func messageBytes(m providers.Message) int64 {
+func messageChars(m providers.Message) int64 {
 	var n int64
 	for _, b := range m.Blocks {
 		switch v := b.(type) {
 		case providers.TextBlock:
-			n += int64(len(v.Text))
+			n += int64(jsLen(v.Text))
 		case providers.ToolUseBlock:
-			n += int64(len(v.Name) + len(v.Input))
+			n += int64(jsLen(v.Name) + jsLen(string(v.Input)))
 		case providers.ToolResultBlock:
-			n += int64(len(v.Content))
+			n += int64(jsLen(v.Content))
 			for _, p := range v.Parts {
 				if p.Type == "image" {
 					n += 4 * imageTokens
 				}
 			}
+		}
+	}
+	return n
+}
+
+// jsLen is the JavaScript length of a string.
+func jsLen(s string) int {
+	n := 0
+	for _, r := range s {
+		if n++; r > 0xffff {
+			n++
 		}
 	}
 	return n

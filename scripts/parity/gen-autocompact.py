@@ -94,8 +94,8 @@ def by_last(pairs):
     return {"rules": rules}
 def stream(prompts):
     st = [{"send": {"type": "control_request", "request_id": "init", "request": {"subtype": "initialize"}}}, {"wait": "\"request_id\":\"init\""}]
-    for p, w in prompts:
-        st += [{"send": {"type": "user", "message": {"role": "user", "content": p}, "parent_tool_use_id": None, "session_id": ""}},
+    for i, (p, w) in enumerate(prompts):
+        st += [{"send": {"type": "user", "message": {"role": "user", "content": p}, "parent_tool_use_id": None, "session_id": "", "uuid": "11111111-2222-4333-8444-55555555555%d" % i}},
                {"wait": "\"result\":\"%s" % w, "timeout": 60}, {"wait": "\"state\":\"completed\"", "timeout": 10}]
     return st + [{"close": True}]
 TURNS = [("echo a", "", 100), ("echo b", "", H), ("", "Done one.", H), ("echo c", "", H), ("echo d", "", H), ("echo e", "", H), ("echo f", "", H),

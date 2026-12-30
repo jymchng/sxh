@@ -875,7 +875,8 @@
        "content": "parity autocompact turns: go"
       },
       "parent_tool_use_id": null,
-      "session_id": ""
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555550"
      }
     },
     {
@@ -894,7 +895,8 @@
        "content": "say two"
       },
       "parent_tool_use_id": null,
-      "session_id": ""
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555551"
      }
     },
     {
@@ -913,7 +915,8 @@
        "content": "say three"
       },
       "parent_tool_use_id": null,
-      "session_id": ""
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555552"
      }
     },
     {
@@ -1415,7 +1418,8 @@
        "content": "parity autocompact refill: go"
       },
       "parent_tool_use_id": null,
-      "session_id": ""
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555550"
      }
     },
     {
@@ -1434,7 +1438,8 @@
        "content": "say two"
       },
       "parent_tool_use_id": null,
-      "session_id": ""
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555551"
      }
     },
     {
@@ -1596,7 +1601,8 @@
        "content": "parity autocompact refused: go"
       },
       "parent_tool_use_id": null,
-      "session_id": ""
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555550"
      }
     },
     {
@@ -1615,7 +1621,8 @@
        "content": "say two"
       },
       "parent_tool_use_id": null,
-      "session_id": ""
+      "session_id": "",
+      "uuid": "11111111-2222-4333-8444-555555555551"
      }
     },
     {
