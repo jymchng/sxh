@@ -40,6 +40,16 @@ def writes(name):
         # The path comes late: task_progress cuts the command, and the
         # folder's length differs from run to run.
         ("Bash", {"command": "ls own.txt && echo the shell may write in the shared checkout && echo shell > " + W + "/by-shell-" + name + "; ls " + W}),
+        # The git limit: refused outside the worktree and, to the agent,
+        # update-ref on a branch.
+        ("Bash", {"command": "git -C " + W + " status --short"}),
+        ("Bash", {"command": "D=" + W + "/wt2; cd $D && git log --oneline"}),
+        ("Bash", {"command": "GIT_DIR=" + W + "/.git git status --short", "run_in_background": True}),
+        ("Bash", {"command": "git update-ref refs/heads/moved-" + name + " HEAD && git branch --list 'moved*'"}),
+        # The agent reaches its session's folder, a session in its
+        # worktree does not.
+        ("Read", {"file_path": W + "/shared.txt"}),
+        ("Bash", {"command": "echo by link > link/by-link-" + name}),
     ]
 
 

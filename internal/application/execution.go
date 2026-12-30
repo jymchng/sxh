@@ -543,6 +543,7 @@ func (s *Services) sessionExecutor(sess *session.Session, turnID string) (*tools
 		return nil, nil, err
 	}
 	ws.SetExtraRoots(ExtraRoots(sess)) // session.add_dir (see workspace.go)
+	ws.SetShared(s.sharedFolder(context.Background(), sess))
 	reg, err := builtin.RegistryForSession(ws, builtin.ShellConfig{
 		Timeout:        s.shellTimeout,
 		MaxOutputBytes: int64(s.maxOutputBytes),

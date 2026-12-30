@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/domain/permission"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
@@ -75,6 +76,35 @@ func TestEnterNestedWorktreeAsksForTrust(t *testing.T) {
 		if err := h.c.Do(h.ctx, "workspace.trust.get", map[string]any{"path": inner}, &st); err != nil || st.Trusted != approve {
 			t.Fatalf("approve %v: trusted %v %v", approve, st.Trusted, err)
 		}
+	}
+}
+
+// Claude Code 2.1.358 (live, 2026-12-30; OWN-132): in bypassPermissions
+// nobody is asked, and the repository stays untrusted.
+func TestEnterNestedWorktreeInBypass(t *testing.T) {
+	h := start(t, func(c *config.Config) { c.Permissions.AllowBypass = true })
+	gitRepo(t, h.ws)
+	inner := filepath.Join(realPath(t, h.ws), "inner")
+	mkdirAll(t, inner)
+	gitRepo(t, inner)
+	wt := filepath.Join(inner, ".sxh-worktrees", "n")
+	gitAt(t, inner, "worktree", "add", "-q", "-b", "n", wt)
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{{Name: "p", Match: "^go$", Steps: []fake.ScriptStep{
+		calls(toolCall("e1", "EnterWorktree", map[string]any{"path": wt})), text("done"),
+	}}}})
+	sid := h.session("p", "controller")
+	if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "bypassPermissions"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	if sess, _ := h.d.App.SessionGet(h.ctx, sid); sess.WorkspacePath != wt {
+		t.Errorf("the session is in %s:\n%s", sess.WorkspacePath, allToolResults(h.d.Fake()))
+	}
+	var st struct {
+		Trusted bool `json:"trusted"`
+	}
+	if err := h.c.Do(h.ctx, "workspace.trust.get", map[string]any{"path": inner}, &st); err != nil || st.Trusted {
+		t.Errorf("trusted %v %v", st.Trusted, err)
 	}
 }
 

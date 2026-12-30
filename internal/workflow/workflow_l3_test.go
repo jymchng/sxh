@@ -178,6 +178,17 @@ func TestWorkflowRunsAgentsAndNotifies(t *testing.T) {
 			t.Fatalf("notification lacks %q:\n%s", want, note)
 		}
 	}
+	// The agents run in the session's mode, bypass included (Claude Code
+	// 2.1.358, live, 2026-12-30; OWN-132).
+	kids, err := h.d.App.SessionListFiltered(h.ctx, application.SessionFilter{ParentSessionID: sid, Kind: "subagent"})
+	if err != nil || len(kids) != 2 {
+		t.Fatalf("%d agents, %v", len(kids), err)
+	}
+	for _, k := range kids {
+		if mode, _, err := h.d.App.PermissionMode(h.ctx, k.ID); err != nil || mode != "bypassPermissions" {
+			t.Errorf("an agent runs in %q, %v", mode, err)
+		}
+	}
 	wf := h.d.App.Workflows()
 	list := wf.List(h.ctx, sid)
 	if len(list) != 1 || list[0]["status"] != application.WorkflowCompleted {

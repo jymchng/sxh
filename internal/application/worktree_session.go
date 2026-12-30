@@ -194,6 +194,11 @@ func (m *workspaceModule) askWorktreeTrust(ctx context.Context, cc tools.CallCon
 	if yes, err := t.Trusted(ctx, repo); err == nil && yes {
 		return tools.Result{}, false
 	}
+	if mode, _, err := m.s.PermissionMode(ctx, cc.SessionID); err == nil && mode == permissions.ModeBypass {
+		// Claude Code 2.1.358 enters it unasked in bypassPermissions
+		// (live, 2026-12-30; OWN-132). The repository stays untrusted.
+		return tools.Result{}, false
+	}
 	if m.s.perms == nil {
 		r, _ := wtError("Cannot enter worktree: the repository at %s is not trusted.", repo)
 		return r, true

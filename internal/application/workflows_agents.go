@@ -239,13 +239,11 @@ func (m *AgentsModule) runWorkflowAgent(ctx context.Context, spec wfAgentSpec, e
 	if req.Effort != "" && m.s.knownEffort(req.Effort) {
 		cfg[ConfigEffort] = req.Effort
 	}
-	// Workflow agents run in the parent's permission mode; bypass maps
-	// to auto where this daemon has it (Claude Code's li()).
-	mode := parent.Config[ConfigPermissionMode]
-	if mode == "bypassPermissions" && slices.Contains(m.s.PermissionModes(), "auto") {
-		mode = "auto"
-	}
-	if mode != "" {
+	// Workflow agents run in the parent's permission mode, bypass
+	// included (Claude Code 2.1.358, live, 2026-12-30, -p and terminal:
+	// their requests ask for no auto mode check; OWN-132. 2.1.337 mapped
+	// bypass to auto).
+	if mode := parent.Config[ConfigPermissionMode]; mode != "" {
 		cfg[ConfigPermissionMode] = mode
 	}
 	cfg[ConfigSystemPrompt] = def.SystemPrompt

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/sxh-io/sxh/internal/application"
+	"github.com/sxh-io/sxh/internal/config"
 	"github.com/sxh-io/sxh/internal/providers"
 	"github.com/sxh-io/sxh/internal/providers/fake"
 )
@@ -98,6 +99,97 @@ func TestIsolatedAgentWriteLimit(t *testing.T) {
 	}
 	if l := gitAt(t, root, "worktree", "list", "--porcelain"); strings.Contains(l, "locked") {
 		t.Errorf("still locked after the agent ended:\n%s", l)
+	}
+}
+
+// Claude Code 2.1.358 (live, 2026-12-30; OWN-132): an isolated agent
+// reads the folder of its session and its shell commands reach it, by a
+// link too, as the session's do; its git commands stay in the worktree.
+func TestIsolatedAgentReachesTheSessionsFolder(t *testing.T) {
+	h := start(t, func(c *config.Config) {
+		c.Permissions.Rules = []config.RuleConfig{{Tools: []string{"task"}, Effect: "allow"}}
+	})
+	gitRepo(t, h.ws)
+	root := realPath(t, h.ws)
+	for p, s := range map[string]string{"/shared.txt": "SHARED-TEXT\n"} {
+		if err := os.WriteFile(root+p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(root, root+"/link"); err != nil {
+		t.Fatal(err)
+	}
+	gitAt(t, root, "add", "-A")
+	gitAt(t, root, "commit", "-q", "-m", "link")
+	reach := func(id string) fake.ScriptStep {
+		return calls(
+			toolCall(id+"1", "Read", map[string]any{"file_path": root + "/shared.txt"}),
+			toolCall(id+"2", "Bash", map[string]any{"command": "echo x > link/by-link-" + id}),
+			toolCall(id+"3", "Bash", map[string]any{"command": "touch " + root + "/by-path-" + id}),
+			toolCall(id+"4", "Bash", map[string]any{"command": "cd " + root + " && git status --short"}),
+			toolCall(id+"5", "Bash", map[string]any{"command": "git status --short"}))
+	}
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "p", Match: "^go$", Steps: []fake.ScriptStep{
+			calls(toolCall("t1", "Agent", map[string]any{"description": "d", "prompt": "KID", "isolation": "worktree", "run_in_background": false})),
+			text("done")}},
+		{Name: "k", Match: "^KID$", Steps: []fake.ScriptStep{reach("k"), text("kid ok")}},
+	}})
+	sid := h.headlessSession("p", "controller")
+	if err := h.c.Do(h.ctx, "session.configure", map[string]any{"session_id": sid, "permission_mode": "acceptEdits"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	res := allToolResults(h.d.Fake())
+	if n := strings.Count(res, "1\tSHARED-TEXT"); n != 1 {
+		t.Errorf("read %d times, want once, by the agent:\n%s", n, res)
+	}
+	for p, want := range map[string]bool{"/by-link-k": true, "/by-path-k": true} {
+		if isThere(root+p) != want {
+			t.Errorf("%s there: %v, want %v\n%s", p, !want, want, res)
+		}
+	}
+}
+
+// Claude Code 2.1.358 (live, 2026-12-30): the git commands of an agent
+// isolated in a worktree, and of a session that entered one, are refused
+// outside it once they were allowed, in the background and for Monitor
+// too; update-ref on a branch is refused to the agent alone.
+func TestWorktreeGitLimit(t *testing.T) {
+	h := start(t, allowTools)
+	gitRepo(t, h.ws)
+	root := realPath(t, h.ws)
+	git := func(id string) fake.ScriptStep {
+		return calls(
+			toolCall(id+"1", "Bash", map[string]any{"command": "git -C " + root + " branch by-" + id}),
+			toolCall(id+"2", "Bash", map[string]any{"command": "cd " + root + " && git branch by-bg-" + id, "run_in_background": id != "free"}),
+			toolCall(id+"3", "Bash", map[string]any{"command": "git update-ref refs/heads/ref-" + id + " HEAD"}),
+			toolCall(id+"4", "Bash", map[string]any{"command": "git branch own-" + id}))
+	}
+	h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+		{Name: "p", Match: "^go$", Steps: []fake.ScriptStep{
+			calls(toolCall("t1", "Agent", map[string]any{"description": "d", "prompt": "KID", "isolation": "worktree", "run_in_background": false})),
+			git("free"),
+			calls(toolCall("e", "EnterWorktree", map[string]any{"name": "mine"})), git("s"), text("done")}},
+		{Name: "k", Match: "^KID$", Steps: []fake.ScriptStep{git("k"), text("kid ok")}},
+	}})
+	sid := h.headlessSession("p", "controller")
+	h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+	res := allToolResults(h.d.Fake())
+	for _, want := range []string{
+		"This session is isolated in the worktree " + root + "/.sxh-worktrees/mine, but this command runs git outside it, in the shared checkout or another worktree (" + root + "). Refusing to run it \u2014 a worktree-isolated session's git commands must stay in its own worktree. Run the equivalent there, without that path.",
+		"a worktree-isolated agent's git commands must stay in its own worktree.",
+		"but this command runs git update-ref on a branch, which can move the one that the user's own checkout is on.",
+	} {
+		if !strings.Contains(res, want) {
+			t.Errorf("missing %q in:\n%s", want, res)
+		}
+	}
+	have := strings.Fields(gitAt(t, root, "branch", "--format=%(refname:short)"))
+	for b, want := range map[string]bool{"by-free": true, "by-bg-free": true, "ref-free": true, "own-free": true, "by-k": false, "by-bg-k": false, "ref-k": false, "own-k": true, "by-s": false, "by-bg-s": false, "ref-s": true, "own-s": true} {
+		if slices.Contains(have, b) != want {
+			t.Errorf("branch %s there: %v, want %v", b, !want, want)
+		}
 	}
 }
 

@@ -2,10 +2,12 @@ package application
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/sxh-io/sxh/internal/domain/session"
+	"github.com/sxh-io/sxh/internal/permissions"
 	"github.com/sxh-io/sxh/internal/workspace"
 )
 
@@ -84,6 +86,48 @@ func (s *Services) refuseWrite(ctx context.Context, sessionID, path string) stri
 		return ""
 	}
 	return l.Refusal(path)
+}
+
+// refuseGit is why a shell command of the session, run in cwd, may not
+// run: its git commands stay in the session's worktree, and those of an
+// isolated agent do not move branches by update-ref ("" when it may;
+// Claude Code 2.1.358, live, 2026-12-30: in every mode, once the command
+// was allowed).
+func (s *Services) refuseGit(ctx context.Context, sess *session.Session, command, cwd string) string {
+	home, _ := os.UserHomeDir()
+	uses := permissions.GitUses(command, cwd, home)
+	if len(uses) == 0 {
+		return ""
+	}
+	l, ok := s.writeLimitOf(ctx, sess)
+	if !ok {
+		return ""
+	}
+	for _, u := range uses {
+		if why := l.GitRefusal(u.Dirs, u.MovesBranch); why != "" {
+			return why
+		}
+	}
+	return ""
+}
+
+// sharedFolder is the folder of the session an agent belongs to, when the
+// agent works in another one: it reads there, and its commands reach it,
+// as those of the session do (Claude Code 2.1.358, live, 2026-12-30;
+// OWN-132). Writes with the file tools stay limited (writeLimitOf).
+func (s *Services) sharedFolder(ctx context.Context, sess *session.Session) string {
+	top := sess
+	for i := 0; top.Kind == session.KindSubagent && top.ParentSessionID != "" && i < 32; i++ {
+		parent, err := s.SessionGet(ctx, top.ParentSessionID)
+		if err != nil {
+			return ""
+		}
+		top = parent
+	}
+	if top == sess || top.WorkspacePath == sess.WorkspacePath {
+		return ""
+	}
+	return top.WorkspacePath
 }
 
 // agentWorktrees are the worktrees an agent works in: those of the

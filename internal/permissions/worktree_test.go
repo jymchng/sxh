@@ -138,6 +138,12 @@ func TestEnterWorktreeFromAWorktree(t *testing.T) {
 	if err := os.MkdirAll(kept+"/plain", 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// Links from outside: where they lead counts (OWN-132).
+	for name, to := range map[string]string{"la": kept + "/a", "lplain": kept + "/plain", "lkept": kept, "lfar": far} {
+		if err := os.Symlink(to, filepath.Join(base, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ask := func(root, path string) (Query, Verdict) {
 		q := Query{Tool: "EnterWorktree", Input: []byte(`{"path":"` + path + `"}`), Effects: []string{EffectClassWrite}, Mode: ModeDefault, WorkspaceRoot: root, Home: "/home/u"}
 		return q, Evaluate(q, defaultRules())
@@ -146,6 +152,8 @@ func TestEnterWorktreeFromAWorktree(t *testing.T) {
 	for _, c := range []struct{ root, path, why string }{
 		{w, kept + "/a", ""}, {w, kept + "/plain", ""}, {w, kept + "/none", outside}, {w, far, outside},
 		{far, kept + "/a", ""}, {far, kept + "/plain", own}, {far, kept + "/none", outside}, {far, w, outside}, {far, kept, outside},
+		{w, base + "/la", ""}, {far, base + "/la", ""}, {w, base + "/lkept/a", ""}, {w, base + "/lplain", ""},
+		{far, base + "/lplain", own}, {w, base + "/lfar", outside}, {w, base + "/lkept", outside},
 	} {
 		q, v := ask(c.root, c.path)
 		if c.why == "" {
@@ -154,10 +162,14 @@ func TestEnterWorktreeFromAWorktree(t *testing.T) {
 			}
 			continue
 		}
-		if want := `permission-root relocation to "` + c.path + "\" \u2014 a model-supplied worktree " + c.why; v.Effect != Ask || v.Reason != want {
+		leads := ""
+		if real, _ := followPath(c.path); real != c.path && pathThere(real) {
+			leads = ` (resolves to "` + real + `")`
+		}
+		if want := `permission-root relocation to "` + c.path + `"` + leads + " \u2014 a model-supplied worktree " + c.why; v.Effect != Ask || v.Reason != want {
 			t.Errorf("%s from %s: %+v, want %q", c.path, c.root, v, want)
 		}
-		if got, want := askMessage(q, v), `Enter the worktree at "`+c.path+`"? This moves the session's working directory and write access there, and loads project configuration (CLAUDE.md, settings) from that location.`; got != want {
+		if got, want := askMessage(q, v), `Enter the worktree at "`+c.path+`"`+leads+`? This moves the session's working directory and write access there, and loads project configuration (CLAUDE.md, settings) from that location.`; got != want {
 			t.Errorf("refusal %q, want %q", got, want)
 		}
 	}

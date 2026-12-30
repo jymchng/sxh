@@ -98,7 +98,7 @@ func (w *Workspace) containsAny(p string) bool {
 			return true
 		}
 	}
-	return false
+	return w.shared != "" && within(w.shared, p)
 }
 
 // within reports whether p equals root or lies below it (lexically; both
@@ -172,7 +172,21 @@ func (w *Workspace) WorkingDirs() []string {
 	if rr := w.realRoot(); rr != w.Root() {
 		out = append(out, rr)
 	}
-	return append(out, w.extra...)
+	out = append(out, w.extra...)
+	if w.shared == "" {
+		return out
+	}
+	return append([]string{w.shared}, out...)
+}
+
+// SetShared adds a folder that is no root but that the permission gate
+// takes for a working directory: the one the session of an agent that
+// works elsewhere is in. Like SetExtraRoots it is called before the
+// workspace is shared.
+func (w *Workspace) SetShared(dir string) {
+	if dir != "" && !within(w.Root(), dir) {
+		w.shared = dir
+	}
 }
 
 func (w *Workspace) realRoot() string {

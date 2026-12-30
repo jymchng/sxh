@@ -48,19 +48,7 @@ func (l WriteLimit) Refusal(p string) string {
 	if within(own, real) {
 		return ""
 	}
-	closed := false
-	for _, d := range l.Closed {
-		if d == "" {
-			continue
-		}
-		// Letter case does not open a folder: the check cannot know
-		// whether the file system tells the two spellings apart.
-		if r := RealPath(d); foldWithin(r, real) || foldWithin(r, p) || foldWithin(d, p) {
-			closed = true
-			break
-		}
-	}
-	if !closed {
+	if !l.closed(p, real) {
 		return ""
 	}
 	lead := "This " + who + " is isolated in the worktree " + own
@@ -72,6 +60,42 @@ func (l WriteLimit) Refusal(p string) string {
 		note = " (this path differs from the registered spelling only by letter case — respell it to match " + own + " exactly)"
 	}
 	return lead + ". Edit the worktree copy of this file instead of the shared-checkout path." + note
+}
+
+// closed reports whether p, which leads to real, lies in a closed folder.
+func (l WriteLimit) closed(p, real string) bool {
+	for _, d := range l.Closed {
+		if d == "" {
+			continue
+		}
+		// Letter case does not open a folder: the check cannot know
+		// whether the file system tells the two spellings apart.
+		if r := RealPath(d); foldWithin(r, real) || foldWithin(r, p) || foldWithin(d, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// GitRefusal is why a git command that works on dirs (absolute) may not
+// run ("" when it may): the shared checkout and other worktrees have
+// their own git state. movesBranch: it is an update-ref on a branch,
+// refused to agents only.
+func (l WriteLimit) GitRefusal(dirs []string, movesBranch bool) string {
+	own, who := RealPath(l.Own), "session"
+	if l.Agent {
+		who = "agent"
+	}
+	lead := "This " + who + " is isolated in the worktree " + own + ", but this command runs git "
+	for _, d := range dirs {
+		if real := RealPath(d); !within(own, real) && l.closed(filepath.Clean(d), real) {
+			return lead + "outside it, in the shared checkout or another worktree (" + d + "). Refusing to run it \u2014 a worktree-isolated " + who + "'s git commands must stay in its own worktree. Run the equivalent there, without that path."
+		}
+	}
+	if movesBranch && l.Agent {
+		return lead + "update-ref on a branch, which can move the one that the user's own checkout is on. Refusing to run it. To change this worktree's own branch use git commit, git reset or git rebase. To keep a commit, use git branch <new-branch> <commit>. Leave the user's branches as they are, even to undo a mistake. If the task needs one moved, say so when you report back."
+	}
+	return ""
 }
 
 // networkShaped reports a path below an automounter's folder: looking at

@@ -192,12 +192,13 @@ func TestCriticalRemoval(t *testing.T) {
 }
 
 func TestProtectedPath(t *testing.T) {
-	for _, p := range []string{".git/config", "a/.git/HEAD", ".sxh/hooks.json", ".bashrc", "sub/.zshrc", ".vscode/settings.json", "./.git", ".mcp.json"} {
+	for _, p := range []string{".git/config", "a/.git/HEAD", ".sxh/hooks.json", ".bashrc", "sub/.zshrc", ".vscode/settings.json", "./.git", ".mcp.json",
+		"/h/.sxh/worktrees/r/n/.sxh/settings.json", "/h/.sxh/worktrees/r/n/.git", "/h/.sxh/worktree/x"} {
 		if ProtectedPath(p) == "" {
 			t.Errorf("want protected: %q", p)
 		}
 	}
-	for _, p := range []string{"", "a.go", ".gitignore", ".github/workflows/ci.yml", "git/x", "src/bashrc"} {
+	for _, p := range []string{"", "a.go", ".gitignore", ".github/workflows/ci.yml", "git/x", "src/bashrc", "/h/.sxh/worktrees/r/n/a.go"} {
 		if ProtectedPath(p) != "" {
 			t.Errorf("want not protected: %q", p)
 		}

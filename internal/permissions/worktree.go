@@ -55,14 +55,14 @@ func worktreeMoveText(q Query) string {
 		return ""
 	}
 	real, unsettled := followPath(p)
-	if !unsettled && managedWorktree(q.WorkspaceRoot, p, real) {
+	if !unsettled && managedWorktree(q.WorkspaceRoot, real) {
 		return ""
 	}
 	text := `permission-root relocation to "` + p + `"`
 	if real != p && pathThere(real) {
 		text += ` (resolves to "` + real + `")`
 	}
-	if dirs := realDirs(mainWorktreeDirs(q.WorkspaceRoot)); !unsettled && pathThere(real) && inWorkingDirs(dirs, p) && inWorkingDirs(dirs, real) && !oneOf(p, dirs...) {
+	if dirs := realDirs(mainWorktreeDirs(q.WorkspaceRoot)); !unsettled && pathThere(real) && inWorkingDirs(dirs, real) && !oneOf(real, dirs...) {
 		text += worktreeMoveOwn
 	} else {
 		text += worktreeMoveEnd
@@ -110,24 +110,26 @@ func worktreeMoveRefusal(q Query, reason string) string {
 }
 
 // managedWorktree reports a path that is there and in the folder of the
-// worktrees sxh makes for the repository of root; real is where it
-// leads. For a session that works in a linked worktree it must be a
+// worktrees sxh makes for the repository of root. Where it leads counts,
+// not how it is spelled: a link from elsewhere will do (Claude Code
+// 2.1.358, live, 2026-12-30; OWN-132). For a session that works in a linked worktree it must be a
 // worktree of the repository too (Claude Code 2.1.358, live,
 // 2026-12-30: a plain folder there asks from a `-w` session and not from
 // the main folder; a path that is not there asks from both).
-func managedWorktree(root, p, real string) bool {
+func managedWorktree(root, real string) bool {
 	if !pathThere(real) {
 		return false
 	}
 	in := func(dirs []string) bool {
-		return inWorkingDirs(dirs, p) && inWorkingDirs(realDirs(dirs), real) && !oneOf(p, dirs...)
+		dirs = realDirs(dirs)
+		return inWorkingDirs(dirs, real) && !oneOf(real, dirs...)
 	}
 	dirs := managedWorktreeDirs(root)
 	kept := mainWorktreeDirs(root)
 	if len(kept) == 0 {
 		return in(dirs)
 	}
-	return (in(dirs) || in(realDirs(kept))) && workspace.SameRepositoryWorktree(filepath.Dir(kept[0]), real)
+	return (in(dirs) || in(kept)) && workspace.SameRepositoryWorktree(filepath.Dir(kept[0]), real)
 }
 
 // mainWorktreeDirs is the folder of the worktrees sxh makes for the

@@ -52,7 +52,13 @@ func ProtectedPath(p string) string {
 	}
 	clean := path.Clean(filepath.ToSlash(p))
 	parts := strings.Split(clean, "/")
-	for _, part := range parts {
+	for i, part := range parts {
+		if strings.EqualFold(part, SettingsFolderName) && i+1 < len(parts) && strings.EqualFold(parts[i+1], "worktrees") {
+			// The worktrees of `sxh -w` are kept in ~/.sxh/worktrees,
+			// Claude Code's in .claude/worktrees, which it exempts
+			// (OWN-132). What lies in one is judged by its own folders.
+			continue
+		}
 		if protectedDirs[strings.ToLower(part)] {
 			return part + "/ is a protected directory"
 		}

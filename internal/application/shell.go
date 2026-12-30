@@ -618,6 +618,11 @@ func (m *shellModule) finish(ctx context.Context, c *shellCommand, extra map[str
 // sandbox is enabled the command is wrapped in it (sandbox.go), unless
 // it is excluded, asked to leave it, or the sandbox cannot start.
 func (m *shellModule) PrepareShell(ctx context.Context, req builtin.ShellPrepare) (*builtin.ShellRun, error) {
+	if sess, err := m.s.SessionGet(ctx, req.SessionID); err == nil {
+		if why := m.s.refuseGit(ctx, sess, req.Command, SessionCwd(sess)); why != "" {
+			return nil, &builtin.ShellRefused{Text: why}
+		}
+	}
 	run, err := m.prepareShell(ctx, req)
 	if err != nil {
 		return nil, err

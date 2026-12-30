@@ -37,6 +37,8 @@ type Workspace struct {
 	// extra are additional canonical roots (see roots.go); absolute paths
 	// inside them pass Resolve.
 	extra []string
+	// shared is the folder of SetShared ("" for none).
+	shared string
 }
 
 // New validates and wraps root (created if missing).
