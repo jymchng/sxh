@@ -8191,6 +8191,12 @@
     "status": "done",
     "tests": "internal/history: TestConversationTokensAsClaudeCode, TestRaiseForLoad, TestCoarseTokens, TestL3PrecomputedCompaction, TestL3SummaryTooLongReadsTheOlderHalf; cmd/sxh: TestStreamJSONAutomaticCompaction; internal/providers/anthropic: TestSideQuestionBetas; internal/application: TestProvenanceWithLocalCommandRecord; internal/tui/app: TestCompactionRows, TestLowerAutoWindowNotice, TestCompactionItemAndAutoFooter; tests/parity: TestRequestShapes/runs/autocompact/*, parity runs autocompact/failed-tui and raised-tui"
   },
+  "COMPACT-31": {
+    "impl": "internal/history/strategy.go (thresholdPlan, wholePlan, answeredPlan, worthSummarizing, reactiveCompact, messageChars), compact.go (summarizeRange, truncatedStart), summarize.go (summaryGuideFor); internal/runtime/agent/history.go (dateAfterCompaction), loop.go (compactedAt); internal/providers/midsystem.go (LegacyReminders, dateToNotices); internal/application/tokenreminder.go (compacted, numOf), requestmeta.go (humanReplies); internal/tui/app/compaction_rows.go (countFailure)",
+    "notes": "Compaction round 5 against Claude Code 2.1.358 (2026-12-30, OWN-122), live probes and the debug log; findings in docs/cc-parity/knowledge/12-compaction.md (round 5 lines).",
+    "status": "done",
+    "tests": "internal/history: TestL3FirstSummaryRequestOfAnAttempt, TestL3RefillKeepsNothing, TestL3NoSummaryOfAPromptAlone, TestL3RefusedInTheFirstTurn, TestL3ReactiveCompaction, TestL3SummaryTooLongReadsTheOlderHalf, TestSecondSummaryRequestAsClaudeCode358, TestCoarseTokens; internal/runtime/agent: TestDateAfterCompaction; internal/providers: TestNoticesAfterACompactionBeforeAPrompt; internal/application: TestTokensLeftOverACompaction, TestClassifierContextHumanReply, TestHumanRepliesOfStoppedTurnsAndSummaries; internal/tui/app: TestCompactionRows, TestCompactionRowsWithoutTheCount; parity runs autocompact/turns, turns-tui, refill, refused"
+  },
   "HEAD-39": {
     "impl": "internal/extensions/module/mcp_reconnect.go (reconnectRuns, reconnectText, reconnectForSearch, failedRemoteNote); mcp_toolsearch.go (Execute); mcp_instructions.go (failedServersText, failedMCPServerLine); internal/mcp/pool.go (TryAgain)",
     "notes": "A remote MCP server that failed is connected again by a call of one of its tools or a ToolSearch naming it, with Claude Code's waits (10, 20, 40 s) and words; the failed-servers notice has Claude Code's heading for such servers; a disabled, denied or unapproved server is never tried; OWN-122",
