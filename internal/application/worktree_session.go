@@ -102,8 +102,10 @@ var killTmuxSession = func(ctx context.Context, name string) bool {
 // Texts of Claude Code's EnterWorktree and ExitWorktree.
 const (
 	wtAlreadyIn = "Already in a worktree session. Pass `path` to switch into another existing worktree, or use ExitWorktree to leave this one before creating a new worktree."
-	// A subagent isolated in a worktree (Claude Code's refusals for an
-	// agent with a cwd override).
+	// A subagent (Claude Code's refusals for an agent with a cwd
+	// override: 2.1.358 gives them to every subagent, isolated or not,
+	// in a git repository or not, whatever hooks there are; live,
+	// 2026-12-30).
 	// The last sentence depends on where the agent runs (wtEnterIsolatedText).
 	// Claude Code's Agent schema shown to the model has no `cwd` (bundle
 	// 2.1.337: `ln=vr().omit({cwd:!0})`; only a plugin's agent.spawn hook
@@ -113,8 +115,11 @@ const (
 	wtEnterIsolatedOther   = "To work in a different directory (including a worktree), spawn an Agent with `cwd` set to it."
 	wtExitIsolated         = "ExitWorktree cannot be called from a subagent with a cwd override (isolation: \"worktree\" or explicit cwd) — it would mutate the parent session's process-wide working directory. This agent is already isolated; use Bash with `cd` for directory changes within it."
 	wtLeaveHint            = "Use ExitWorktree to leave mid-session."
-	wtNoop                 = "No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made."
-	wtConfirm              = `Confirm with the user, then re-invoke with discard_changes: true — or use action: "keep" to preserve the worktree.`
+	wtAgentHint            = "This agent's working directory and write access now point at the worktree; the previous directory was left untouched."
+	// A path outside the managed folder, for a subagent.
+	wtEnterAgentManaged = "Cannot enter worktree: an agent can only switch to an existing one under " + builtin.WorktreeDir + "/ of this repository. Work there by full path instead."
+	wtNoop              = "No-op: there is no active EnterWorktree session to exit. This tool only operates on worktrees created by EnterWorktree in the current session — it will not touch worktrees created manually or in a previous session. No filesystem changes were made."
+	wtConfirm           = `Confirm with the user, then re-invoke with discard_changes: true — or use action: "keep" to preserve the worktree.`
 	// wtTaskWait follows Claude Code's refusal for a task still running
 	// in the worktree (TOOL-72).
 	wtTaskWait = `Wait for the task to finish, or ask the user before stopping it, then call this tool again — or use action: "keep" to preserve the worktree.`
@@ -232,17 +237,70 @@ func (m *workspaceModule) RefuseEnterWorktree(ctx context.Context, req builtin.W
 	if err != nil {
 		return ""
 	}
+	agent := pinnedAgent(sess)
 	if req.Path == "" {
-		if worktreeSessionOf(sess) != nil && !isolated(sess) {
+		if agent {
+			return wtEnterIsolatedText(ctx, SessionCwd(sess))
+		}
+		if worktreeSessionOf(sess) != nil {
 			return wtAlreadyIn
 		}
-		if !isolated(sess) && (!gitRepositoryAt(sess.WorkspacePath) || m.toldNoRepository(ctx, sess)) && !workspace.HookMakesWorktrees(m.s.worktreeCtx(ctx, sess.ID, sess.WorkspacePath)) {
+		if (!gitRepositoryAt(sess.WorkspacePath) || m.toldNoRepository(ctx, sess)) && !workspace.HookMakesWorktrees(m.s.worktreeCtx(ctx, sess.ID, sess.WorkspacePath)) {
 			return tools.Bare(wtCreateNoGit) // live, yfiles/web: without the tags
 		}
 		return ""
 	}
 	if _, err := workspace.TopLevel(ctx, sess.WorkspacePath); err != nil && !gitRepositoryAt(sess.WorkspacePath) {
 		return wtEnterNoGit
+	}
+	if agent && outsideManaged(ctx, sess, req.Path) {
+		return wtEnterAgentManaged
+	}
+	return ""
+}
+
+// pinnedAgent reports a session whose working directory is not its own
+// to move to a new worktree or back: a subagent, a teammate, a fork
+// (Claude Code 2.1.358, live, 2026-12-30: named agents and forks too).
+func pinnedAgent(sess *session.Session) bool {
+	return isolated(sess) || sess != nil && sess.Kind == session.KindSubagent
+}
+
+// outsideManaged reports a path that is there and not in the managed
+// folder of the agent's repository. One that is not there is left to the
+// permission check and the tool.
+func outsideManaged(ctx context.Context, sess *session.Session, path string) bool {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(SessionCwd(sess), path)
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	managed := filepath.Join(workspace.RepoKey(ctx, sess.WorkspacePath), builtin.WorktreeDir)
+	if m, err := filepath.EvalSymlinks(managed); err == nil {
+		managed = m
+	}
+	return !strings.HasPrefix(filepath.Clean(real), managed+string(filepath.Separator))
+}
+
+// agentMayEnter is why a subagent cannot switch to the worktree at path
+// ("" when it can): one that runs in the repository's main folder is in
+// no worktree to switch from, and one isolated in a worktree writes
+// there only (Claude Code 2.1.358, live, 2026-12-30). Claude Code says
+// "Entering … would not give this agent write access there, so the
+// switch was not made. This agent is isolated in the worktree …, so its
+// writes are limited to that folder.": it refuses such an agent's writes
+// to the shared checkout and to other worktrees, sxh does not, so the
+// text here does not say it.
+func agentMayEnter(sess *session.Session, repo, path string) string {
+	switch {
+	case isolated(sess):
+		own := sess.Metadata[MetaWorktreePath]
+		return fmt.Sprintf("The switch to %s was not made. This agent is isolated in the worktree %s and stays there. This path is in a different worktree (%s). Edit the copy of this file under %s instead.",
+			curlyQuote(path), own, path, own)
+	case filepath.Clean(sess.WorkspacePath) == repo:
+		return fmt.Sprintf("Cannot enter worktree: the current working directory %s is the repository root, not an isolated worktree — switching is only available to sessions whose working directory is inside a worktree of this repository.", repo)
 	}
 	return ""
 }
@@ -255,7 +313,13 @@ func (m *workspaceModule) RefuseExitWorktree(ctx context.Context) string {
 		return ""
 	}
 	sess, err := m.s.SessionGet(ctx, cc.SessionID)
-	if err != nil || isolated(sess) || worktreeSessionOf(sess) != nil || launchWorktreeOf(sess) != nil {
+	if err != nil {
+		return ""
+	}
+	if pinnedAgent(sess) {
+		return wtExitIsolated
+	}
+	if worktreeSessionOf(sess) != nil || launchWorktreeOf(sess) != nil {
 		return ""
 	}
 	return wtNoop
@@ -324,8 +388,9 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	if err != nil {
 		return wtError("EnterWorktree: calling session not found")
 	}
-	if isolated(sess) && req.Path == "" {
-		return wtError("%s", wtEnterIsolatedText(ctx, SessionCwd(sess)))
+	agent := pinnedAgent(sess)
+	if agent && req.Path == "" {
+		return wtRefused("%s", wtEnterIsolatedText(ctx, SessionCwd(sess)))
 	}
 	prev := worktreeSessionOf(sess)
 	if prev != nil && req.Path == "" {
@@ -360,7 +425,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 		if err != nil {
 			return wtError("Cannot enter worktree: %s", err.Error())
 		}
-		if !found && prev == nil {
+		if !found && prev == nil && !agent {
 			// On first entry from the launch directory, a worktree of a
 			// repository nested inside it (multi-repo workspace).
 			if nested := nestedRepository(ctx, cur, p); nested != "" {
@@ -372,13 +437,23 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 				}
 			}
 		}
+		repo := workspace.RepoKey(ctx, top)
+		if !found && repo != top {
+			// From inside a worktree (2.1.358, live, 2026-12-30).
+			return wtError("Cannot enter worktree: %s is not a linked worktree of %s.", req.Path, repo)
+		}
 		if !found {
 			return wtError("Cannot enter worktree: %s is not a registered worktree of %s. Run 'git -C %s worktree list' to see registered worktrees.", req.Path, top, top)
 		}
 		if info.Path == cur {
-			return wtError("The session is already in %s: nothing moved.", info.Path)
+			return wtError("Cannot enter worktree: %s is the current working directory.", info.Path)
 		}
-		if why := unmanagedWorktree(ctx, top, filepath.Clean(p), info.Path, prev != nil || isolated(sess)); why != "" {
+		if agent {
+			if why := agentMayEnter(sess, repo, info.Path); why != "" {
+				return wtError("%s", why)
+			}
+		}
+		if why := unmanagedWorktree(ctx, top, filepath.Clean(p), info.Path, prev != nil || agent); why != "" {
 			return wtError("%s", why)
 		}
 		st.WorktreePath, st.Branch, st.EnteredExisting = info.Path, info.Branch, true
@@ -450,10 +525,14 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 	}
 	_ = ws.Rebase(st.WorktreePath)
 	builtin.ForgetFileReads(sess.ID)
+	now := "The session is now working in the worktree. " + wtLeaveHint
+	if agent {
+		now = wtAgentHint
+	}
 	// Claude Code 2.1.351 to 2.1.353 (captures cc-2.1.353/worktree-quotes):
 	// the path and the branch in curly quotes.
 	return tools.Result{
-		Output: fmt.Sprintf("%s worktree at %s%s.%s The session is now working in the worktree. %s", verb, curlyQuote(st.WorktreePath), onBranchText(st.Branch), note, wtLeaveHint),
+		Output: fmt.Sprintf("%s worktree at %s%s.%s %s", verb, curlyQuote(st.WorktreePath), onBranchText(st.Branch), note, now),
 		Data: map[string]any{
 			"worktree_path": st.WorktreePath, "worktree_branch": st.Branch, "original_cwd": st.OriginalPath,
 			"entered_existing": st.EnteredExisting,
@@ -466,7 +545,7 @@ func (m *workspaceModule) EnterWorktree(ctx context.Context, ws *workspace.Works
 // when the tool refuses anyway).
 func (m *workspaceModule) worktreeLoss(ctx context.Context, sessionID string) string {
 	sess, err := m.s.SessionGet(ctx, sessionID)
-	if err != nil || isolated(sess) {
+	if err != nil || pinnedAgent(sess) {
 		return ""
 	}
 	st := worktreeSessionOf(sess)
@@ -497,7 +576,7 @@ func (m *workspaceModule) ExitWorktree(ctx context.Context, ws *workspace.Worksp
 	if err != nil {
 		return wtError("ExitWorktree: calling session not found")
 	}
-	if isolated(sess) {
+	if pinnedAgent(sess) {
 		return wtRefused("%s", wtExitIsolated)
 	}
 	st := worktreeSessionOf(sess)

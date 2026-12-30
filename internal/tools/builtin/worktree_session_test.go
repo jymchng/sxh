@@ -78,6 +78,14 @@ func TestWorktreeToolsInput(t *testing.T) {
 	if r := run(ToolEnterWorktree, `{"name":"a b"}`); !r.IsError || r.Output != "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"message\": \"Invalid worktree name \\\"a b\\\": each \\\"/\\\"-separated segment must be non-empty and contain only letters, digits, dots, underscores, and dashes\",\n    \"path\": [\n      \"name\"\n    ]\n  }\n]" {
 		t.Fatalf("bad name: %+v", r)
 	}
+	// Both wrong: both said (Claude Code 2.1.358, live, 2026-12-30); an
+	// empty name is no name, with a path too.
+	if r := run(ToolEnterWorktree, `{"name":"a b","path":"x"}`); !r.IsError || r.Output != "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"message\": \"Invalid worktree name \\\"a b\\\": each \\\"/\\\"-separated segment must be non-empty and contain only letters, digits, dots, underscores, and dashes\",\n    \"path\": [\n      \"name\"\n    ]\n  },\n  {\n    \"code\": \"custom\",\n    \"path\": [],\n    \"message\": \"Provide at most one of `name` or `path`, not both.\"\n  }\n]" {
+		t.Fatalf("bad name and a path: %+v", r)
+	}
+	if r := run(ToolEnterWorktree, `{"name":"","path":"/x"}`); !r.IsError || !strings.Contains(r.Output, `Invalid worktree name \"\":`) || strings.Contains(r.Output, "at most one") {
+		t.Fatalf("empty name and a path: %+v", r)
+	}
 	if r := run(ToolExitWorktree, `{"action":"drop"}`); !r.IsError || r.Output != `action must be "keep" or "remove"` {
 		t.Fatalf("bad action: %+v", r)
 	}

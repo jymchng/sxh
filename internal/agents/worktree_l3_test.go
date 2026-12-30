@@ -700,3 +700,103 @@ func TestEnterWorktreeAfterGitInitMidSession(t *testing.T) {
 		t.Fatal("a worktree was made")
 	}
 }
+
+// Claude Code 2.1.358 (live, 2026-12-30): no subagent makes a worktree
+// or leaves one, whatever kind it is and whatever the folder; one that
+// runs in the repository's main folder cannot switch to an existing one,
+// one in a folder below it can; an isolated one stays in its own; a path
+// outside the managed folder is refused before anybody is asked.
+func TestSubagentWorktreeRefusals(t *testing.T) {
+	agentRun := func(t *testing.T, h *harness, agent map[string]any, kid ...fake.ScriptStep) string {
+		t.Helper()
+		in := map[string]any{"description": "d", "prompt": "KID", "run_in_background": false}
+		for k, v := range agent {
+			in[k] = v
+		}
+		h.d.Fake().SetScript(&fake.Script{Rules: []fake.Rule{
+			{Name: "p", Match: "^go$", Steps: []fake.ScriptStep{calls(toolCall("t1", "Agent", in)), text("done")}},
+			{Name: "k", Match: "KID", Steps: append(kid, text("kid ok"))},
+		}})
+		sid := h.headlessSession("p", "controller")
+		h.waitTurn(sid, h.submit(sid, "go"), "COMPLETED")
+		return allToolResults(h.d.Fake())
+	}
+	const pinned = "<tool_use_error>EnterWorktree cannot create a worktree from a subagent with a cwd override"
+	check := func(t *testing.T, res string, want, not []string) {
+		t.Helper()
+		for _, w := range want {
+			if !strings.Contains(res, w) {
+				t.Errorf("missing %q in:\n%s", w, res)
+			}
+		}
+		for _, n := range not {
+			if strings.Contains(res, n) {
+				t.Errorf("%q in:\n%s", n, res)
+			}
+		}
+	}
+	t.Run("no repository", func(t *testing.T) {
+		h := start(t, allowTools)
+		res := agentRun(t, h, nil,
+			calls(toolCall("a", "EnterWorktree", map[string]any{})),
+			calls(toolCall("b", "EnterWorktree", map[string]any{"path": h.ws})),
+			calls(toolCall("c", "ExitWorktree", map[string]any{"action": "keep"})))
+		check(t, res, []string{
+			pinned, "To work in a different directory (including a worktree), spawn an Agent with `cwd` set to it.",
+			"<tool_use_error>Cannot enter worktree: the current directory is not in a git repository.",
+			"<tool_use_error>ExitWorktree cannot be called from a subagent with a cwd override",
+		}, []string{"no WorktreeCreate hooks"})
+	})
+	add := func(t *testing.T, h *harness) (root, wt string) {
+		gitRepo(t, h.ws)
+		root = realPath(t, h.ws)
+		wt = filepath.Join(root, ".sxh-worktrees", "wt")
+		if out, err := exec.Command("git", "-C", root, "worktree", "add", "-q", "-b", "wt", wt).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		return root, wt
+	}
+	t.Run("main folder", func(t *testing.T) {
+		h := start(t, allowTools)
+		root, wt := add(t, h)
+		res := agentRun(t, h, map[string]any{"name": "bob"},
+			calls(toolCall("a", "EnterWorktree", map[string]any{"name": "mine"})),
+			calls(toolCall("b", "EnterWorktree", map[string]any{"path": root})),
+			calls(toolCall("c", "EnterWorktree", map[string]any{"path": wt})))
+		check(t, res, []string{
+			pinned,
+			"<tool_use_error>Cannot enter worktree: an agent can only switch to an existing one under .sxh-worktrees/ of this repository. Work there by full path instead.",
+			"Cannot enter worktree: the current working directory " + root + " is the repository root, not an isolated worktree",
+		}, []string{"Created worktree", "Entered worktree"})
+		if _, err := os.Stat(filepath.Join(root, ".sxh-worktrees", "mine")); err == nil {
+			t.Error("a worktree was made")
+		}
+	})
+	t.Run("isolated", func(t *testing.T) {
+		h := start(t, allowTools)
+		_, wt := add(t, h)
+		res := agentRun(t, h, map[string]any{"isolation": "worktree"},
+			calls(toolCall("a", "EnterWorktree", map[string]any{"path": wt})),
+			calls(toolCall("b", "Bash", map[string]any{"command": "pwd"})))
+		check(t, res, []string{"was not made. This agent is isolated in the worktree "}, []string{"Entered worktree"})
+	})
+	t.Run("in a worktree", func(t *testing.T) {
+		h := start(t, allowTools)
+		root, wt := add(t, h)
+		wt2 := filepath.Join(root, ".sxh-worktrees", "wt2")
+		if out, err := exec.Command("git", "-C", root, "worktree", "add", "-q", "-b", "wt2", wt2).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		h.ws = wt
+		res := agentRun(t, h, nil,
+			calls(toolCall("a", "EnterWorktree", map[string]any{"path": wt})),
+			calls(toolCall("b", "EnterWorktree", map[string]any{"path": filepath.Join(wt, "nope")})),
+			calls(toolCall("c", "EnterWorktree", map[string]any{"path": wt2})),
+			calls(toolCall("d", "Bash", map[string]any{"command": "pwd"})))
+		check(t, res, []string{
+			"Cannot enter worktree: " + wt + " is the current working directory.",
+			"Cannot enter worktree: " + filepath.Join(wt, "nope") + " is not a linked worktree of " + root + ".",
+			"Entered worktree at \u201c" + wt2 + "\u201d on branch \u201cwt2\u201d. This agent's working directory and write access now point at the worktree; the previous directory was left untouched.",
+		}, []string{"Use ExitWorktree"})
+	})
+}

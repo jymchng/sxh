@@ -683,8 +683,10 @@ func (r headlessRun) forwardItems(cs *state.Session, k *ccKid, a *state.Subagent
 		switch it.Type {
 		case state.ItemToolCall, state.ItemToolResult:
 			if it.Type == state.ItemToolResult && r.cc != nil {
-				if id, out, _ := it.ToolResult(); denied[id].tool != "" {
+				if id, out, isErr := it.ToolResult(); denied[id].tool != "" {
 					r.ccChildDenied(cs, child, id, denied[id], out)
+				} else if isErr && !r.cc.written[it.ID] && worktreePathRefusal(out) {
+					r.ccWorktreeDenied(id, child, toolUseErrorText(out))
 				}
 			}
 			// The call's task_progress: after its line for a background
