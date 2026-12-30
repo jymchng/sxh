@@ -38,10 +38,14 @@ const (
 	legacyCommitAttribution = "Create the commit with a message, ending with the attribution lines given in the conversation's system-reminder, when one is present."
 	legacyPRAttribution     = " End the body with the attribution lines given in the conversation's system-reminder, when one is present."
 	legacyTimeouts          = "(up to 600000ms / 10 minutes for a foreground command). By default, your command will timeout after 120000ms (2 minutes)."
+	legacyBackgroundLimit   = "in the background (default 600000ms / 10 minutes, max 7200000ms / 2 hours)"
 	legacyBackgroundBullet  = "\n - You can use the `run_in_background` parameter"
 )
 
-var bashTimeouts = regexp.MustCompile(`default (\d+), max (\d+) for a foreground command`)
+var (
+	bashTimeouts        = regexp.MustCompile(`default (\d+), max (\d+) for a foreground command`)
+	bashBackgroundLimit = regexp.MustCompile(`in the background \(default (\d+), max (\d+)\)`)
+)
 
 // ReminderWording is d with only the older words: Claude Code 2.1.351
 // gives claude-opus-4-8 the current texts worded that way (live,
@@ -103,6 +107,13 @@ func legacyBash(old, cur, schema string) string {
 		s = strings.Replace(s, legacyTimeouts, fmt.Sprintf("(up to %dms / %s for a foreground command). By default, your command will timeout after %dms (%s).",
 			max, minutes(max), def, minutes(def)), 1)
 	}
+	if m := bashBackgroundLimit.FindStringSubmatch(cur); m != nil {
+		// An SDK host has 30 minutes where -p has 10 (Claude Code
+		// 2.1.358, live, parity run autocompact/refill).
+		def, _ := strconv.ParseInt(m[1], 10, 64)
+		max, _ := strconv.ParseInt(m[2], 10, 64)
+		s = strings.Replace(s, legacyBackgroundLimit, fmt.Sprintf("in the background (default %dms / %s, max %dms / %s)", def, minutes(def), max, hours(max)), 1)
+	}
 	if !strings.Contains(schema, `"run_in_background"`) {
 		if i := strings.Index(s, legacyBackgroundBullet); i >= 0 {
 			if j := strings.Index(s[i+1:], "\n"); j >= 0 {
@@ -116,6 +127,18 @@ func legacyBash(old, cur, schema string) string {
 		s += cur[i:]
 	}
 	return s
+}
+
+// hours names a duration of whole hours so ("2 hours"), another one as
+// minutes does.
+func hours(ms int64) string {
+	if h := ms / 3600000; ms%3600000 == 0 && h > 0 {
+		if h == 1 {
+			return "1 hour"
+		}
+		return fmt.Sprintf("%d hours", h)
+	}
+	return minutes(ms)
 }
 
 // minutes names a duration in milliseconds as the older Bash text does

@@ -141,9 +141,9 @@ func TestSessionAutoName(t *testing.T) {
 	if len(reqs) != 1 {
 		t.Fatalf("%d title requests, want 1", len(reqs))
 	}
-	// The session's prompts so far, a blank line apart (Claude Code
-	// 2.1.351's later title requests join them).
-	if got, want := titleRequestText(reqs[0]), ccprompt.SessionTitleUser("hi\n\n"+prompt, ""); got != want {
+	// The short prompt is not in it either (Claude Code 2.1.358, live,
+	// probe tt5 of 2026-12-30: "tt5 go" and a longer second prompt).
+	if got, want := titleRequestText(reqs[0]), ccprompt.SessionTitleUser(prompt, ""); got != want {
 		t.Fatalf("title request:\n%s\nwant:\n%s", got, want)
 	}
 	if string(reqs[0].OutputSchema) != ccprompt.SessionTitleSchema || len(reqs[0].Tools) != 0 || reqs[0].Thinking != providers.ThinkingDisabled {
