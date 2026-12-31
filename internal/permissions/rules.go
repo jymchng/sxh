@@ -1149,10 +1149,13 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 			if r != nil && src == r.Source && writesWildcard(q) {
 				return done(finish(Ask, SourceWorkingDirs, "", wildcardText))
 			}
-			// No rule on the command allows cp with an option (Claude
-			// Code 2.1.354, live: not even one that names it whole).
-			if r != nil && src == r.Source && runsWithOptions(q.Resource, "cp") {
-				return done(finish(Ask, SourceWorkingDirs, "", cpOptionsAskText))
+			// No rule on the command allows cp or mv with an option
+			// (Claude Code 2.1.354, live: not even one that names it
+			// whole; mv 2.1.358).
+			for _, name := range []string{"cp", "mv"} {
+				if r != nil && src == r.Source && runsWithOptions(q.Resource, name) {
+					return done(finish(Ask, SourceWorkingDirs, "", optionsAskText(name)))
+				}
 			}
 			// Nor a find that runs commands or writes files (Claude Code
 			// 2.1.358, live: not Bash(find:*), not a rule that names

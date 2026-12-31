@@ -439,14 +439,14 @@ for part in range(14):
 write("scrperm4", "Permission prompts: which reason comes first.", ps4, files={"a.txt": lines(41), "sub/x": "x\n"}, args=["--permission-mode", "default"])
 
 # The same commands in print mode, which refuses them: what the model reads.
-def write_print(name, desc, cmds):
+def write_print(name, desc, cmds, args=("--permission-mode", "default")):
     ks = list(cmds)
     for part in range(0, len(ks), 40):
         rules = [{"name": f"s{i:02}", "match": {"prompt": "parity " + name, "step": i, "tools": True},
                   "reply": B(cmds[k].replace("WSDIR", W), description=k)} for i, k in enumerate(ks[part:part + 40])]
         n = f"{name}{part // 40}"
         json.dump({"name": n, "description": desc, "prompt": f"parity {name}: go", "modes": ["stream-json"], "ci": False, "timeout": 300,
-                   "args": ["--permission-mode", "default"], "files": {"a.txt": lines(41), "sub/x": "x\n"},
+                   "args": list(args), "files": {"a.txt": lines(41), "sub/x": "x\n"},
                    "script": {"rules": rules, "default": text("ok.")}}, open(os.path.join(out, n + ".json"), "w"))
 write_print("prnreason", "Refused shell commands in print mode: the reasons.", {**P3, **P4})
 
@@ -478,3 +478,7 @@ P6 = {
  "f1": "gh pr view 1", "f2": "gh issue list", "f3": "gh auth status", "f4": "gh repo view", "f5": "gh --version", "f6": "gh run list", "f7": "docker ps", "f8": "docker images", "f9": "hash", "f10": "hash -r", "f11": "alias", "f12": "trap -l", "f13": "trap", "f14": "bind -p", "f15": "complete -p", "f16": "enable", "f17": "let 'x=1+1'", "f18": "type eval", "f19": "command eval x", "f20": "nohup eval x", "f21": "env eval x", "f22": "'eval' x", "f23": "X=1 eval x", "f24": "/usr/bin/eval x", "f25": "ls; . x", "f26": "echo eval", "f27": "setsid", "f28": "ionice -c 3 ls", "f29": "flock x ls", "f30": "watch -n 1 ls", "f31": "chrt 1 ls", "f32": "faketime 1 ls", "f33": "catchsegv ls", "f34": "valgrind ls", "f35": "gdb ls", "f36": "numactl ls", "f37": "cpulimit ls", "f38": "prlimit ls", "f39": "sg x ls", "f40": "gosu x ls", "f41": "daemonize ls", "f42": "start-stop-daemon ls", "f43": "ld.so ls", "f44": "linux64 ls", "f45": "i386 ls", "f46": "choom ls", "f47": "uclampset ls", "f48": "unlink ls", "f49": "xvfb-run ls", "f50": "dbus-run-session ls", "f51": "typeset -f", "f52": "zmv ls", "f53": "zftp ls", "f54": "zcurses ls", "f55": "zpty ls", "f56": "zf_mv ls", "f57": "zf_ln ls", "f58": "zf_chmod ls", "f59": "zf_mkdir ls", "f60": "zf_rmdir ls", "f61": "zf_chown ls", "f62": "zf_sync ls", "f63": "sysseek ls", "f64": "syserror ls", "f65": "zformat ls", "f66": "zutil ls", "f67": "zprof ls", "f68": "zselect", "f69": "zsystem ls", "f70": "mapfile", "f71": "zcat ls", "f72": "comparguments x", "f73": "echotc x", "f74": "echoti x", "f75": "log", "f76": "private x", "f77": "integer x", "f78": "float x", "f79": "foreground x", "f80": "getln x", "f81": "pcre_compile x", "f82": "strftime x", "f83": "zdelattr x", "f84": "zgetattr x", "f85": "bindkey x", "f86": "chdir sub", "f87": "vared", "f88": "chgrp x", "f89": "zsocket", "f90": "r x",
 }
 write_print("prnthird", "Refused shell commands in print mode: loops, quotes, paths, words.", P6)
+
+P7 = {"m1": "touch b c; mv -f b d", "m2": "mv -f a.txt b", "m3": "mv a.txt b", "m4": "mv -- b c", "m5": "cp -f c d", "m6": "cp -- c d", "m7": "cp c d", "m8": "mv -n c sub", "m9": "mv -t sub d", "m10": "rm -f sub/d", "m11": "mkdir -p e/f", "m12": "rmdir -p e/f", "m13": "touch -c g", "m14": "touch g", "m15": "ln -s a b", "m16": "chmod +x c", "m17": "mv -T c h", "m18": "rm --foo c"}
+write_print("prnflagrule", "File commands with options under rules on the command.", P7, ["--permission-mode", "default", "--allowedTools", "Bash(mv:*),Bash(cp:*),Bash(rm:*),Bash(rmdir:*),Bash(mkdir:*),Bash(touch:*),Bash(ln:*),Bash(chmod:*)"])
+write_print("prnflagedit", "File commands with options in acceptEdits.", P7, ["--permission-mode", "acceptEdits"])

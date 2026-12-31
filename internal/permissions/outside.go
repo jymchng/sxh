@@ -666,6 +666,11 @@ func shellInsideWriteReason(q Query) string {
 	if why := uncheckedWrite(q, dirs); why != "" {
 		return why
 	}
+	if q.Mode == ModeAcceptEdits {
+		// The path is fine there; what asks is the command itself (Claude
+		// Code 2.1.358, live, -p: `mv a.txt b`).
+		return ""
+	}
 	for _, h := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
 		if !h.Write || !filepath.IsAbs(h.Path) || !inWorkingDirs(dirs, h.Path) {
 			continue
@@ -686,14 +691,22 @@ func shellInsideWriteReason(q Query) string {
 // Claude Code 2.1.354's questions about a path whose target its text
 // alone does not tell.
 const (
-	wildcardText  = "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
-	cpOptionsText = "cp with flags requires manual approval to ensure path safety. For security, sxh cannot automatically validate cp commands that use flags, as some flags like --target-directory=PATH can bypass path validation."
-	// The prompt's words for it, where a rule on the command allows cp.
-	cpOptionsAskText = "With these options, the files cp changes can't be checked before it runs"
-	approvalText     = "This command requires approval"
-	braceText        = "Brace characters in write target require manual approval — bash may brace-expand to paths outside the working directory"
-	climbText        = "Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory"
+	wildcardText = "*, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be."
+	approvalText = "This command requires approval"
+	braceText    = "Brace characters in write target require manual approval — bash may brace-expand to paths outside the working directory"
+	climbText    = "Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory"
 )
+
+// optionsText is the refusal of cp or mv with an option (2.1.358, live:
+// both, `--` too, under a rule on the command and in acceptEdits);
+// optionsAskText the prompt's words for it.
+func optionsText(name string) string {
+	return name + " with flags requires manual approval to ensure path safety. For security, sxh cannot automatically validate " + name + " commands that use flags, as some flags like --target-directory=PATH can bypass path validation."
+}
+
+func optionsAskText(name string) string {
+	return "With these options, the files " + name + " changes can't be checked before it runs"
+}
 
 // writesWildcard reports a file command (touch, mkdir, rm, mv, cp, tee,
 // sed -i) whose target is a wildcard.
@@ -716,8 +729,8 @@ func uncheckedWrite(q Query, dirs []string) string {
 			return wildcardText
 		case strings.ContainsAny(h.Path, "{}"):
 			return braceText
-		case h.Cmd == "cp" && runsWithOptions(q.Resource, "cp"):
-			return cpOptionsText
+		case (h.Cmd == "cp" || h.Cmd == "mv") && runsWithOptions(q.Resource, h.Cmd):
+			return optionsText(h.Cmd)
 		case h.Cmd == "touch" && runsWithOptions(q.Resource, "touch"):
 			return approvalText
 		case climbs(h.Given):

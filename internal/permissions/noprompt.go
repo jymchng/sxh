@@ -128,6 +128,11 @@ func askMessage(q Query, v Verdict) string {
 	if why := worktreeMoveRefusal(q, v.Reason); why != "" {
 		return why
 	}
+	for _, name := range []string{"cp", "mv"} {
+		if v.Reason == optionsAskText(name) {
+			return optionsText(name) // 2.1.358, live, -p under Bash(cp:*)
+		}
+	}
 	if v.XargsHint != "" {
 		if q.PrintMode && isShellTool(q.Effects) {
 			// With other operations beside it the part is named first

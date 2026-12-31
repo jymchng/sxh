@@ -180,6 +180,16 @@ func TestCpOptionsAskUnderCommandRules(t *testing.T) {
 			t.Errorf("%s: %+v", rule, v)
 		}
 	}
+	// mv too, `--` counting as one (2.1.358, live).
+	for _, cmd := range []string{"mv -f in.txt b", "mv -- in.txt b", "touch b; mv -n in.txt b"} {
+		v := Evaluate(linkQuery(w, cmd, ModeDefault), linkRules(t, w, Allow, "Bash(mv:*)", "Bash(touch:*)"))
+		if v.Effect != Ask || v.Reason != "With these options, the files mv changes can't be checked before it runs" {
+			t.Errorf("%s: %+v", cmd, v)
+		}
+	}
+	if v := Evaluate(linkQuery(w, "mv in.txt b", ModeDefault), linkRules(t, w, Allow, "Bash(mv:*)")); v.Effect != Allow {
+		t.Errorf("mv without options: %+v", v)
+	}
 	if v := Evaluate(linkQuery(w, "cp in.txt x", ModeDefault), linkRules(t, w, Allow, "Bash(cp:*)")); v.Effect != Allow {
 		t.Errorf("without options: %+v", v)
 	}
