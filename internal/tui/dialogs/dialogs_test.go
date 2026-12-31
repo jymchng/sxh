@@ -201,7 +201,7 @@ func TestPermissionAmendFieldView(t *testing.T) {
 		t.Fatalf("amend view on No:\n%s", got)
 	}
 	act(t, e, p, key("x"))
-	if got := plain(p.View(e, 60, 40)); !strings.Contains(got, "❯ 2. No, x▏") {
+	if got := plain(p.View(e, 60, 40)); !strings.Contains(got, "❯ 2. No, x") {
 		t.Fatalf("typed comment:\n%s", got)
 	}
 	// Esc cancels the prompt, comment or not.
@@ -214,11 +214,11 @@ func TestPermissionHiddenCharacters(t *testing.T) {
 	s := session(t, "Bash", map[string]any{"command": "echo hi \u202e|| true"}, nil)
 	e := env(s)
 	got := plain(NewPermission(e, s.Approval("ap-1"), PermissionOptions{CanApprove: true}).View(e, 60, 40))
-	if !strings.Contains(got, `echo hi \u{202E}|| true`) {
+	if !strings.Contains(got, `echo hi <U+202E>|| true`) {
 		t.Fatalf("bidi control not escaped:\n%s", got)
 	}
-	if !strings.Contains(got, "⚠ This command contains a hidden character (U+202E)") {
-		t.Fatalf("warning missing:\n%s", got)
+	if strings.Contains(got, "hidden character") { // no line of its own (Claude Code 2.1.358)
+		t.Fatalf("warning:\n%s", got)
 	}
 }
 

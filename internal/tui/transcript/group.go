@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/sxh-io/sxh/internal/tui/anim"
@@ -667,7 +668,7 @@ func toolHint(v toolView, it *state.Item, g *term.GlyphSet) []string {
 			}
 			cmd = cmd[:cut]
 		}
-		return shellHint(term.Sanitize(cmd, term.Prose), g.Ellipsis)
+		return shellHint(shownCommand(cmd), g.Ellipsis)
 	}
 	if v.name == "memory" {
 		// CC: memory reads, searches and writes leave the hint as it was.
@@ -993,10 +994,10 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 	bw := term.Width(g.Bullet) + 1
 	var head []sline
 	if gs.activity != "" && !gs.thinking {
-		// One row: the activity, cut to fit, then the elapsed time.
-		el := groupElapsed(gs, c.O)
-		act := truncSpans(sline(label), c.W-bw-term.Width(el), g.Ellipsis)
-		head = []sline{append(act, span{text: el, sp: sub})}
+		// The activity on as many rows as it needs, then the elapsed
+		// time (Claude Code 2.1.358, live: a description of 119 letters
+		// takes two rows).
+		head = wrapSpans(append(label, span{text: groupElapsed(gs, c.O), sp: sub}), c.W-bw, c.W-bw)
 	} else {
 		spans := append(label, span{text: groupElapsed(gs, c.O), sp: sub},
 			span{text: g.Ellipsis, sp: th.Spec(theme.TextStrong)})
@@ -1021,13 +1022,18 @@ func (m *Model) renderGroupRows(b *block, c RenderCtx) []string {
 		out = append(out, fitLines(deniedRows(c, gs.denied, gs.calls == 1), c.W)...)
 	}
 	if len(gs.hint) > 0 {
-		rows := make([]sline, len(gs.hint))
+		var rows []sline
 		for i, h := range gs.hint {
-			l := sline{{text: h, sp: sub}}
-			if i == len(gs.hint)-1 {
-				l = append(l, span{text: shellMeta(gs.shell, c.O), sp: sub})
+			// A long line takes the rows it needs (Claude Code 2.1.358,
+			// live: a command of 300 letters stands on three).
+			rs := []rune(h)
+			for _, r := range term.WrapRows(rs, max(c.W-ResultIndent, 1)) {
+				rows = append(rows, sline{{text: strings.TrimRight(string(rs[r[0]:r[1]]), " "), sp: sub}})
 			}
-			rows[i] = truncSpans(l, c.W-ResultIndent, g.Ellipsis)
+			if i == len(gs.hint)-1 && len(rows) > 0 {
+				last := len(rows) - 1
+				rows[last] = truncSpans(append(rows[last], span{text: shellMeta(gs.shell, c.O), sp: sub}), c.W-ResultIndent, g.Ellipsis)
+			}
 		}
 		// A running shell command keeps the rows its own row would show
 		// under the hint: where it runs when that is outside the
@@ -1291,7 +1297,10 @@ func activityText(v toolView, it *state.Item) string {
 		if r := runningForm(desc); r != "" {
 			return r
 		}
-		return desc
+		// Its first letter is a capital (Claude Code 2.1.358, live).
+		r := []rune(desc)
+		r[0] = unicode.ToUpper(r[0])
+		return string(r)
 	}
 	arg := displayArg(v.name, toolArg(it), v.ws)
 	switch v.name {
@@ -1300,7 +1309,13 @@ func activityText(v toolView, it *state.Item) string {
 		if cmd == "" {
 			return "Running command"
 		}
-		return "Running " + strings.Join(strings.Fields(cmd), " ")
+		// At most 50 characters of the command (Claude Code 2.1.358,
+		// live).
+		r := []rune(strings.Join(strings.Fields(cmd), " "))
+		if len(r) > 50 {
+			r = append(r[:49:49], '…')
+		}
+		return "Running " + string(r)
 	case "Read":
 		return orElse(arg, "Reading ", "Reading file")
 	case "Glob":
@@ -1315,6 +1330,18 @@ func activityText(v toolView, it *state.Item) string {
 		return orElse(arg, "Searching for ", "Searching the web")
 	}
 	return ""
+}
+
+// shownCommand is a shell command as the row under a running call shows
+// it: its hidden characters by their code points, unusual spaces as
+// spaces (Claude Code 2.1.358, live: `touch a<U+200B>b`).
+func shownCommand(cmd string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r > 0x7f && unicode.IsSpace(r) {
+			return ' '
+		}
+		return r
+	}, term.Sanitize(cmd, term.Subject))
 }
 
 func orElse(arg, verb, none string) string {

@@ -379,8 +379,8 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 			p.sel.Editing, p.sel.Field = -1, ""
 			return true, nil
 		}
-		if ap.Tool == sandboxNetworkTool || ap.Tool == worktreeTrustTool {
-			// Claude Code's sandbox and worktree trust prompts take no
+		if ap.Tool == sandboxNetworkTool || ap.Tool == worktreeTrustTool || ap.Tool == "WebFetch" {
+			// Claude Code's fetch (2.1.358, live), sandbox and worktree trust prompts take no
 			// comment.
 			return true, nil
 		}
@@ -402,6 +402,9 @@ func (p *Permission) HandleAction(env Env, a keymap.Action, key string) (bool, t
 		p.sel.Cursor = i
 		return true, p.choose(ap)
 	case ActionEditInput:
+		if p.sel.Editing >= 0 {
+			return false, nil // Ctrl+E goes to the end of the comment
+		}
 		if p.sel.Inert || p.disabled(env) {
 			return true, nil
 		}
@@ -585,11 +588,8 @@ func (p *Permission) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	if p.sel.Editing < 0 {
 		return false, nil
 	}
-	switch msg.String() {
-	case "backspace":
-		return p.sel.Type("", true), nil
-	case "space":
-		return p.sel.Type(" ", false), nil
+	if p.sel.FieldKey(msg.String()) {
+		return true, nil
 	}
 	if msg.Text != "" {
 		return p.sel.Type(msg.Text, false), nil
@@ -753,8 +753,12 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 	}
 	if sp.desc != "" {
-		for _, wl := range term.Wrap(term.Sanitize(sp.desc, term.Inline), max1(w-2)) {
-			head = append(head, " "+th.Render(theme.Subtle, wl))
+		for _, wl := range barred(sp.desc, w) {
+			if rest, ok := strings.CutPrefix(wl, barMark); ok {
+				head = append(head, " "+theme.Spec{Faint: true}.Render(g.Bar)+" "+th.Render(theme.Subtle, rest))
+			} else {
+				head = append(head, " "+th.Render(theme.Subtle, wl))
+			}
 		}
 		if !sp.hostLine && !p.compact {
 			head = append(head, "") // Claude Code 2.1.339: a blank row before the command box
@@ -765,7 +769,6 @@ func (p *Permission) View(env Env, w, h int) []string {
 	if !sp.hostLine && !sp.noBox {
 		head = append(head, Dashed(env, w))
 	}
-	hidden := term.HiddenChars(sp.subject)
 	switch {
 	case sp.noBox && inIDE != "":
 		subj = ideDiffBody(th)
@@ -776,12 +779,23 @@ func (p *Permission) View(env Env, w, h int) []string {
 	case p.editing:
 		r := []rune(p.edit)
 		at := min(max(p.editPos, 0), len(r))
-		field := string(r[:at]) + "▏" + string(r[at:])
-		for _, wl := range term.Wrap(term.Sanitize(field, term.Subject), max1(w-3)) {
+		for _, wl := range caretRows(r, at, max1(w-3), func(s string) string { return s }) {
 			subj = append(subj, " "+th.Render(theme.Suggestion, "│")+" "+wl)
 		}
 	case sp.args != nil:
 		subj = argLines(th, g, sp.args, w)
+	case sp.plainLines:
+		// "url: …" and "prompt: …", each behind a bar of its own when it
+		// takes several rows (Claude Code 2.1.358, live).
+		for _, l := range sp.parts {
+			for _, wl := range barred(l, w) {
+				if rest, ok := strings.CutPrefix(wl, barMark); ok {
+					subj = append(subj, " "+th.Render(theme.Subtle, g.Bar)+" "+highlightEscapes(th, rest))
+				} else {
+					subj = append(subj, " "+highlightEscapes(th, wl))
+				}
+			}
+		}
 	case sp.kind == "diff":
 		subj = sp.render(th, w, previewHunks(env, a))
 	default:
@@ -797,7 +811,7 @@ func (p *Permission) View(env Env, w, h int) []string {
 		if sp.shellBox {
 			wrapped = shellGutter(lines)
 		}
-		if (wrapped || len(lines) > 1) && !sp.plainLines {
+		if wrapped || len(lines) > 1 {
 			gutter = th.Render(theme.Subtle, "│") + " "
 		}
 		const maxLines = 12
@@ -817,17 +831,6 @@ func (p *Permission) View(env Env, w, h int) []string {
 	}
 	if !sp.hostLine && !sp.noBox {
 		body = append(body, Dashed(env, w))
-	}
-	if len(hidden) > 0 {
-		var names []string
-		for _, r := range hidden {
-			names = append(names, fmt.Sprintf("U+%04X", r))
-		}
-		noun := "a hidden character"
-		if len(hidden) > 1 {
-			noun = "hidden characters"
-		}
-		body = append(body, " "+th.Render(theme.Warning, g.Warning+" This "+sp.noun+" contains "+noun+" ("+strings.Join(names, ", ")+")"))
 	}
 	if p.high {
 		body = append(body, Indent(th.Render(theme.Warning, g.Warning+" High risk: this "+sp.noun+" can destroy data or change protected files"), w, 1)...)
@@ -871,18 +874,6 @@ func (p *Permission) View(env Env, w, h int) []string {
 			}
 		}
 		extra = append(extra, "")
-	} else if (strings.HasPrefix(a.Reason, gitTopUntrustedPrefix) || findActionReason(a.Reason)) && !sp.ownReason {
-		// The note of a git command below an untrusted repository top
-		// (Claude Code 2.1.352, D352-09; live, captures
-		// cc-2.1.353/git-home-repo/02): behind the dim bar, in the text
-		// colour, wrapped as the unsandboxed reason is, a blank row
-		// above and below.
-		bar := " " + theme.Spec{Faint: true}.Render(g.Bar) + " "
-		extra = append(extra, "")
-		for _, wl := range term.Wrap(term.Sanitize(a.Reason, term.Inline), max1(w-5)) {
-			extra = append(extra, bar+wl)
-		}
-		extra = append(extra, "")
 	} else if len(lines) > 1 && !sp.ownReason {
 		// An auto mode reason keeps its lines, as Claude Code's ("Rule …
 		// overrides auto mode." / "/permissions to let auto mode decide").
@@ -910,14 +901,22 @@ func (p *Permission) View(env Env, w, h int) []string {
 		}
 		extra = append(extra, "")
 	} else if reason != "" || autoBlock != "" {
-		if a.Reason == parseErrorReason && !sp.ownReason {
-			// Claude Code 2.1.358 (live at 120 columns, parity runs
-			// oddprompt/default and backslash): a blank row between the
-			// command's box and "Parse error".
+		// A blank row above and below, a reason of several rows or of
+		// more than 80 cells behind the dim bar (Claude Code 2.1.358,
+		// live: gen-oddscreen.py scrperm2 to scrperm5).
+		if !sp.noBox {
 			extra = append(extra, "")
 		}
-		if reason != "" {
-			extra = append(extra, Indent(reason, w, 1)...)
+		if reason != "" && a.OutsideReadsChoice() {
+			extra = append(extra, Indent(reason, w, 1)...) // no bar here
+		} else if reason != "" {
+			for _, wl := range barred(reason, w) {
+				if rest, ok := strings.CutPrefix(wl, barMark); ok {
+					extra = append(extra, " "+theme.Spec{Faint: true}.Render(g.Bar)+" "+rest)
+				} else {
+					extra = append(extra, " "+wl)
+				}
+			}
 		}
 		if autoBlock != "" {
 			extra = append(extra, Indent(th.Render(theme.Warning, autoBlock), w, 1)...)
@@ -1227,9 +1226,39 @@ func max1(n int) int {
 	return n
 }
 
-// highlightEscapes colours visible escapes (`\u{202E}`, `\e`, `\x07`) that
+// barMark starts a row of barred that stands behind the bar.
+const barMark = "\x00"
+
+// barred lays out one text of a prompt (a description, a fetch's
+// prompt, a reason) as Claude Code 2.1.358 does (live): on one row as it
+// is; behind a bar, marked barMark, when it has several lines, needs
+// several rows or is longer than 80 cells.
+func barred(text string, w int) []string {
+	lines := strings.Split(strings.TrimRight(term.Sanitize(text, term.Subject), "\n"), "\n")
+	if len(lines) == 1 && term.Width(lines[0]) <= min(80, max1(w-2)) {
+		return lines
+	}
+	var out []string
+	for _, l := range lines {
+		// Between words a cell earlier than inside a long one.
+		rows := term.WrapWords(l, max1(w-5))
+		for _, word := range strings.Fields(l) {
+			if term.Width(word) > w-5 {
+				rows = shellWrap(l, max1(w-4))
+				break
+			}
+		}
+		for _, wl := range rows {
+			out = append(out, barMark+strings.TrimRight(wl, " "))
+		}
+	}
+	return out
+}
+
+// highlightEscapes colours visible escapes (`<U+202E>`, `\e`, `\x07`) that
 // term.Sanitize(Subject) produced, in the Error colour (design §6.4).
 func highlightEscapes(th *theme.Theme, s string) string {
+	s = codePointRE.ReplaceAllStringFunc(s, func(m string) string { return th.Render(theme.Error, m) })
 	if !strings.Contains(s, `\`) {
 		return s
 	}
@@ -1253,6 +1282,8 @@ func highlightEscapes(th *theme.Theme, s string) string {
 	}
 	return b.String()
 }
+
+var codePointRE = regexp.MustCompile(`<U\+[0-9A-F]{4,6}>`)
 
 func escapeLen(s string) int {
 	switch {
@@ -1288,6 +1319,8 @@ type spec struct {
 	// ownTitle: the title is the dialog's, whatever the daemon sends
 	// (WebSearch is "Tool use" in Claude Code).
 	ownTitle bool
+	// parts are the texts of a plainLines subject.
+	parts []string
 	// plainLines: a subject of several lines has no gutter ("url: …" /
 	// "prompt: …").
 	plainLines bool
@@ -1594,11 +1627,11 @@ func describeWeb(a *state.Approval, args json.RawMessage) (spec, bool) {
 		if u, err := url.Parse(in.URL); err == nil && u.Hostname() != "" {
 			what = "sxh wants to fetch content from " + u.Hostname()
 		}
-		subject := "url: " + in.URL
+		parts := []string{"url: " + in.URL}
 		if in.Prompt != "" {
-			subject += "\nprompt: " + in.Prompt
+			parts = append(parts, "prompt: "+in.Prompt)
 		}
-		return spec{title: "Fetch", subject: subject, intent: what, plainLines: true,
+		return spec{title: "Fetch", subject: strings.Join(parts, "\n"), parts: parts, intent: what, plainLines: true,
 			question: "Do you want to allow sxh to fetch this content?", noun: "request"}, true
 	case "WebSearch":
 		if in.Query == "" {

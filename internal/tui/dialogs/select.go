@@ -38,6 +38,8 @@ type Select struct {
 	// field holding Field (tab to amend).
 	Editing int
 	Field   string
+	// FieldBack is how many characters of Field stand after the caret.
+	FieldBack int
 	// FieldLabel is the label shown while editing, before the typed text.
 	FieldLabel string
 	// FieldPlaceholder is shown dimmed after FieldLabel while the field
@@ -164,20 +166,102 @@ func (s *Select) Action(a keymap.Action, key string) SelectResult {
 	return SelectNone
 }
 
-// Type edits the inline field (text input while Editing >= 0).
+// Type edits the inline field at its caret (text input while Editing >= 0).
 func (s *Select) Type(text string, backspace bool) bool {
 	if s.Editing < 0 {
 		return false
 	}
+	r, at := s.field()
 	if backspace {
-		r := []rune(s.Field)
-		if len(r) > 0 {
-			s.Field = string(r[:len(r)-1])
+		if at > 0 {
+			s.Field = string(r[:at-1]) + string(r[at:])
 		}
 		return true
 	}
-	s.Field += term.Sanitize(text, term.Inline)
+	s.Field = string(r[:at]) + term.Sanitize(text, term.Inline) + string(r[at:])
 	return true
+}
+
+// field is the inline field and the place of its caret.
+func (s *Select) field() ([]rune, int) {
+	r := []rune(s.Field)
+	s.FieldBack = min(max(s.FieldBack, 0), len(r))
+	return r, len(r) - s.FieldBack
+}
+
+// FieldKey handles an editing key of the inline field: the arrows,
+// Ctrl+A and Ctrl+E to its ends, Ctrl+U and Ctrl+K to delete up to them,
+// Ctrl+W for a word (Claude Code 2.1.358, live: a prompt's comment).
+func (s *Select) FieldKey(key string) bool {
+	if s.Editing < 0 {
+		return false
+	}
+	r, at := s.field()
+	switch key {
+	case "backspace", "ctrl+h":
+		return s.Type("", true)
+	case "space":
+		return s.Type(" ", false)
+	case "left", "ctrl+b":
+		s.FieldBack = min(s.FieldBack+1, len(r))
+	case "right", "ctrl+f":
+		s.FieldBack = max(s.FieldBack-1, 0)
+	case "home", "ctrl+a":
+		s.FieldBack = len(r)
+	case "end", "ctrl+e":
+		s.FieldBack = 0
+	case "delete", "ctrl+d":
+		if at < len(r) {
+			s.Field, s.FieldBack = string(r[:at])+string(r[at+1:]), s.FieldBack-1
+		}
+	case "ctrl+u":
+		s.Field = string(r[at:])
+	case "ctrl+k":
+		s.Field, s.FieldBack = string(r[:at]), 0
+	case "ctrl+w":
+		i := at
+		for i > 0 && r[i-1] == ' ' {
+			i--
+		}
+		for i > 0 && r[i-1] != ' ' {
+			i--
+		}
+		s.Field = string(r[:i]) + string(r[at:])
+	default:
+		return false
+	}
+	return true
+}
+
+// caretRows wraps text with the caret, an inverse cell, at character at;
+// style draws the rest.
+func caretRows(text []rune, at, w int, style func(string) string) []string {
+	rs := append(append([]rune{}, text...), ' ')
+	inv := theme.Spec{Reverse: true}
+	var out []string
+	rows := term.WrapRows(rs, w)
+	for i, r := range rows {
+		a, b := r[0], r[1]
+		if i == len(rows)-1 {
+			b = len(rs)
+		}
+		if i+1 < len(rows) && at >= b && at < rows[i+1][0] {
+			b = at + 1 // on the space of the wrap
+		}
+		if at < a || at >= b {
+			out = append(out, style(string(rs[a:b])))
+			continue
+		}
+		row := inv.Render(string(rs[at : at+1]))
+		if at > a {
+			row = style(string(rs[a:at])) + row
+		}
+		if rest := strings.TrimRight(string(rs[at+1:b]), " "); rest != "" {
+			row += style(rest)
+		}
+		out = append(out, row)
+	}
+	return out
 }
 
 // View renders the options with a 1-column margin; long labels wrap with a
@@ -239,14 +323,21 @@ func (s *Select) View(th *theme.Theme, g *term.GlyphSet, w int) []string {
 			switch {
 			case s.Field == "" && s.FieldPlaceholder != "":
 				label, placeholder = s.FieldLabel+s.FieldPlaceholder, true
-			case focused:
-				label += "▏"
 			}
 		}
 		indent := strings.Repeat(" ", 1+2+term.Width(num))
 		avail := w - term.Width(indent)
 		if avail < 4 {
 			avail = 4
+		}
+		if i == s.Editing && focused && !placeholder && strings.IndexByte(label, '\x1b') < 0 {
+			_, at := s.field()
+			pad := " " + marker + th.Render(theme.Subtle, num)
+			for _, l := range caretRows([]rune(label), len([]rune(s.FieldLabel))+at, avail, func(t string) string { return th.Render(theme.Suggestion, t) }) {
+				out = append(out, pad+l)
+				pad = indent
+			}
+			continue
 		}
 		lines := term.Wrap(label, avail)
 		if len(lines) == 0 {

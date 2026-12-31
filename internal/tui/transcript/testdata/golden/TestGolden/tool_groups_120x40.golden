@@ -4,7 +4,7 @@
 
 ● TestDiv fails on a zero divisor. Rerunning it alone:
 
-  Running go test -run TestDiv ./... # verbose go test -v -run TestDiv ./... · 7s
+  Running go test -run TestDiv ./... # verbose go test -v -… · 7s
   ⎿  $ go test -run TestDiv ./...
      # verbose
      go test -v -run TestDiv ./... (7s · 2 lines)

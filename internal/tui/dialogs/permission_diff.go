@@ -170,9 +170,6 @@ func paneContext(rows []paneDiffRow, n int) []paneDiffRow {
 	return out
 }
 
-// maxPaneDiffRows is how many diff rows the pane shows before "… +N lines".
-const maxPaneDiffRows = 16
-
 // diffRows are the rows of an edit: one region per daemon hunk, or the
 // tool input's old text against its new text.
 func (sp spec) diffRows(hunks []paneHunk) []paneDiffRow {
@@ -190,7 +187,8 @@ func (sp spec) diffRows(hunks []paneHunk) []paneDiffRow {
 }
 
 // render draws the file subject: numbered lines with diff backgrounds (`-`
-// removed, `+` added), or the new file's numbered content for a create.
+// removed, `+` added), all of them (Claude Code 2.1.358, live: 100 lines
+// too; a screen too low for them scrolls), or the new file's numbered content for a create.
 // hunks are the daemon's edit hunks for the call (nil without them).
 func (sp spec) render(th *theme.Theme, w int, hunks []paneHunk) []string {
 	var out []string
@@ -200,6 +198,10 @@ func (sp spec) render(th *theme.Theme, w int, hunks []paneHunk) []string {
 	// want to overwrite a.txt?"); the daemon sends the hunks.
 	over := sp.create && len(hunks) > 0
 	if sp.create && !over {
+		if sp.new == "" {
+			// An empty file (Claude Code 2.1.358, live).
+			return []string{"  1 " + th.Render(theme.Subtle, "(No content)")}
+		}
 		for i, l := range splitKeep(sp.new) {
 			rows = append(rows, paneDiffRow{kind: ' ', n: i + 1, text: l})
 		}
@@ -228,10 +230,6 @@ func (sp spec) render(th *theme.Theme, w int, hunks []paneHunk) []string {
 	}
 	lines := transcript.DiffRowLines(th, sp.path, drawn, digits, indent, max1(w-indent))
 	for i, r := range rows {
-		if i == maxPaneDiffRows {
-			out = append(out, " "+th.Render(theme.Subtle, fmt.Sprintf("… +%d lines", len(rows)-maxPaneDiffRows)))
-			break
-		}
 		if r.kind == 0 {
 			out = append(out, " "+th.Render(theme.Subtle, strings.Repeat(" ", max(digits-3, 0))+"..."))
 			continue

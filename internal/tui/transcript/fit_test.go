@@ -59,7 +59,7 @@ func TestHugeLineRendersFast(t *testing.T) {
 		}
 	}
 	s := ansi.Strip(strings.Join(lines, "\n"))
-	if !strings.Contains(s, `run_script({"script":"AAA`) || !strings.Contains(s, "…") {
+	if tall := ansi.Strip(strings.Join(m.View(f.s, 40, 40, opts()), "\n")); !strings.Contains(tall, `run_script({"script":"AAA`) || !strings.Contains(s, "…") {
 		t.Fatalf("header and cut marker:\n%s", s)
 	}
 	if !strings.Contains(s, "⎿  $ AAAA") {

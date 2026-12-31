@@ -1,4 +1,3 @@
-
   Searched for 1 pattern, read 2 files,
   listed 1 directory, ran 2 shell
   commands · 1 failed
@@ -6,7 +5,8 @@
 ● TestDiv fails on a zero divisor.
   Rerunning it alone:
 
-  Running go test -run TestDiv ./.… · 7s
+  Running go test -run TestDiv ./... #
+  verbose go test -v -… · 7s
   ⎿  $ go test -run TestDiv ./...
      # verbose
      go test -v -run TestDiv ./... (7s …

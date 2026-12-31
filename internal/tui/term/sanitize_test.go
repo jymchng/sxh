@@ -94,20 +94,20 @@ func TestSanitize(t *testing.T) {
 		// Bidi and zero-width characters (Trojan Source).
 		{"bidi override", "access" + rlo + "level", map[SanitizeContext]string{
 			Prose: "accesslevel", ToolOutput: "accesslevel", Inline: "accesslevel",
-			Subject: `access\u{202E}level`}},
+			Subject: `access<U+202E>level`}},
 		{"bidi isolates and marks", "a\u2066b\u2069c\u200Fd\u061Ce", map[SanitizeContext]string{
 			Prose: "abcde", ToolOutput: "abcde", Inline: "abcde",
-			Subject: `a\u{2066}b\u{2069}c\u{200F}d\u{061C}e`}},
+			Subject: `a<U+2066>b<U+2069>c<U+200F>d<U+061C>e`}},
 		{"zero-width space and BOM", "rm" + zwsp + " -rf" + bom, map[SanitizeContext]string{
-			Prose: "rm -rf", ToolOutput: "rm -rf", Inline: "rm -rf", Subject: `rm\u{200B} -rf\u{FEFF}`}},
+			Prose: "rm -rf", ToolOutput: "rm -rf", Inline: "rm -rf", Subject: `rm<U+200B> -rf<U+FEFF>`}},
 		{"ZWJ kept inside emoji", "hi " + family, map[SanitizeContext]string{
 			Prose: "hi " + family, ToolOutput: "hi " + family, Inline: "hi " + family,
-			Subject: "hi \U0001F468\\u{200D}\U0001F469\\u{200D}\U0001F467"}},
+			Subject: "hi \U0001F468<U+200D>\U0001F469<U+200D>\U0001F467"}},
 		{"ZWJ between letters removed", "a" + zwj + "b", map[SanitizeContext]string{
-			Prose: "ab", ToolOutput: "ab", Inline: "ab", Subject: `a\u{200D}b`}},
+			Prose: "ab", ToolOutput: "ab", Inline: "ab", Subject: `a<U+200D>b`}},
 		{"ZWJ at edges removed", zwj + "\U0001F468" + zwj, map[SanitizeContext]string{
 			Prose: "\U0001F468", ToolOutput: "\U0001F468", Inline: "\U0001F468",
-			Subject: "\\u{200D}\U0001F468\\u{200D}"}},
+			Subject: "<U+200D>\U0001F468<U+200D>"}},
 		{"flag and combining marks kept", flagJP + " caf" + eAcute, all(flagJP + " caf" + eAcute)},
 
 		// Tabs.

@@ -143,7 +143,7 @@ func Sanitize(s string, ctx SanitizeContext) string {
 			}
 		case IsBidiControl(r):
 			if ctx == Subject {
-				esc := fmt.Sprintf(`\u{%04X}`, r)
+				esc := fmt.Sprintf(`<U+%04X>`, r) // as Claude Code 2.1.358 (live)
 				b.WriteString(esc)
 				col += len(esc)
 			}
@@ -153,10 +153,13 @@ func Sanitize(s string, ctx SanitizeContext) string {
 				continue
 			}
 			if ctx == Subject {
-				esc := fmt.Sprintf(`\u{%04X}`, r)
+				esc := fmt.Sprintf(`<U+%04X>`, r)
 				b.WriteString(esc)
 				col += len(esc)
 			}
+		case ctx == Subject && (r == 0xad || r == 0x2028 || r == 0x2029):
+			b.WriteString(fmt.Sprintf(`<U+%04X>`, r))
+			col += 8
 		default:
 			b.WriteRune(r)
 			if tabs {
