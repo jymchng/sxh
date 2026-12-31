@@ -1113,7 +1113,7 @@ func pathUnchecked(q Query) unchecked {
 				return unchecked{text: pathReason}
 			}
 			return unchecked{text: tildeUserReason}
-		case strings.ContainsAny(given, "$`") && !sp.Var && !output[given] && !homePath(given, sp.Path, q.Home), strings.HasPrefix(base, "=") && inside:
+		case strings.ContainsAny(given, "$`") && !sp.Var && !output[given] && (!homePath(given, sp.Path, q.Home) || strings.Contains(q.Resource, "'"+given)), strings.HasPrefix(base, "=") && inside:
 			why = pathReason
 		case inside && climbsFolder(given):
 			why = climbText
@@ -1254,7 +1254,7 @@ func (r *shellReader) commands(cmd string) (out []string, misplaced bool) {
 	for _, c := range r.cmds {
 		needed, assigns = needed || c.inner, assigns || c.assigns > 0
 		for _, w := range c.words {
-			needed = needed || w.output || w.doc
+			needed = needed || w.output || w.doc || strings.Contains(w.val, "$")
 		}
 	}
 	if !needed {

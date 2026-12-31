@@ -90,6 +90,8 @@ func TestUncheckedAnswers(t *testing.T) {
 		"echo '$x'":                    {"", ""},
 		"echo a > *.x":                 {pathReason, "allow access to"},
 		"touch $X":                     {VariableReason, ""},
+		"touch '$HOME/x'":              {pathReason, "allow access to"},
+		`touch "$HOME/x"`:              {"", ""},
 		`mkdir "d/$(echo x)"`:          {"mkdir" + targetSuffix, "mkdir *"},
 		"if true; then touch x; fi":    {"", "allow access to"},
 		"eval touch x":                 {"'eval' can run other commands, which can't be checked before it runs", ""},

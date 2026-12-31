@@ -23,6 +23,7 @@ func TestRulesCoverNestedCommands358(t *testing.T) {
 		`git commit -m "a $(git add in.txt) b"`:            Allow,
 		`python3 -c "print(1) # $(date)"`:                  Allow,
 		`A=$(date); git commit -m x`:                       Allow,
+		`git commit -m "$HOME"`:                            Allow,
 		`A=$(touch x)`:                                     Allow,
 		"if true; then git commit -m x; fi":                Allow,
 		"for i in a b; do git commit -m x; done":           Allow,
