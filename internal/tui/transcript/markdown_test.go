@@ -368,7 +368,7 @@ func TestSoftLineBreak(t *testing.T) {
 // Markdown made to be slow: every reader of an opener without its closer
 // is bounded, and so is the depth of containers.
 func TestMarkdownHostile(t *testing.T) {
-	const n = 3000
+	const n = 10000
 	for name, src := range map[string]string{
 		"stars":      strings.Repeat("*a ", n),
 		"star pairs": strings.Repeat("**a *b ", n),
@@ -401,7 +401,7 @@ func TestMarkdownHostile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			start := time.Now()
 			renderMarkdown(src, 80, theme.Default(), term.Unicode, mdOpts{links: true})
-			if d := time.Since(start); d > 5*time.Second {
+			if d := time.Since(start); d > 10*time.Second {
 				t.Errorf("%s for %d bytes", d, len(src))
 			}
 		})

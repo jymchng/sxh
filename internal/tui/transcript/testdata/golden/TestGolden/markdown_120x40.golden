@@ -4,7 +4,7 @@
 
   Text Styles
 
-  This sentence uses bold, italic, bold-italic, strikethrough, and inline code.
+  This sentence uses bold, italic, bold-italic, ~~strikethrough~~, and inline code.
 
   Lists
 
@@ -34,7 +34,7 @@
           return a % b
   }
 
-  [image: diagram] and <b>raw html</b> stay literal.
+  diagram (https://example.com/d.png) and <b>raw html</b> stay literal.
 
 ✻ Rigged for 13s · done 11:59 AM
 

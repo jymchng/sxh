@@ -113,7 +113,14 @@ func trimBlank(ls []sline) []sline {
 	return trimBlankTail(ls)
 }
 
-func slineBlank(l sline) bool { return strings.TrimSpace(l.plain()) == "" }
+func slineBlank(l sline) bool {
+	for _, s := range l {
+		if !blankString(s.text) {
+			return false
+		}
+	}
+	return true
+}
 
 // mdTop puts the rows of top-level blocks one after the other. Tables and
 // quotes stand apart, one blank row from what is around them; the rest is
@@ -506,8 +513,10 @@ func (r *mdRenderer) inline(t mdInline, sp theme.Spec, link string, out *[]span)
 	case inBreak:
 		add("\n", theme.Spec{}, "")
 	case inCode:
-		if link == "" && r.o.links && bareURL(t.text) == t.text {
-			link = linkTarget(t.text) // a URL in backticks is a link too
+		if link == "" && r.o.links {
+			if u, _ := bareURL(t.text); u == t.text {
+				link = linkTarget(t.text) // a URL in backticks is a link too
+			}
 		}
 		add(t.text, sp.Merge(r.th.Spec(theme.Suggestion)), link)
 	case inStrong, inEm:

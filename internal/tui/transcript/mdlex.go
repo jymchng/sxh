@@ -979,12 +979,17 @@ func unescapeMD(s string) string {
 
 func (x *inlineLexer) lex(s string, inside bool, depth int) []mdInline {
 	var out []mdInline
-	text := func(t string) {
-		if n := len(out); n > 0 && out[n-1].kind == inText {
-			out[n-1].text += t
-			return
+	var plain strings.Builder // text not in out yet
+	flush := func() {
+		if plain.Len() > 0 {
+			out = append(out, mdInline{kind: inText, text: plain.String()})
+			plain.Reset()
 		}
-		out = append(out, mdInline{kind: inText, text: t})
+	}
+	text := func(t string) { plain.WriteString(t) }
+	emit := func(t mdInline) {
+		flush()
+		out = append(out, t)
 	}
 	var runs *delimRuns
 	prev := rune(0) // the character before, when it was plain text
@@ -1004,7 +1009,7 @@ func (x *inlineLexer) lex(s string, inside bool, depth int) []mdInline {
 				continue
 			}
 			if len(rest) > 1 && rest[1] == '\n' && !blankString(rest[2:]) {
-				out = append(out, mdInline{kind: inBreak})
+				emit(mdInline{kind: inBreak})
 				i += 2
 				continue
 			}
@@ -1015,18 +1020,21 @@ func (x *inlineLexer) lex(s string, inside bool, depth int) []mdInline {
 				i += n
 				continue
 			}
+			if len(rest) > 1 && (rest[1] == '!' || rest[1] == '?') {
+				x.spend(len(rest) / 8) // searched for its end
+			}
 			if m := mdAuto.FindStringSubmatch(rest); m != nil {
 				href := m[1]
 				if !strings.Contains(href, ":") {
 					href = "mailto:" + href
 				}
-				out = append(out, mdInline{kind: inURL, text: m[1], href: href})
+				emit(mdInline{kind: inURL, text: m[1], href: href})
 				i += len(m[0])
 				continue
 			}
 		case '!', '[':
 			if n, tok, ok := x.link(rest, depth); ok {
-				out = append(out, tok)
+				emit(tok)
 				i += n
 				continue
 			}
@@ -1035,7 +1043,7 @@ func (x *inlineLexer) lex(s string, inside bool, depth int) []mdInline {
 				runs = newDelimRuns(s)
 			}
 			if n, tok, ok := x.emphasis(s, i, p, runs, inside, depth); ok {
-				out = append(out, tok)
+				emit(tok)
 				i += n
 				continue
 			}
@@ -1047,25 +1055,27 @@ func (x *inlineLexer) lex(s string, inside bool, depth int) []mdInline {
 				if len(t) > 1 && t[0] == ' ' && t[len(t)-1] == ' ' && strings.Trim(t, " ") != "" {
 					t = t[1 : len(t)-1]
 				}
-				out = append(out, mdInline{kind: inCode, text: t})
+				emit(mdInline{kind: inCode, text: t})
 				i += end
 				continue
 			}
 			x.spend(len(rest))
 		case ' ':
 			if n := leadSpaces(rest); n >= 2 && n < len(rest) && rest[n] == '\n' && !blankString(rest[n+1:]) {
-				out = append(out, mdInline{kind: inBreak})
+				emit(mdInline{kind: inBreak})
 				i += n + 1
 				continue
 			}
 		case 'h', 'f', 'w':
 			if !inside {
-				if u := bareURL(rest); u != "" {
+				u, read := bareURL(rest)
+				x.spend(8 * (read - len(u))) // read again as text
+				if u != "" {
 					href := u
 					if c == 'w' {
 						href = "http://" + u
 					}
-					out = append(out, mdInline{kind: inURL, text: u, href: href})
+					emit(mdInline{kind: inURL, text: u, href: href})
 					i += len(u)
 					continue
 				}
@@ -1080,6 +1090,7 @@ func (x *inlineLexer) lex(s string, inside bool, depth int) []mdInline {
 		}
 		i += n
 	}
+	flush()
 	return out
 }
 
@@ -1161,20 +1172,22 @@ func codeSpanEnd(s string, n int) int {
 }
 
 // bareURL is the URL written out at the start of s, without the
-// punctuation that ends the sentence.
-func bareURL(s string) string {
+// punctuation that ends the sentence, and how many bytes were read for it.
+func bareURL(s string) (u string, read int) {
 	if !strings.HasPrefix(s, "http") && !strings.HasPrefix(s, "ftp://") && !strings.HasPrefix(s, "www.") {
-		return ""
+		return "", 0
 	}
-	u := mdURL.FindString(s)
+	u = mdURL.FindString(s)
+	read = len(u)
 	for u != "" {
 		n := urlLen(u)
 		if n == len(u) {
 			break
 		}
+		read += len(u)
 		u = u[:n]
 	}
-	return u
+	return u, read
 }
 
 func urlLen(u string) int {
@@ -1213,9 +1226,14 @@ func urlLen(u string) int {
 }
 
 // link reads `[label](href "title")` or an image.
-func (x *inlineLexer) link(s string, depth int) (int, mdInline, bool) {
+func (x *inlineLexer) link(s string, depth int) (_ int, _ mdInline, ok bool) {
 	tok := mdInline{kind: inLink}
 	i := 0
+	defer func() {
+		if !ok {
+			x.spend(i) // read again as text
+		}
+	}()
 	if s[0] == '!' {
 		if len(s) < 2 || s[1] != '[' {
 			return 0, tok, false
@@ -1235,14 +1253,12 @@ label:
 		case '`':
 			j := strings.IndexByte(s[i+1:], '`')
 			if j < 0 {
-				x.spend(i)
 				return 0, tok, false
 			}
 			i += j + 1
 		case '[':
 			nest++
 			if nest > 1 {
-				x.spend(i)
 				return 0, tok, false
 			}
 		case ']':
@@ -1252,7 +1268,6 @@ label:
 			nest--
 		}
 	}
-	x.spend(i)
 	if i+1 >= len(s) || s[i+1] != '(' {
 		return 0, tok, false
 	}
@@ -1274,6 +1289,7 @@ label:
 			j++
 		}
 		if j >= len(s) || s[j] != '>' {
+			i = j
 			return 0, tok, false
 		}
 		i = j + 1
@@ -1314,7 +1330,7 @@ label:
 			j++
 		}
 		if j >= len(s) {
-			x.spend(j)
+			i = j
 			return 0, tok, false
 		}
 		tok.title = unescapeMD(s[i+1 : j])

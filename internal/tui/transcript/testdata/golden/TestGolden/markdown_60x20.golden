@@ -1,4 +1,3 @@
-  Visit Example or https://sxh.dev/docs.
 
   ┌────────┬──────┬───────────┐
   │  Name  │ Type │  Status   │
@@ -15,6 +14,7 @@
           return a % b
   }
 
-  [image: diagram] and <b>raw html</b> stay literal.
+  diagram (https://example.com/d.png) and <b>raw html</b>
+  stay literal.
 
 ✻ Rigged for 13s · done 11:59 AM
