@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/sxh-io/sxh/internal/tools"
 )
 
 // Claude Code 2.1.336's WebFetch limits.
@@ -147,7 +149,7 @@ func ValidURL(raw string) error {
 	if len(raw) > MaxURLLength {
 		return &Error{Msg: "Invalid URL", Code: "invalid_url"}
 	}
-	u, err := url.Parse(raw)
+	u, err := url.Parse(tools.CleanURL(raw))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
 		return &Error{Msg: "Invalid URL", Code: "invalid_url"}
 	}
@@ -179,6 +181,7 @@ func (f *Fetcher) Fetch(ctx context.Context, key, raw string) (Outcome, error) {
 			return Outcome{Page: p}, nil
 		}
 	}
+	raw = tools.CleanURL(raw)
 	target := raw
 	// upgraded: an http address with no port of its own (or http's
 	// default, which the URL drops) is fetched on https's port.

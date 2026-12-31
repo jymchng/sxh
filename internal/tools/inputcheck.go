@@ -422,6 +422,20 @@ func plural(n int, w string) string {
 	return w + "s"
 }
 
+// hasHiddenControl reports a control character a terminal does not show:
+// C0 but tab and newline (so a carriage return too, even in a CRLF line
+// end), DEL and C1. Claude Code 2.1.358 refuses a Bash command with one,
+// in every permission mode (live, oddctl); format characters such as
+// U+202E and U+200B pass.
+func hasHiddenControl(s string) bool {
+	for _, r := range s {
+		if r < 0x20 && r != '\t' && r != '\n' || r >= 0x7f && r <= 0x9f {
+			return true
+		}
+	}
+	return false
+}
+
 // jsonKind names a JSON value's type as zod reports it.
 func jsonKind(v json.RawMessage) string {
 	t := strings.TrimSpace(string(v))
@@ -531,8 +545,16 @@ func checkValue(tool, name string, prop, v json.RawMessage) (valueIssue, bool) {
 	}
 	var str string
 	isString := json.Unmarshal(v, &str) == nil
+	if tool == "Bash" && name == "command" && hasHiddenControl(str) {
+		msg := "command contains control characters that would be hidden in the approval dialog"
+		return valueIssue{name, msg, struct {
+			Code    string   `json:"code"`
+			Path    []string `json:"path"`
+			Message string   `json:"message"`
+		}{"custom", []string{name}, msg}}, true
+	}
 	if p.Format == "uri" && isString {
-		if u, err := url.Parse(strings.TrimSpace(str)); err != nil || u.Scheme == "" || (u.Host == "" && u.Opaque == "" && u.Path == "") {
+		if u, err := url.Parse(CleanURL(str)); err != nil || u.Scheme == "" || (u.Host == "" && u.Opaque == "" && u.Path == "") {
 			return valueIssue{name, "Invalid URL", struct {
 				Code    string   `json:"code"`
 				Format  string   `json:"format"`

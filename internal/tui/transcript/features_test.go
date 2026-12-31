@@ -556,8 +556,8 @@ func TestExitCodeAndReadLines(t *testing.T) {
 	if !strings.Contains(scr, "⎿ \u00a0Error: Exit code 2") || !strings.Contains(scr, "     boom") {
 		t.Fatalf("exit code row (tui/17):\n%s", scr)
 	}
-	if !strings.Contains(scr, "a.go            file  10") || !strings.Contains(scr, "longer_name.go  file  2000") {
-		t.Fatalf("tab-separated output is aligned by display width:\n%s", scr)
+	if !strings.Contains(scr, "a.go    file    10") || !strings.Contains(scr, "longer_name.go  file    2000") {
+		t.Fatalf("tabs go to 8-column stops (2.1.358, live):\n%s", scr)
 	}
 
 	m2 := New()

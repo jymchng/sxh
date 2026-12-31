@@ -194,3 +194,96 @@ for size in ("120x50", "60x30"):
         s.key("Escape").key("Escape").key("C-u")
     qs["q" + size[:-3]] = s
 write("scrask", "AskUserQuestion with unusual questions.", qs)
+
+# ---- second set: the exact limits of what the first one showed ----
+lines = lambda n, w="line": "".join(f"{w} {i}\n" for i in range(1, n + 1))
+files2 = {"a.txt": lines(41), "b.txt": lines(200), "c.txt": lines(700), "nonl.txt": "x\ny", "blank.txt": "", "dup.txt": "a\na\n",
+          "tab.txt": "\tone\n\t\ttwo\tx\n", "t60.txt": "x\n" * 60}
+e2 = S("120x100", True)
+for n in ("a", "b", "c", "dup", "nonl", "blank", "tab"):
+    e2.ask("rd" + n, R(n + ".txt"), settle=900, ctrlo=(n in ("nonl", "blank", "dup")))
+e2.ask("dupfail", E("dup.txt", "a", "b"), ctrlo=True)
+e2.ask("same", E("dup.txt", "a", "a"), ctrlo=True)
+e2.ask("miss", E("nofile.txt", "a", "b"), ctrlo=True)
+e2.ask("unread", E("t60.txt", "x", "y"), ctrlo=True)
+e2.ask("all41", E("a.txt", lines(41), lines(41, "row")))
+e2.ask("all200", E("b.txt", lines(200), lines(200, "row")))
+e2.ask("all700", E("c.txt", lines(700), lines(700, "row")))
+e2.ask("wover", Wr("a.txt", lines(60, "new")), ctrlo=True)
+e2.ask("wsame", Wr("a.txt", lines(60, "new")), ctrlo=True)
+e2.ask("wempty", Wr("z.txt", ""), ctrlo=True)
+e2.ask("w11", Wr("w11.txt", lines(11)))
+e2.ask("w10", Wr("w10.txt", lines(10)))
+e2.ask("wnl", Wr("wnl.txt", "\n\na\n\n"))
+b2 = S("120x100", True)
+for n, c, d in [
+    ("words", "seq 1 300 | tr '\\n' ' '", None), ("ones", "printf 'a %.0s' $(seq 1 200)", None),
+    ("cr", "printf 'ab\\rc\\r\\nd\\re\\n'", None), ("crx", "printf 'a\\bb\\r\\r\\nlong line\\rxx\\n'", None),
+    ("tabs", "printf '\\ta\\tb\\n12345678\\tc\\n'", None), ("errtab", "printf 'a\\tb\\n' >&2; exit 3", None),
+    ("cmd200", "echo " + "a " * 100, None), ("cmd400", "echo " + "abc " * 100, None), ("cmdx", "echo " + "x" * 400, None),
+    ("cmd3", "echo 1\necho 2\necho 3\necho 4", None), ("desc200", "true", "word " * 40), ("descnl", "true", "one\ntwo\nthree"),
+    ("cmdlead", "\n  echo a\n\techo b\n", None), ("cmdblank", "echo a\n\necho b", None),
+]:
+    b2.ask(n, B(c, **({"description": d} if d else {})), ctrlo=True)
+write("scrtool2", "Limits of tool rows.", {"files": e2, "bash": b2}, files=files2,
+      args=["--permission-mode", "acceptEdits", "--allowedTools", "Bash", "Read"])
+
+A2 = [("A", "first", None), ("B", "second", None)]
+Q2 = {
+ "shortmd": [q("Use **bold** `x`?", "H", A2)], "nl": [q("One\nTwo?", "H", A2)],
+ "ones": [q("a " * 150, "H", [("b " * 100, "c " * 150, None), ("x" * 200, "y" * 200, None)])],
+ "fit": [q("w" * 57, "H", [("w" * 57, "w" * 57, None), ("B", "one\ntwo", None)])],
+ "desc1": [q("Which?", "H", [("A", "word " * 30, None), ("B", "b", None)])],
+ "mones": [q("Which?", "H", [("b " * 100, "c " * 150, None), ("B", "b", None)], True)],
+ "mthree": [q("One " * 40, "H1", [("A", "a", None), ("B", "b", None)], True), q("Two?", "H2", [("C", "c", None), ("D", "d", None)])],
+}
+KQ = {
+ "kup": ("fit", ["Up", "Up", "Down", "Down", "Down", "Down", "Enter", "Enter", "Tab", "Up"]),
+ "knum": ("desc1", ["3", "Enter", "x", "Up", "Down", "Enter"]),
+ "kmulti": ("mones", ["Tab", "Tab", "Up", "Up", "BTab", "Tab", "Enter"]),
+ "kmulti2": ("mones", ["Down", "Down", "Tab", "Up", "Enter", "Enter"]),
+ "kthree": ("mthree", ["Down", "Down", "Enter", "Down", "Down", "Enter", "Right", "Enter"]),
+ "kthree2": ("mthree", ["Tab", "Down", "Down", "Enter", "Tab", "Tab", "Enter"]),
+}
+qs2 = {}
+for size in ("120x60", "60x60", "44x40"):
+    s = S(size, True)
+    for k in Q2:
+        s.ask(k, call("AskUserQuestion", questions=Q2[k]), settle=1000)
+        s.key("Escape").key("Escape").key("C-u")
+    qs2["w" + size[:-3]] = s
+s = S("100x60", True)
+for k, (b, keys) in KQ.items():
+    s.ask(k, call("AskUserQuestion", questions=Q2[b]), settle=1000)
+    for i, key in enumerate(keys):
+        s.key(key, f"{k}-{i}{key}", settle=500)
+    s.key("Escape").key("Escape").key("C-u")
+qs2["keys"] = s
+write("scrask2", "Questions: widths, gutter and keys.", qs2)
+
+P2 = {
+ "fshort": (call("WebFetch", url="http://e.invalid/", prompt="p"), ["Tab", "Down", "Tab", "x", "Down", "Tab"]),
+ "fnl": (call("WebFetch", url="http://e.invalid/", prompt="a\nb"), []),
+ "descnl": (B("touch x", description="one\ntwo"), []),
+ "desc119": (B("touch x", description="w" * 119), []),
+ "cmdlong": (B("touch " + "w" * 300), []),
+ "cmdwords": (B("touch " + "a " * 150), ["Tab", "h", "i", "C-a", "y", "C-e", "z", "C-u"]),
+ "cdgit": (B("cd sub && git status"), []), "cdgit2": (B("mkdir d; git push"), []), "cdgit3": (B("cd /tmp && git log"), []),
+ "hd": (B("cat > h.txt <<EOF\na\nEOF"), []), "hdq": (B("cat > h.txt <<'EOF'\na\nEOF"), []), "hdpy": (B("python3 - <<EOF\nprint(1)\nEOF"), []),
+ "subst": (B("touch $(date)"), []), "tick": (B("touch `date`"), []), "esc": (B("touch 'a\x1b[31mb'"), []), "bidi": (B("touch '\u202ex'"), []), "bel": (B("touch 'a\x07b'"), []),
+ "nbsp": (B("touch a\u00a0b"), []), "zw": (B("touch a\u200bb"), []),
+ "w30": (Wr("w30.txt", lines(30)), ["Tab"]), "w100": (Wr("w100.txt", lines(100)), []), "wempty": (Wr("we.txt", ""), []),
+ "eall": (E("a.txt", lines(41), lines(41, "row")), []),
+}
+ps2 = {}
+for size in ("120x50", "60x24"):
+    ks = list(P2)
+    for part in range(3):
+        s = S(size, True)
+        s.ask("rd", R("a.txt"), settle=900)
+        for k in ks[part::3]:
+            s.ask(k, P2[k][0], keys=P2[k][1], settle=1100)
+            s.key("Escape").key("Escape").key("C-u")
+        ps2[f"p{part}-{size[:-3]}"] = s
+write("scrperm2", "Permission prompts: reasons, gutter, heights and keys.", ps2, files={"a.txt": lines(41), "sub/x": "x\n"},
+      args=["--permission-mode", "default"])

@@ -541,7 +541,13 @@ func toolHeaderOf(v toolView, title, arg string, c RenderCtx) []sline {
 	// The header keeps two rows: cap a huge argument before sanitising
 	// and wrapping it (64 bytes per cell covers any grapheme cluster).
 	arg, cut := capBytes(arg, 64*max(c.W, 20))
-	arg = term.Sanitize(arg, term.Inline)
+	if c.O.Detailed {
+		// The detailed view keeps the argument's lines (Claude Code
+		// 2.1.358, live: a Bash command of several lines).
+		arg = expandTabs(term.Sanitize(arg, term.Markdown))
+	} else {
+		arg = term.Sanitize(arg, term.Inline)
+	}
 	if cut {
 		arg += g.Ellipsis
 	}
@@ -560,7 +566,12 @@ func toolHeaderOf(v toolView, title, arg string, c RenderCtx) []sline {
 			hang = h
 		}
 	}
-	lines := wrapSpans(spans, c.W-bw, c.W-hang)
+	var lines []sline
+	if c.O.Detailed {
+		lines = wrapSpansFill(spans, c.W-bw, c.W-hang)
+	} else {
+		lines = wrapSpans(spans, c.W-bw, c.W-hang)
+	}
 	if len(lines) > 2 && !c.O.Detailed {
 		tail := g.Ellipsis + ")"
 		lines = append(lines[:1], append(truncSpans(lines[1], c.W-hang-term.Width(tail), ""), plainSpan(tail)))
@@ -586,7 +597,7 @@ func toolHeaderOf(v toolView, title, arg string, c RenderCtx) []sline {
 	for i, l := range lines {
 		if i == 0 {
 			lines[i] = l.prefixed(span{text: bullet, sp: bsp}, plainSpan(" "))
-		} else {
+		} else if len(l) > 0 {
 			lines[i] = l.prefixed(ind)
 		}
 	}
@@ -681,7 +692,11 @@ func toolRows(v toolView, c RenderCtx) []sline {
 	case phaseOK:
 		out, note := v.fullOutput(c)
 		out, notes := v.shellNotes(out, c)
-		body := outputRows(out, false, c)
+		oc := c
+		if v.name == "Bash" && c.O.Detailed {
+			oc.W = max(c.W-outputMargin, ResultIndent+1)
+		}
+		body := outputRows(out, false, oc)
 		if blocks := v.imageBlocks(c); blocks != nil {
 			body = blocks
 		}
@@ -692,7 +707,7 @@ func toolRows(v toolView, c RenderCtx) []sline {
 			body = resultBlock([]sline{{tokSpan(c.O.Theme, theme.Subtle, en)}}, c)
 		}
 		if warn := largeMCPWarning(v.name, out, c); warn != nil {
-			txt := strings.TrimRight(term.Sanitize(term.AlignTabColumns(out), term.ToolOutput), "\n ")
+			txt := outputText(out, c)
 			body = resultBlock(append([]sline{warn}, previewRows(strings.Split(txt, "\n"), 3, theme.Spec{}, c)...), c)
 		}
 		diff := bashEditDiffRows(v, c)
@@ -858,7 +873,7 @@ type FullOutputRequest struct {
 // outputRows is the default result body: the first three lines (all in
 // Detailed mode) and a "… +N lines" row; errors start "Error: ".
 func outputRows(out string, isErr bool, c RenderCtx) []sline {
-	txt := strings.TrimRight(term.Sanitize(term.AlignTabColumns(out), term.ToolOutput), "\n ")
+	txt := outputText(out, c)
 	if strings.TrimSpace(txt) == "" {
 		if isErr {
 			return errorRows("(no output)", c)
@@ -869,6 +884,23 @@ func outputRows(out string, isErr bool, c RenderCtx) []sline {
 		return errorRows(txt, c)
 	}
 	return resultBlock(previewRows(strings.Split(txt, "\n"), 3, theme.Spec{}, c), c)
+}
+
+// outputMargin is what the detailed view leaves free beside
+// Bash output, but not beside an error (Claude Code 2.1.358, live: 110 cells
+// of text at 120 columns, 115 for an error).
+const outputMargin = 5
+
+// outputText is a tool's output as text to show. The detailed view has it
+// as it is, but for control characters, which are dropped (a carriage
+// return overwrites nothing), and tabs, which go to 8-column stops
+// (Claude Code 2.1.358, live).
+func outputText(out string, c RenderCtx) string {
+	if c.O.Detailed {
+		out = strings.ReplaceAll(strings.ReplaceAll(out, "\r", ""), "\b", "")
+		return strings.TrimRight(expandTabs(term.Sanitize(out, term.Markdown)), "\n ")
+	}
+	return strings.TrimRight(term.Sanitize(term.AlignTabColumns(out), term.ToolOutput), "\n ")
 }
 
 // exitNote is what the exit code of a finished command means when it is
@@ -1016,7 +1048,7 @@ func timeoutRows(v toolView, c RenderCtx) []sline {
 // exitRows renders a failed command (tui/17): "  ⎿  Error: Exit code 2"
 // then its output in the error colour.
 func exitRows(code int, out string, c RenderCtx) []sline {
-	txt := strings.TrimRight(term.Sanitize(term.AlignTabColumns(out), term.ToolOutput), "\n ")
+	txt := outputText(out, c)
 	if strings.HasPrefix(txt, "Exit code ") {
 		return errorRows(txt, c) // the output already says it
 	}

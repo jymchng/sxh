@@ -60,6 +60,9 @@ func readBody(call, result *state.Item, c RenderCtx) []string {
 		n := 0
 		if rs.Lines != nil {
 			n = *rs.Lines
+			if i := strings.LastIndexByte(out, '\n'); n > 1 && i >= 0 && strings.HasSuffix(out, "\t") && blankString(strings.TrimLeft(out[i+1:], "0123456789")) {
+				n-- // the empty line after the last newline (2.1.358, live)
+			}
 		} else if txt := strings.TrimRight(term.Sanitize(out, term.ToolOutput), "\n"); txt != "" {
 			n = strings.Count(txt, "\n") + 1
 		}

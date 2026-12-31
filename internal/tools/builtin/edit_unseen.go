@@ -110,6 +110,11 @@ func unseenEditNote(content, old, repl string, all bool) string {
 		fmt.Fprintf(&b, "\n%d\t%s", i+1, unseenEditLine(text))
 		last = i
 	}
+	if listed == 0 {
+		// Every line is the model's own: no note (Claude Code 2.1.358,
+		// live, parity run oddctl: an edit of a file's only line).
+		return ""
+	}
 	return b.String()
 }
 

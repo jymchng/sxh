@@ -41,6 +41,11 @@ func writeBody(call, result *state.Item, c RenderCtx) []string {
 			out := fitLines(resultBlock(wrapSpans(diffSummary(added, removed), c.W-ResultIndent, c.W-ResultIndent), c), c.W)
 			return append(out, diffGroupRows(groups, editLang(call, c), c)...)
 		}
+		if _, out, _ := toolResult(result); strings.HasPrefix(out, "The file ") {
+			// Written over with what it held: Claude Code 2.1.358 shows
+			// an empty result (live).
+			return fitLines(resultBlock([]sline{{}}, c), c.W)
+		}
 	}
 	return writeRows(call, "", c)
 }
@@ -84,6 +89,10 @@ func writeRows(call *state.Item, rejected string, c RenderCtx) []string {
 		hi, _ = hunkSpans(shown, lang, c.O.Theme)
 	}
 	digits := len(itoa(len(shown)))
+	if len(lines) == 0 {
+		// "1 (No content)" (Claude Code 2.1.358, live).
+		out = append(out, diffLine(0, 1, 1, "(No content)", nil, nil, c)...)
+	}
 	for i, l := range shown {
 		var code []span
 		if i < len(hi) {
@@ -92,7 +101,10 @@ func writeRows(call *state.Item, rejected string, c RenderCtx) []string {
 		out = append(out, diffLine(0, i+1, digits, l, code, nil, c)...)
 	}
 	if hidden := len(lines) - len(shown); hidden > 0 {
-		out = append(out, fitLines([]sline{moreRow(hidden, c).prefixed(plainSpan(strings.Repeat(" ", ResultIndent)))}, c.W)...)
+		// Without "(ctrl+o to expand)", unlike a command's output (Claude
+		// Code 2.1.358, live).
+		more := sline{tokSpan(c.O.Theme, theme.Subtle, c.O.Glyphs.Ellipsis+" +"+plural(hidden, "line"))}
+		out = append(out, fitLines([]sline{more.prefixed(plainSpan(strings.Repeat(" ", ResultIndent)))}, c.W)...)
 	}
 	return out
 }

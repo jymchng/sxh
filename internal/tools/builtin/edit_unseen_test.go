@@ -23,6 +23,9 @@ func TestUnseenEditNote(t *testing.T) {
 	}
 	top := lines(1, 3, 0) + "\n..."
 	const mark = "\n[your edit]"
+	if got := unseenEditNote("alpha\n", "alpha", "beta", false); got != "" {
+		t.Errorf("an edit of the only line has no note: %q", got)
+	}
 	for _, c := range []struct {
 		name, file, old, repl, want string
 		all                         bool

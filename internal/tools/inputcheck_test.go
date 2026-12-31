@@ -104,6 +104,35 @@ func TestCheckInputValues(t *testing.T) {
 	}
 }
 
+// Claude Code 2.1.358 (live, scripts/parity/gen-oddctl.py) refuses a Bash
+// command with a control character other than tab and newline, and takes
+// format characters; WebFetch takes an address with one.
+func TestCheckInputControlCharacters(t *testing.T) {
+	schema := json.RawMessage(`{"properties":{"command":{"type":"string"},"description":{"type":"string"},"url":{"type":"string","format":"uri"}}}`)
+	check := func(tool, key, v string) string {
+		in, _ := json.Marshal(map[string]string{key: v})
+		return CheckInput(tool, schema, in)
+	}
+	const want = "InputValidationError: [\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"command\"\n    ],\n    \"message\": \"command contains control characters that would be hidden in the approval dialog\"\n  }\n]"
+	for r := rune(0); r < 0xa1; r++ {
+		refused := r < 0x20 && r != '\t' && r != '\n' || r >= 0x7f && r <= 0x9f
+		if got := check("Bash", "command", "echo 'a"+string(r)+"b'"); (got == want) != refused || !refused && got != "" {
+			t.Errorf("%U: %q", r, got)
+		}
+	}
+	for _, r := range []rune{0xad, 0x200b, 0x200e, 0x202e, 0x2028, 0x2066, 0xfeff, 0xe0041} {
+		if got := check("Bash", "command", "echo "+string(r)); got != "" {
+			t.Errorf("%U: %q", r, got)
+		}
+	}
+	if got := check("Bash", "description", "a\x1b[31mb"); got != "" {
+		t.Errorf("description: %q", got)
+	}
+	if got := check("WebFetch", "url", " http://127.0.0.1:9/\x1bx\n"); got != "" {
+		t.Errorf("url: %q", got)
+	}
+}
+
 func TestCoerceInput(t *testing.T) {
 	schema := json.RawMessage(`{"properties":{"b":{"type":"boolean"},"n":{"type":"number"},"i":{"type":"integer"},"s":{"type":"string"}}}`)
 	for in, want := range map[string]string{

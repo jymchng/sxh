@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/state"
@@ -20,11 +21,21 @@ func init() {
 		Arg:    filePathArg,
 		Body:   editBody,
 		Denied: editDenied,
+		Failed: editFailed,
 	})
 }
 
-// editPreviewRows is how many diff rows show when collapsed.
-const editPreviewRows = 20
+// editFailed: a failed edit reads "Couldn't edit file", or "File not
+// found", without the error's text; the detailed view has it (Claude Code
+// 2.1.358, live).
+func editFailed(_, result *state.Item, c RenderCtx) []string {
+	_, out, _ := toolResult(result)
+	txt := "Couldn't edit file"
+	if strings.Contains(out, "File does not exist.") {
+		txt = "File not found"
+	}
+	return fitLines(resultBlock([]sline{{tokSpan(c.O.Theme, theme.Error, txt)}}, c), c.W)
+}
 
 // diffContext is the unchanged lines shown on each side of a change.
 const diffContext = 3
@@ -226,10 +237,11 @@ func editDenied(call, result *state.Item, c RenderCtx) []string {
 	return append(out, diffGroupRows(groups, editLang(call, c), c)...)
 }
 
-// diffGroupRows renders the groups as numbered rows, the first
-// editPreviewRows of them when collapsed, with "..." between groups.
+// diffGroupRows renders the groups as numbered rows, with "..." between
+// groups: all of them, in the collapsed view too (Claude Code 2.1.358,
+// live: an Edit of 700 lines shows its 1400 rows).
 func diffGroupRows(groups []diffGroup, lang string, c RenderCtx) []string {
-	return diffGroupRowsLimit(groups, lang, editPreviewRows, c)
+	return diffGroupRowsLimit(groups, lang, math.MaxInt, c)
 }
 
 // diffGroupRowsLimit is diffGroupRows with its own collapsed row count.
