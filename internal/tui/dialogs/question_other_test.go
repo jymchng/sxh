@@ -139,13 +139,13 @@ func TestQuestionOtherTyping(t *testing.T) {
 	lines = q.View(e, 42, 40)
 	checkWidth(t, lines, 42)
 	got := plain(append([]string(nil), lines...))
-	for _, want := range []string{"  ❯ 3. a long answer that has to wrap past\n       the edge of a narrow pane\n"} {
+	for _, want := range []string{"  ❯ 3. a long answer that has to wrap\n       past the edge of a narrow pane\n"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("wrap: missing %q in\n%s", want, got)
 		}
 	}
 	x, y, _, ok := drawnCaret(lines)
-	if !ok || x != 7+len("the edge of a narrow pane") || y != lineOf(lines, "     the edge of a narrow pane") {
+	if !ok || x != 7+len("past the edge of a narrow pane") || y != lineOf(lines, "     past the edge of a narrow pane") {
 		t.Fatalf("wrapped caret = %d,%d,%v", x, y, ok)
 	}
 	// Enter answers with the text and moves to the next tab; the tab is
@@ -155,21 +155,20 @@ func TestQuestionOtherTyping(t *testing.T) {
 		t.Fatalf("enter with text stayed on tab %d", q.tab)
 	}
 	act(t, e, q, shiftTab())
-	act(t, e, q, key("up"))
 	got = plain(q.View(e, 120, 40))
 	if !strings.Contains(got, "Filename ✔") || !strings.Contains(got, "  3. a long answer that has to wrap past the edge of a narrow pane ✔") {
 		t.Fatalf("answered:\n%s", got)
 	}
 }
 
-// PLAN-06: Enter on an empty "Type something." declines (Claude Code's
-// input cancels on an empty submit); Esc declines even with text typed;
+// PLAN-06: Enter on an empty "Type something." does nothing (Claude Code
+// 2.1.358, live; 2.1.336 declined); Esc declines even with text typed;
 // the row's number answers with the text when there is some.
 func TestQuestionOtherEnterEscNumber(t *testing.T) {
 	q, e := otherPane(t, false, 1, "")
 	act(t, e, q, key("3"))
-	if c, ok := act(t, e, q, key("enter")).(InteractionCancelIntent); !ok || c.Kind != state.KindQuestion {
-		t.Fatalf("enter on empty = %#v", c)
+	if msg := act(t, e, q, key("enter")); msg != nil || !q.onOther() {
+		t.Fatalf("enter on empty = %#v", msg)
 	}
 	q, e = otherPane(t, false, 1, "")
 	act(t, e, q, key("3"))
@@ -180,7 +179,7 @@ func TestQuestionOtherEnterEscNumber(t *testing.T) {
 	q, e = otherPane(t, false, 1, "")
 	act(t, e, q, key("3"))
 	typeText(t, e, q, "zeta")
-	act(t, e, q, key("down"))
+	act(t, e, q, key("up"))
 	a, ok := act(t, e, q, key("3")).(QuestionAnswerIntent)
 	if o, _ := a.Answers[qText].(map[string]string); !ok || o["other"] != "zeta" {
 		t.Fatalf("3 with text = %#v", a)
@@ -211,9 +210,9 @@ func TestQuestionOtherPasteAndEditor(t *testing.T) {
 	}
 }
 
-func TestWrapRunesAndCaret(t *testing.T) {
+func TestWrapTypedAndCaret(t *testing.T) {
 	rs := []rune("abc def")
-	rows := wrapRunes(rs, 4)
+	rows := wrapTyped(rs, 4, false)
 	if len(rows) != 2 || string(rs[rows[0][0]:rows[0][1]]) != "abc" || string(rs[rows[1][0]:rows[1][1]]) != "def" {
 		t.Fatalf("rows = %v", rows)
 	}
@@ -223,7 +222,7 @@ func TestWrapRunesAndCaret(t *testing.T) {
 		}
 	}
 	long := []rune("abcdefgh")
-	if rows := wrapRunes(long, 3); len(rows) != 3 || rows[2] != [2]int{6, 8} {
+	if rows := wrapTyped(long, 3, false); len(rows) != 3 || rows[2] != [2]int{6, 8} {
 		t.Fatalf("hard break rows = %v", rows)
 	}
 }

@@ -1,12 +1,12 @@
 
-● I'll add mod() directly under div()
 ────────────────────────────────────────
   Ask · Filename
 
-  Should I name the file gamma.txt or
-  delta.txt?
+  │ Should I name the file gamma.txt
+  │ or delta.txt?
   ❯ 1. gamma.txt
        Use gamma.txt as the filename.
-    ↓ 2 more
-
+  ↓ 2. delta.txt
+       Use delta.txt as the filename.
+  +1 more option
   enter to select · esc to cancel

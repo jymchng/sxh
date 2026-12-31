@@ -388,6 +388,9 @@ func init() {
 				if len(d.Annotations) > 0 {
 					ans["annotations"] = d.Annotations
 				}
+				if d.Partial {
+					ans["partial"] = true
+				}
 				if d.AFKTimeoutMs > 0 {
 					// The pane continued by itself (question_afk.go).
 					ans["afk_timeout_ms"] = d.AFKTimeoutMs
@@ -456,8 +459,8 @@ func init() {
 	})
 }
 
-// answerValue renders one question's answer: a label, labels, or
-// {"other": text}.
+// answerValue renders one question's answer: a label, labels,
+// {"other": text} or {"labels": […], "other": text}.
 func answerValue(v json.RawMessage) string {
 	var s string
 	if json.Unmarshal(v, &s) == nil {
@@ -468,10 +471,11 @@ func answerValue(v json.RawMessage) string {
 		return strings.Join(l, ", ")
 	}
 	var o struct {
-		Other string `json:"other"`
+		Labels []string `json:"labels"`
+		Other  string   `json:"other"`
 	}
 	if json.Unmarshal(v, &o) == nil {
-		return o.Other
+		return strings.Join(append(o.Labels, o.Other), ", ")
 	}
 	return ""
 }

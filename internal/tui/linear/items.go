@@ -208,10 +208,11 @@ func answerText(raw json.RawMessage) string {
 		return strings.Join(list, ", ")
 	}
 	var other struct {
-		Other string `json:"other"`
+		Labels []string `json:"labels"`
+		Other  string   `json:"other"`
 	}
 	if json.Unmarshal(raw, &other) == nil && other.Other != "" {
-		return other.Other
+		return strings.Join(append(other.Labels, other.Other), ", ")
 	}
 	return string(raw)
 }

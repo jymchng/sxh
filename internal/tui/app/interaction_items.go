@@ -182,6 +182,9 @@ func questionCallAnswered(call, _ *state.Item, c transcript.RenderCtx) []string 
 	}
 	_ = json.Unmarshal(in.Answer, &ans)
 	out := []string{th.Render(theme.Subtle, g.Bullet) + " Answered sxh's questions:"}
+	if len(ans.Answers) == 0 {
+		return []string{} // nothing to show (2.1.358, live)
+	}
 	lead := "  " + g.Gutter + " " + transcript.Gap(g)
 	for _, q := range in.Questions() {
 		v, ok := ans.Answers[q.Question]

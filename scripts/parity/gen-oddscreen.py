@@ -287,3 +287,83 @@ for size in ("120x50", "60x24"):
         ps2[f"p{part}-{size[:-3]}"] = s
 write("scrperm2", "Permission prompts: reasons, gutter, heights and keys.", ps2, files={"a.txt": lines(41), "sub/x": "x\n"},
       args=["--permission-mode", "default"])
+
+# ---- third set: questions against the height of the screen, and focus ----
+wide = lambda n, rows: [(f"Opt {i}", "word " * (10 * rows), None) for i in range(1, n + 1)]
+Q3 = {
+ "o2r1": [q("Which?", "H", wide(2, 1))], "o4r1": [q("Which?", "H", wide(4, 1))], "o4r2": [q("Which?", "H", wide(4, 2))],
+ "o2r5": [q("Which?", "H", wide(2, 5))], "o2r9": [q("Which?", "H", wide(2, 9))], "o4r5": [q("Which?", "H", wide(4, 5))],
+ "q5o4": [q("Why " * 60, "H", wide(4, 1))], "m4r2": [q("Which?", "H", wide(4, 2), True)],
+ "o1r14": [q("Which?", "H", [("A", "word " * 140, None), ("B", "b", None)])], "o2r14": [q("Which?", "H", [("B", "b", None), ("A", "word " * 140, None)])],
+}
+K3 = {
+ "mt3": ("m3", ["Down", "Down", "BTab", "Down", "Down", "Down", "BTab", "Tab", "Tab", "Up", "Tab", "BTab", "BTab"]),
+ "mtext": ("m3", ["3", "h", "Up", "Down", "Tab", "Enter", "Left", "Enter", "Enter"]),
+ "mnone": ("m3", ["Tab", "Enter", "Down", "Enter"]), "mnone2": ("m3", ["Tab", "Enter", "Enter"]),
+ "s2": ("s2", ["Tab", "Tab", "Tab", "BTab", "Up", "Down", "Down", "Tab", "BTab", "Enter", "a", "Tab", "BTab", "Enter", "Enter"]),
+ "s2b": ("s2", ["Right", "Down", "Down", "Down", "BTab", "Left", "Right", "Escape"]),
+ "ms": ("ms", ["Tab", "Tab", "Tab", "BTab", "Down", "Down", "Down", "Tab", "BTab", "Up", "Enter", "Enter"]),
+}
+Q3k = {"m3": [q("Which?", "H", A2, True)], "s2": [q("One?", "H1", A2), q("Two?", "H2", A2)], "ms": [q("One?", "H1", A2, True), q("Two?", "H2", A2, True)]}
+qs3 = {}
+for size in ("60x16", "60x20", "60x24", "60x32"):
+    s = S(size, True)
+    for k in Q3:
+        s.ask(k, call("AskUserQuestion", questions=Q3[k]), settle=1000)
+        s.key("Down", k + "-dn", settle=500)
+        s.key("Escape").key("Escape").key("C-u")
+    qs3["h" + size[3:]] = s
+for g in (("mt3", "mtext"), ("mnone", "mnone2", "s2"), ("s2b", "ms")):
+    s = S("100x40", True)
+    for k in g:
+        b, keys = K3[k]
+        s.ask(k, call("AskUserQuestion", questions=Q3k[b]), settle=1000)
+        for i, key in enumerate(keys):
+            s.key(key, f"{k}-{i}{key}", settle=500)
+        s.key("Escape").key("Escape").key("C-u")
+    qs3["k" + g[0]] = s
+write("scrask3", "Questions: heights and focus.", qs3)
+
+# ---- typed answers: where the text of "Type something else" wraps ----
+s = S("44x40", True)
+for k, b in (("tys", "s2"), ("tym", "m3")):
+    s.ask(k, call("AskUserQuestion", questions=Q3k[b]), settle=1000)
+    s.key("3", k + "-0", settle=400)
+    for i, t in enumerate(["a long answer that has to wrap past the edge", " of a narrow pane and " + "w" * 50]):
+        s.key(t, f"{k}-{i+1}", settle=600)
+    s.key("Up", k + "-up", settle=400).key("Down", k + "-down", settle=400).key("Home", k + "-home", settle=400).key("Enter", k + "-enter", settle=600)
+    s.key("Escape").key("Escape").key("C-u")
+write("scrask4", "Questions: typed answers.", {"w44": s})
+
+# ---- how many options a low screen shows ----
+none = lambda n: [(f"Opt {i}", "", None) for i in range(1, n + 1)]
+Q5 = {"o4r0": [q("Which?", "H", none(4))], "o3r0": [q("Which?", "H", none(3))], "o4r1": Q3["o4r1"], "o4r2": Q3["o4r2"],
+      "m4r0": [q("Which?", "H", none(4), True)], "m4r1": [q("Which?", "H", wide(4, 1), True)], "q9o4": [q("Why " * 110, "H", none(4))]}
+qs5 = {}
+for size in ("60x10", "60x12", "60x14", "60x17", "60x18"):
+    s = S(size, True)
+    for k in Q5:
+        s.ask(k, call("AskUserQuestion", questions=Q5[k]), settle=900)
+        for i in range(3): s.key("Down", settle=250)
+        s.key("Down", k + "-d4", settle=400).key("Up", settle=250).key("Up", settle=250).key("Up", k + "-u3", settle=400)
+        s.key("Escape").key("Escape").key("C-u")
+    qs5["h" + size[3:]] = s
+write("scrask5", "Questions: number of options on a low screen.", qs5)
+
+# ---- typing on an option row, ticks with typed text, the review page ----
+K6 = [
+ ("m1", "m3", ["1", "Down", "h", "i", "Up", "Tab", "Enter"]), ("m2", "m3", ["3", "3", "3", "Tab", "Enter", "Left", "Up", "BSpace", "BTab"]),
+ ("m4", "m3", ["h", "BSpace", "3", "Up", "3", "Up", "BTab", "2", "j", "Space", "x", "Tab", "Enter"]),
+ ("r1", "m3", ["Tab", "Enter", "Up", "Down", "Down", "Tab", "BTab", "Right", "Left", "1", "Tab", "Enter"]),
+ ("s1", "s2", ["b", "c", "Up", "1", "Down", "2", "Up", "Tab", "Up", "Down", "Down", "Left", "2", "2"]),
+ ("s3", "s2", ["j", "k", "n", "Space", "BTab", "Left", "3", "z", "Up", "3", "Left", "BTab", "Enter"]),
+ ("x1", "ms", ["1", "Down", "Down", "Tab", "Left", "Right", "Space", "x", "Enter", "BTab", "Left", "Up", "Up", "BTab", "Up", "Right", "Right", "2"]),
+ ("x2", "ms", ["3", "Tab", "h", "Down", "Enter", "Enter"]),
+]
+qs6 = {}
+for n, b, keys in K6:
+    s = S("100x40", True)
+    s.ask(n, call("AskUserQuestion", questions=Q3k[b]), settle=1000)
+    for i, key in enumerate(keys): s.key(key, f"{n}-{i:02d}{key}", settle=500)
+    qs6[n] = s
+write("scrask6", "Questions: typing, ticks and the review page.", qs6)

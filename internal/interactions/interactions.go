@@ -300,7 +300,7 @@ func (p QuestionPayload) Validate() error {
 }
 
 // AnswerValue is the answer to one question: one label, several labels
-// (multi-select) or free text.
+// (multi-select), free text, or labels and free text (multi-select).
 type AnswerValue struct {
 	Labels []string
 	Other  string
@@ -308,7 +308,18 @@ type AnswerValue struct {
 	multi bool
 }
 
-// UnmarshalJSON accepts "label", ["label", ...] or {"other": "text"}.
+// Text is the answer as the model and the transcript have it: the labels
+// and the typed text, joined by ", " (Claude Code 2.1.358, live).
+func (a AnswerValue) Text() string {
+	parts := a.Labels
+	if a.Other != "" {
+		parts = append(parts[:len(parts):len(parts)], a.Other)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// UnmarshalJSON accepts "label", ["label", ...], {"other": "text"} or
+// {"labels": ["label", ...], "other": "text"}.
 func (a *AnswerValue) UnmarshalJSON(b []byte) error {
 	*a = AnswerValue{}
 	if strings.TrimSpace(string(b)) == "null" {
@@ -325,10 +336,11 @@ func (a *AnswerValue) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	var o struct {
-		Other *string `json:"other"`
+		Labels []string `json:"labels"`
+		Other  *string  `json:"other"`
 	}
 	if err := json.Unmarshal(b, &o); err == nil && o.Other != nil {
-		a.Other = *o.Other
+		a.Labels, a.Other = o.Labels, *o.Other
 		return nil
 	}
 	return fmt.Errorf(`an answer must be a label, a list of labels or {"other": "text"}`)
@@ -337,6 +349,8 @@ func (a *AnswerValue) UnmarshalJSON(b []byte) error {
 // MarshalJSON writes the wire form UnmarshalJSON reads.
 func (a AnswerValue) MarshalJSON() ([]byte, error) {
 	switch {
+	case a.Other != "" && len(a.Labels) > 0:
+		return json.Marshal(map[string]any{"labels": a.Labels, "other": a.Other})
 	case a.Other != "":
 		return json.Marshal(map[string]string{"other": a.Other})
 	case a.multi || len(a.Labels) != 1:
@@ -504,7 +518,12 @@ func ParseQuestionAnswer(p QuestionPayload, raw json.RawMessage) (QuestionAnswer
 			if strings.TrimSpace(v.Other) == "" || len(v.Other) > maxOtherText {
 				return a, nil, fmt.Errorf("%w: free-text answer to %q is empty or too long", ErrInvalid, q.Question)
 			}
-			continue
+			if len(v.Labels) == 0 {
+				continue
+			}
+			if !q.MultiSelect {
+				return a, nil, fmt.Errorf("%w: question %q takes one answer", ErrInvalid, q.Question)
+			}
 		}
 		if len(v.Labels) == 0 {
 			return a, nil, fmt.Errorf("%w: question %q is not answered", ErrInvalid, q.Question)
@@ -684,10 +703,7 @@ func QuestionResult(p QuestionPayload, a QuestionAnswer) string {
 	for i, q := range p.Questions {
 		v, ok := a.Answers[q.Question]
 		an := a.Annotations[q.Question]
-		ans := strings.Join(v.Labels, ", ")
-		if v.Other != "" {
-			ans = v.Other
-		}
+		ans := v.Text()
 		if !ok && an.Unanswered != "" && an.Notes == "" && q.Kind == "" && !p.extended() {
 			// Claude Code 2.1.351 (parity scenario sdk/unanswered and
 			// its probes): a plain question the user skipped is named
@@ -765,10 +781,7 @@ func repliedInChatResult(p QuestionPayload, a QuestionAnswer) string {
 		if !ok {
 			continue
 		}
-		ans := strings.Join(v.Labels, ", ")
-		if v.Other != "" {
-			ans = v.Other
-		}
+		ans := v.Text()
 		if ans == "" || ans == NoPreference || a.Annotations[q.Question].Unanswered != "" {
 			continue
 		}

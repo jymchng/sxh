@@ -165,7 +165,17 @@ func (m *Model) Render(w, h int) ([]string, *[2]int) {
 		}
 		live := m.paneLive(cw)
 		transH := h - len(bottom) - len(live)
-		if transH < 3 {
+		if _, ok := pane.(*dialogs.QuestionPane); ok && transH < 3 {
+			// Claude Code 2.1.358 (live, gen-oddscreen.py scrask3): the
+			// row above the question stays blank; with one more row
+			// there is nothing of the conversation either.
+			transH = h - len(bottom)
+			live = make([]string, min(transH, 1))
+			if transH -= len(live); transH < 2 {
+				live = append(live, make([]string, transH)...)
+				transH = 0
+			}
+		} else if transH < 3 {
 			live = nil
 			transH = h - len(bottom)
 		}

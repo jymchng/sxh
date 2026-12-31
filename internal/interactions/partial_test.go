@@ -28,6 +28,8 @@ func TestPartialAnswer(t *testing.T) {
 			`The user answered: "Which color?"="Red" selected preview:` + "\nRED PREVIEW" + ` notes: n1, "Which sizes?"="S", "Which shape?"=(no option selected) notes: only a note` + careful},
 		{`{"answers":{"Which color?":"Blue","Which sizes?":{"other":"S, other size"},"Which shape?":[]},"partial":true}`,
 			`The user answered: "Which color?"="Blue", "Which sizes?"="S, other size"` + careful},
+		{`{"answers":{"Which sizes?":{"labels":["S","L"],"other":"hi"}},"partial":true}`,
+			`The user answered: "Which sizes?"="S, L, hi"` + careful},
 		{`{"answers":{"Which color?":"Blue"},"partial":true}`,
 			`Your questions have been answered: "Which color?"="Blue". You can now continue with these answers in mind.`},
 	} {

@@ -342,10 +342,7 @@ func questionResultObject(input json.RawMessage, p QuestionPayload, a *QuestionA
 			continue
 		}
 		if v, ok := a.Answers[q.Question]; ok {
-			answers[q.Question] = strings.Join(v.Labels, ", ")
-			if v.Other != "" {
-				answers[q.Question] = v.Other
-			}
+			answers[q.Question] = v.Text()
 		}
 		if an, ok := a.Annotations[q.Question]; ok && an != (Annotation{}) {
 			notes[q.Question] = an

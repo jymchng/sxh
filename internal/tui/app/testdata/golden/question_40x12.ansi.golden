@@ -1,12 +1,12 @@
 
-[38;5;231m●[m I'll add [38;5;153mmod()[m directly under [38;5;153mdiv()[m
 ────────────────────────────────────────
   [1mAsk[m[38;5;248m · [mFilename
 
-  Should I name the file gamma.txt or
-  delta.txt?
+  [38;5;248m│[m Should I name the file gamma.txt
+  [38;5;248m│[m or delta.txt?
   [38;5;153m❯[m [38;5;248m1. [m[38;5;153mgamma.txt[m
   [38;5;248m     Use gamma.txt as the filename.[m
-    [38;5;248m↓ 2 more[m
-
+  [38;5;248m↓[m [38;5;248m2. [mdelta.txt
+  [38;5;248m     Use delta.txt as the filename.[m
+  [38;5;248m+1 more option[m
   [38;5;248menter to select · esc to cancel[m

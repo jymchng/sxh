@@ -31,6 +31,7 @@ func TestQuestionSmallWindows(t *testing.T) {
 	view := func(q *QuestionPane, e Env, w, h int) string {
 		t.Helper()
 		// The app gives the pane the whole screen when it asks for more.
+		e.Rows = h
 		lines := q.View(e, w, min(q.Height(e, w), h))
 		if len(lines) > h {
 			t.Fatalf("%d lines in %d rows", len(lines), h)

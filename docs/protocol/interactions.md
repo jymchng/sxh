@@ -370,8 +370,9 @@ Question answer:
 
 Keys are the question texts. Every question must be answered, unless the
 answer carries `afk_timeout_ms` ([Idle timeout](#idle-timeout-of-a-question)).
-A value is one option label, a list of labels (only for `multi_select`), or
-`{"other": "<free text>"}`.
+A value is one option label, a list of labels (only for `multi_select`),
+`{"other": "<free text>"}`, or, for `multi_select`, options and text together:
+`{"labels": ["auth"], "other": "<free text>"}`.
 
 An answer may add Claude Code's `annotations` (feature `question_previews`),
 keyed by question text:

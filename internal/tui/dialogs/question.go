@@ -3,6 +3,7 @@ package dialogs
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,9 @@ type QuestionAnswerIntent struct {
 	// Images are the images pasted into the "Type something else"
 	// fields (question_images.go), in question order.
 	Images []QuestionImage
+	// Partial: a question was left unanswered (Claude Code 2.1.358,
+	// live: the model is told only what was answered).
+	Partial bool
 }
 
 // Question pane keys: Tab / Shift+Tab move between questions (Left/Right
@@ -80,7 +84,7 @@ type QuestionOptions struct {
 // QuestionPane is the AskUserQuestion pane (design §2.4.3, captures
 // tui/95 and cc/27; PLAN-06, PLAN-07).
 type QuestionPane struct {
-	// smallOff is the first option of the small-window list (small).
+	// smallOff is the first option a low screen shows (optionLines).
 	smallOff int
 	caretState
 	id     string
@@ -92,13 +96,17 @@ type QuestionPane struct {
 	picked []map[int]bool
 	other  []string
 	ocur   []int // caret (rune index) in other[i]
-	done   []bool
-	notes  []string // notes on question i (previews only: "n" to add)
-	ncur   []int    // caret in notes[i]
-	noting bool     // the notes field of the current question has focus
-	subCur int      // review tab cursor: 0 submit, 1 cancel
-	sent   bool
-	notice string
+	// otherOn: the box of a multi-select question's typed answer is
+	// ticked. back is the row Left returns to from Next/Submit.
+	otherOn []bool
+	back    []int
+	done    []bool
+	notes   []string // notes on question i (previews only: "n" to add)
+	ncur    []int    // caret in notes[i]
+	noting  bool     // the notes field of the current question has focus
+	subCur  int      // review tab cursor: 0 submit, 1 cancel
+	sent    bool
+	notice  string
 	// title and ext: Claude Code's extended questions (TOOL-78): a
 	// heading, text and number questions, and questions left unanswered
 	// (skipped) on submit.
@@ -128,6 +136,7 @@ func NewQuestion(in *state.Interaction, o QuestionOptions) *QuestionPane {
 	p := &QuestionPane{id: QuestionID(in.ID), iid: in.ID, o: o, qs: qs,
 		cursor: make([]int, len(qs)), picked: make([]map[int]bool, len(qs)),
 		other: make([]string, len(qs)), ocur: make([]int, len(qs)), done: make([]bool, len(qs)),
+		otherOn: make([]bool, len(qs)), back: make([]int, len(qs)),
 		notes: make([]string, len(qs)), ncur: make([]int, len(qs))}
 	p.title, p.idleFrom = in.QuestionTitle(), o.Opened
 	p.htmlPreviews = in.QuestionPreviewFormat() == "html"
@@ -248,6 +257,9 @@ func (p *QuestionPane) onConfirm() bool {
 	return !p.onReview() && p.qs[p.tab].MultiSelect && p.cursor[p.tab] == p.lastRow(p.tab)
 }
 
+// move is ↑ and ↓ (Claude Code 2.1.358, live): ↓ stops at the last row,
+// ↑ goes from the first one to "Type something else"; the review page
+// goes round.
 func (p *QuestionPane) move(d int) {
 	p.notice = ""
 	p.noting = false
@@ -255,21 +267,86 @@ func (p *QuestionPane) move(d int) {
 		p.subCur = (p.subCur + d + 2) % 2
 		return
 	}
-	n := p.lastRow(p.tab) + 1
-	p.cursor[p.tab] = (p.cursor[p.tab] + d + n) % n
+	i := p.tab
+	switch c := p.cursor[i] + d; {
+	case c < 0:
+		p.cursor[i] = p.otherRow(i)
+	case c > p.lastRow(i):
+	default:
+		p.focusRow(c)
+	}
 }
 
+// focusRow moves to row r of the current question; the row left for
+// Next/Submit is kept for the way back.
+func (p *QuestionPane) focusRow(r int) {
+	i := p.tab
+	if p.qs[i].MultiSelect && r == p.lastRow(i) && p.cursor[i] != r {
+		p.back[i] = p.cursor[i]
+	}
+	p.cursor[i] = r
+}
+
+// switchTab moves to the next or previous question or the review page,
+// not past either end. A question is entered at its chosen option, or
+// the first (Claude Code 2.1.358, live).
 func (p *QuestionPane) switchTab(d int) {
 	n := len(p.qs)
 	if p.review() {
 		n++
 	}
-	if n < 2 {
+	t := p.tab + d
+	if p.onReview() && d < 0 {
+		t = len(p.qs) - 1
+	}
+	if t < 0 || t >= n {
 		return
 	}
-	p.tab = (p.tab + d + n) % n
+	p.tab = t
 	p.notice = ""
 	p.noting = false
+	if t == len(p.qs) {
+		p.subCur = 0
+		return
+	}
+	p.cursor[t] = 0
+	if !p.qs[t].MultiSelect {
+		for r := range p.qs[t].Options {
+			if p.picked[t][r] {
+				p.cursor[t] = r
+			}
+		}
+	}
+}
+
+// tabKey is Tab and → (d 1), Shift+Tab and ← (d -1) as Claude Code
+// 2.1.358 takes them (live, gen-oddscreen.py scrask3 and scrask6). In a
+// set they change the question from an option row; on "Type something
+// else" they do nothing, or go to Next in a multi-select question; from
+// Next they go back. One multi-select question alone has Tab and → for
+// Submit, and Shift+Tab for the row above.
+func (p *QuestionPane) tabKey(d int, arrow bool) {
+	if p.onReview() || p.previewMode() || p.typed(p.tab) {
+		p.switchTab(d)
+		return
+	}
+	i := p.tab
+	alone := !p.review()
+	switch {
+	case p.onConfirm():
+		if d < 0 {
+			p.cursor[i] = p.back[i]
+		}
+	case p.onOther() && !p.qs[i].MultiSelect:
+	case p.onOther() || alone && p.qs[i].MultiSelect:
+		if d > 0 {
+			p.focusRow(p.lastRow(i))
+		} else if !arrow {
+			p.move(-1)
+		}
+	default:
+		p.switchTab(d)
+	}
 }
 
 // onOther reports whether the "Type something." row has the focus.
@@ -282,7 +359,9 @@ func (p *QuestionPane) onOther() bool {
 // so digits, j/k and ←/→ edit it; ↑/↓, Tab, Enter and Esc still act).
 func (p *QuestionPane) typing(a keymap.Action, key string) bool {
 	if !p.onOther() && !p.noting {
-		return false
+		// A letter on an option row starts the typed answer (Claude Code
+		// 2.1.358, live: j and k too).
+		return p.typesOnOption() && (a == keymap.SelectPrev || a == keymap.SelectNext) && len([]rune(key)) == 1
 	}
 	switch a {
 	case keymap.SelectChoose:
@@ -295,9 +374,13 @@ func (p *QuestionPane) typing(a keymap.Action, key string) bool {
 	return false
 }
 
-// cancel declines the question set (Esc, or Enter on an empty
-// "Type something." field: Claude Code's input cancels on an empty
-// submit).
+// typesOnOption reports whether text typed now goes to "Type something
+// else" although an option has the focus.
+func (p *QuestionPane) typesOnOption() bool {
+	return !p.onReview() && !p.previewMode() && p.cursor[p.tab] < len(p.qs[p.tab].Options)
+}
+
+// cancel declines the question set (Esc).
 func (p *QuestionPane) cancel(env Env) tea.Cmd {
 	if !p.o.CanAnswer {
 		return Close(p.id, "")
@@ -336,9 +419,9 @@ func (p *QuestionPane) HandleAction(env Env, a keymap.Action, key string) (bool,
 	case keymap.SelectNext:
 		p.move(1)
 	case ActionQuestionNext, keymap.TabsNext:
-		p.switchTab(1)
+		p.tabKey(1, a == keymap.TabsNext)
 	case ActionQuestionPrev, keymap.TabsPrev:
-		p.switchTab(-1)
+		p.tabKey(-1, a == keymap.TabsPrev)
 	case ActionQuestionEdit:
 		if !p.onOther() || p.o.Editor == "" {
 			return true, nil
@@ -358,6 +441,11 @@ func (p *QuestionPane) HandleAction(env Env, a keymap.Action, key string) (bool,
 		}
 		if n-1 > p.otherRow(p.tab) {
 			return true, nil // the Next/Submit row has no number
+		}
+		if p.qs[p.tab].MultiSelect {
+			// The number ticks the box, the focus stays (2.1.358, live).
+			p.toggle(p.tab, n-1)
+			return true, nil
 		}
 		p.cursor[p.tab] = n - 1
 		if n-1 == p.otherRow(p.tab) && strings.TrimSpace(p.other[p.tab]) == "" {
@@ -390,24 +478,27 @@ func (p *QuestionPane) accept(env Env) tea.Cmd {
 	i, q, row := p.tab, p.qs[p.tab], p.cursor[p.tab]
 	switch {
 	case q.MultiSelect && row == p.lastRow(i):
-		// Next / Submit: the boxes ticked so far are the answer.
-		p.done[i] = anyTrue(p.picked[i]) || strings.TrimSpace(p.other[i]) != ""
+		// Next / Submit: the boxes ticked so far are the answer. With
+		// none, a question alone goes to the review page (2.1.358, live).
 		if !p.review() {
 			if !p.done[i] {
-				return p.cancel(env)
+				p.tab, p.subCur = len(p.qs), 0
+				return nil
 			}
 			return p.submit()
 		}
 		p.switchTab(1)
+		return nil
+	case row == p.otherRow(i) && q.MultiSelect:
+		p.focusRow(p.lastRow(i))
 		return nil
 	case row == p.otherRow(i):
 		if strings.TrimSpace(p.other[i]) == "" {
 			if p.ext {
 				p.done[i] = false
 				p.switchTab(1) // leave it unanswered
-				return nil
 			}
-			return p.cancel(env)
+			return nil
 		}
 		if msg := p.numberError(i); msg != "" {
 			p.notice = msg
@@ -416,15 +507,12 @@ func (p *QuestionPane) accept(env Env) tea.Cmd {
 		p.picked[i] = map[int]bool{}
 		p.done[i] = true
 	case q.MultiSelect:
-		p.picked[i][row] = !p.picked[i][row]
-		if p.picked[i][row] {
-			p.other[i] = ""
-		}
-		p.done[i] = len(p.picked[i]) > 0 && anyTrue(p.picked[i])
+		p.toggle(i, row)
 		return nil
 	default:
+		// Text typed before stays, as a note on the option (2.1.358,
+		// live: "Note: …" on the review page).
 		p.picked[i] = map[int]bool{row: true}
-		p.other[i] = ""
 		p.done[i] = true
 	}
 	if !p.review() {
@@ -432,6 +520,37 @@ func (p *QuestionPane) accept(env Env) tea.Cmd {
 	}
 	p.switchTab(1)
 	return nil
+}
+
+// toggle ticks or unticks box r of a multi-select question.
+func (p *QuestionPane) toggle(i, r int) {
+	if r == p.otherRow(i) {
+		p.otherOn[i] = !p.otherOn[i]
+	} else {
+		p.picked[i][r] = !p.picked[i][r]
+	}
+	p.multiDone(i)
+}
+
+func (p *QuestionPane) multiDone(i int) {
+	p.done[i] = anyTrue(p.picked[i]) || p.typedAnswer(i) != ""
+}
+
+// typedAnswer is the typed text that is (part of) question i's answer.
+func (p *QuestionPane) typedAnswer(i int) string {
+	if p.qs[i].MultiSelect && !p.otherOn[i] || !p.qs[i].MultiSelect && anyTrue(p.picked[i]) {
+		return ""
+	}
+	return strings.TrimSpace(p.other[i])
+}
+
+// edited follows a change of question i's typed text: it ticks the box
+// of a multi-select question, an emptied one unticks it.
+func (p *QuestionPane) edited() {
+	if i := p.tab; !p.noting && p.qs[i].MultiSelect {
+		p.otherOn[i] = p.other[i] != ""
+		p.multiDone(i)
+	}
 }
 
 func anyTrue(m map[int]bool) bool {
@@ -445,23 +564,22 @@ func anyTrue(m map[int]bool) bool {
 
 // answer returns question i's answer value.
 func (p *QuestionPane) answer(i int) any {
-	if s := strings.TrimSpace(p.other[i]); s != "" && !anyTrue(p.picked[i]) {
-		return map[string]string{"other": s}
-	}
-	q := p.qs[i]
-	if q.MultiSelect {
-		var labels []string
-		for j, o := range q.Options {
-			if p.picked[i][j] {
-				labels = append(labels, o.Label)
-			}
-		}
-		return labels
-	}
-	for j, o := range q.Options {
+	var labels []string
+	for j, o := range p.qs[i].Options {
 		if p.picked[i][j] {
-			return o.Label
+			labels = append(labels, o.Label)
 		}
+	}
+	typed := p.typedAnswer(i)
+	switch {
+	case typed != "" && len(labels) > 0:
+		return map[string]any{"labels": labels, "other": typed}
+	case typed != "":
+		return map[string]string{"other": typed}
+	case p.qs[i].MultiSelect:
+		return labels
+	case len(labels) > 0:
+		return labels[0]
 	}
 	return nil
 }
@@ -469,9 +587,14 @@ func (p *QuestionPane) answer(i int) any {
 func (p *QuestionPane) submit() tea.Cmd {
 	ans := map[string]any{}
 	var notes map[string]any
+	partial := false
 	for i, q := range p.qs {
 		if !p.done[i] {
-			// Claude Code: a question left unanswered is skipped.
+			if !p.ext {
+				partial = true
+				continue
+			}
+			// An extended question left unanswered is skipped.
 			if notes == nil {
 				notes = map[string]any{}
 			}
@@ -487,7 +610,19 @@ func (p *QuestionPane) submit() tea.Cmd {
 		}
 	}
 	p.sent, p.noting = true, false
-	return intent(QuestionAnswerIntent{InteractionID: p.iid, Answers: ans, Annotations: notes, Images: p.allImages()})
+	return intent(QuestionAnswerIntent{InteractionID: p.iid, Answers: ans, Annotations: notes, Images: p.allImages(), Partial: partial})
+}
+
+// note is the note on question i's answer: the notes field of a question
+// with previews, else the text typed before an option was chosen.
+func (p *QuestionPane) note(i int) string {
+	if n := strings.TrimSpace(p.notes[i]); n != "" {
+		return n
+	}
+	if !p.qs[i].MultiSelect && anyTrue(p.picked[i]) {
+		return strings.TrimSpace(p.other[i])
+	}
+	return ""
 }
 
 // annotation is Claude Code's annotation of question i: the preview of
@@ -501,7 +636,7 @@ func (p *QuestionPane) annotation(i int) map[string]string {
 			}
 		}
 	}
-	if n := strings.TrimSpace(p.notes[i]); n != "" {
+	if n := p.note(i); n != "" {
 		a["notes"] = n
 	}
 	if len(a) == 0 {
@@ -532,6 +667,11 @@ func (p *QuestionPane) HandleKey(env Env, msg tea.KeyPressMsg) (bool, tea.Cmd) {
 	if msg.String() == "space" && p.qs[i].MultiSelect && p.cursor[i] < len(p.qs[i].Options) {
 		return true, p.accept(env)
 	}
+	if msg.Text != "" && msg.String() != "space" && p.typesOnOption() {
+		p.cursor[i] = p.otherRow(i)
+		p.ocur[i] = len([]rune(p.other[i]))
+		return p.editKey(msg), nil
+	}
 	return msg.String() == "space", nil
 }
 
@@ -545,6 +685,7 @@ func (p *QuestionPane) editKey(msg tea.KeyPressMsg) bool {
 	set := func(r []rune, at int) {
 		*text, *cur = string(r), at
 		p.notice = ""
+		p.edited()
 	}
 	switch msg.String() {
 	case "left", "ctrl+b":
@@ -623,6 +764,7 @@ func (p *QuestionPane) insert(text string) {
 	out := append(append(append([]rune{}, rs[:c]...), add...), rs[c:]...)
 	*field, *cur = string(out), c+len(add)
 	p.notice = ""
+	p.edited()
 }
 
 // maxNotesRunes bounds the notes on a question (the daemon takes 8192
@@ -658,6 +800,7 @@ func (p *QuestionPane) SetOther(q int, text string) {
 	text = strings.TrimRight(term.Sanitize(strings.ReplaceAll(text, "\n", " "), term.Inline), " ")
 	p.tab, p.cursor[q] = q, p.otherRow(q)
 	p.other[q], p.ocur[q] = text, len([]rune(text))
+	p.edited()
 }
 
 // Paste adds pasted text to the free-text field. As in Claude Code (the
@@ -690,138 +833,198 @@ func (p *QuestionPane) Sync(env Env, ch state.Change) tea.Cmd {
 	return Close(p.id, interactionToast(in, p.o.ClientID, "Question"))
 }
 
-// smallKeep is the rows Claude Code 2.1.346 leaves above a question
-// that does not fit (live, captures cc-2.1.346/ask-small: the option
-// list of an 80x16 window has 16-9 rows under a one-line question).
-const smallKeep = 4
-
-// Height implements Dialog: the pane's own height plus the rows it
-// wants left above it. Given that much, View draws the whole dialog (and
-// returns only its own rows); given less (the whole screen, KeepRows),
-// it draws the small-window form.
+// Height implements Dialog.
 func (p *QuestionPane) Height(env Env, w int) int {
-	return len(p.View(env, w, 1<<20)) + smallKeep
+	return len(p.View(env, w, 1<<20))
 }
 
 // KeepRows: a question that does not fit may take every row of the
 // screen (Claude Code 2.1.346, live: 80x10 and 80x8).
 func (p *QuestionPane) KeepRows() int { return 0 }
 
-// small draws the options of a question that does not fit its rows, as
-// Claude Code 2.1.346 does (live, captures cc-2.1.346/ask-small): the
-// focused option stays on screen with its whole description, in a
-// window of whole options with `↑ N more` and `↓ N more`; when even
-// that has no room, the focused option alone and `+N more options`.
-// What is still too tall is cut at the top and counted (` ↑ N more
-// lines`); a question cut that way keeps its last lines behind a bar.
-func (p *QuestionPane) small(env Env, f Frame, top []string, nq int, blocks [][]string, cur, full, h int) []string {
+// optionView is how a question's options show on a screen of rows rows.
+type optionView int
+
+const (
+	optionsAll    optionView = iota // every option
+	optionsFew                      // a few, "↓" on the last, "+N more options" below
+	optionsWindow                   // whole options between "↑ N more" and "↓ N more"
+)
+
+// optionsFor picks the view of n options whose heights are given and how
+// many show, as Claude Code 2.1.358 does (measured live on screens of 8
+// to 60 rows, gen-oddscreen.py scrask3 and scrask5):
+//
+//   - at most (rows-8)/2 options show, or rows-8 of a multi-select
+//     question without descriptions, whether or not more would fit;
+//   - when those need more than rows-3 rows, a window of (rows-10)/tallest
+//     options is drawn instead;
+//   - when even one option and its two counts need more, one option shows.
+func optionsFor(heights []int, multi, described bool, rows int) (optionView, int) {
+	n := len(heights)
+	few := (rows - 8) / 2
+	if multi && !described {
+		few = rows - 8
+	}
+	few = min(max(few, 1), n)
+	byHeight := append([]int(nil), heights...)
+	sort.Sort(sort.Reverse(sort.IntSlice(byHeight)))
+	need, tallest := 0, byHeight[0]
+	for _, x := range byHeight[:few] {
+		need += x
+	}
+	if multi {
+		need++ // Next / Submit
+	}
+	switch {
+	case need <= rows-3 && few == n:
+		return optionsAll, n
+	case need <= rows-3:
+		return optionsFew, few
+	case tallest+2 <= rows-3:
+		return optionsWindow, min(max((rows-10)/tallest, 1), n)
+	}
+	return optionsFew, 1
+}
+
+// optionLines draws the options' rows: blocks are the rows of each
+// option, confirm those of Next/Submit. more is the "+N more options"
+// that goes under them.
+func (p *QuestionPane) optionLines(env Env, blocks [][]string, confirm []string, described bool) (lines []string, more string) {
+	th, g := env.Theme, env.Glyphs
+	n := len(blocks)
+	heights := make([]int, n)
+	tallest := 0
+	for i, b := range blocks {
+		heights[i] = len(b)
+		tallest = max(tallest, len(b))
+	}
+	rows := env.Rows
+	if rows <= 0 {
+		rows = 1 << 20
+	}
+	view, k := optionsFor(heights, len(confirm) > 0, described, rows)
+	cur := min(p.cursor[p.tab], n-1)
+	// ↓ moves the window as far as it must, ↑ keeps one option above
+	// the focus in sight.
+	off := min(max(p.smallOff, 0), n-k)
+	switch {
+	case k == 1:
+		off = cur
+	case cur >= off+k:
+		off = cur - k + 1
+	case cur <= off:
+		off = max(cur-1, 0)
+	}
+	p.smallOff = off
+	switch view {
+	case optionsWindow:
+		if off > 0 {
+			lines = append(lines, "  "+th.Render(theme.Subtle, fmt.Sprintf("%s %d more", g.Up, off)))
+		}
+		for _, b := range blocks[off : off+k] {
+			lines = append(lines, b...)
+		}
+		if off+k < n {
+			lines = append(lines, "  "+th.Render(theme.Subtle, fmt.Sprintf("%s %d more", g.Down, n-off-k)))
+		}
+		for len(lines) < k*tallest+2 {
+			lines = append(lines, "")
+		}
+	default:
+		for i := off; i < off+k; i++ {
+			b := blocks[i]
+			mark := ""
+			switch {
+			case i == p.cursor[p.tab]:
+			case i == off && off > 0:
+				mark = g.Up
+			case i == off+k-1 && i < n-1:
+				mark = g.Down
+			}
+			if rest, ok := strings.CutPrefix(b[0], "  "); ok && mark != "" {
+				b = append([]string{th.Render(theme.Subtle, mark) + " " + rest}, b[1:]...)
+			}
+			lines = append(lines, b...)
+		}
+		switch hidden := n - k; {
+		case hidden == 1:
+			more = "+1 more option"
+		case hidden > 1:
+			more = fmt.Sprintf("+%d more options", hidden)
+		}
+	}
+	return append(lines, confirm...), more
+}
+
+// render puts the pane's rows in h rows: a pane that is taller loses its
+// top rows, which are counted (` ↑ N more lines`) in the row above the
+// keys, before the options left out (Claude Code 2.1.346 and 2.1.358,
+// live: captures cc-2.1.346/ask-small and cc-2.1.358/question-dialog).
+func (p *QuestionPane) render(env Env, f Frame, body []string, more string, full, h int) []string {
 	th := env.Theme
 	pad := strings.Repeat(" ", questionMargin)
-	hint := f.hintRows(env, full)
-	n := len(blocks)
-	cur = min(max(cur, 0), n-1)
-	area := h - smallKeep - 1 - len(top) - len(hint)
-	var list []string
-	// 80x10 (one row left) has the single-option form, 40x12 (two)
-	// the window.
-	compact := area < 2
-	if compact {
-		list = append(list, blocks[cur]...)
-	} else {
-		area = max(area, len(blocks[cur])+2)
-		fit := func(off int) (end, used int) {
-			avail := area
-			if off > 0 {
-				avail--
-			}
-			for pass := 0; pass < 2; pass++ {
-				end, used = off, 0
-				for end < n && used+len(blocks[end]) <= avail {
-					used += len(blocks[end])
-					end++
-				}
-				if end == n || pass == 1 {
-					break
-				}
-				avail--
-			}
-			return end, used
-		}
-		off := min(max(p.smallOff, 0), cur)
-		for off < cur {
-			if end, _ := fit(off); end > cur {
-				break
-			}
-			off++
-		}
-		p.smallOff = off
-		end, _ := fit(off)
-		end = max(end, cur+1)
-		if off > 0 {
-			list = append(list, "  "+th.Render(theme.Subtle, fmt.Sprintf("%s %d more", env.Glyphs.Up, off)))
-		}
-		for i := off; i < end; i++ {
-			list = append(list, blocks[i]...)
-		}
-		if end < n {
-			list = append(list, "  "+th.Render(theme.Subtle, fmt.Sprintf("%s %d more", env.Glyphs.Down, n-end)))
-		}
-		for len(list) < area {
-			list = append(list, "")
-		}
-	}
-	more := ""
-	if compact && n > 1 {
-		more = fmt.Sprintf("+%d more options", n-1)
-	}
-	lines := make([]string, 0, len(top)+len(list)+3)
-	lines = append(lines, f.rule(env, full))
-	for _, l := range append(append([]string{}, top...), list...) {
+	lines := []string{f.rule(env, full)}
+	for _, l := range body {
 		if l != "" {
 			l = pad + l
 		}
 		lines = append(lines, l)
 	}
-	rows := len(lines) + len(hint)
+	hint := f.hintRows(env, full)
+	note := ""
 	if more != "" {
-		rows++
+		note = pad + th.Render(theme.Subtle, more)
 	}
-	cutNote := func(k int) string {
-		if k == 1 {
-			return env.Glyphs.Up + " 1 more line"
-		}
-		return fmt.Sprintf("%s %d more lines", env.Glyphs.Up, k)
-	}
-	switch cut := rows - h; {
-	case cut <= 0:
-		if more != "" {
-			lines = append(lines, pad+th.Render(theme.Subtle, more))
-		}
-	default:
-		if more == "" {
-			cut++ // the count takes a row of its own
-		}
-		cut = min(cut, len(lines))
-		// The question's lines sit at the end of top; the ones a cut
-		// leaves are drawn behind a dim bar.
-		qStart := 1 + len(top) - nq
-		if cut > qStart && cut < 1+len(top) {
-			for i := cut; i < 1+len(top); i++ {
-				lines[i] = pad + th.Render(theme.Subtle, "│") + " " + strings.TrimPrefix(lines[i], pad)
-			}
-		}
+	if cut := min(len(lines)+1+len(hint)-h, len(lines)); h > 0 && cut > 0 {
 		lines = lines[cut:]
-		note := cutNote(cut)
-		if more != "" {
-			note += " " + env.Glyphs.Sep + " " + more
+		text := fmt.Sprintf("%s %d more lines", env.Glyphs.Up, cut)
+		if cut == 1 {
+			text = env.Glyphs.Up + " 1 more line"
 		}
-		lines = append(lines, " "+th.Render(theme.Warning, note))
+		if more != "" {
+			text += " " + env.Glyphs.Sep + " " + more
+		}
+		note = " " + th.Render(theme.Warning, text)
 	}
-	lines = append(lines, hint...)
-	if len(lines) > h {
+	lines = append(append(lines, note), hint...)
+	if h > 0 && len(lines) > h {
 		lines = lines[len(lines)-h:]
 	}
 	return layout.Fit(lines, full, -1)
+}
+
+// fitHint drops the keys that move from the front of a key row wider
+// than room (Claude Code 2.1.358, live at 60 and 44 columns: first
+// "↑/↓ to navigate", then "←/→ to switch"). What is left wraps.
+func fitHint(hint string, room int) string {
+	for _, part := range []string{"↑/↓ to navigate · ", "←/→ to switch · "} {
+		if term.Width(hint) > room {
+			hint = strings.TrimPrefix(hint, part)
+		}
+	}
+	return hint
+}
+
+// questionRows is the question's text in w cells. One of several rows,
+// wrapped or with line breaks of its own, stands behind a dim bar
+// (Claude Code 2.1.358, live).
+func (p *QuestionPane) questionRows(env Env, text string, w int) []string {
+	text = term.Sanitize(text, term.Prose)
+	if rows := term.Wrap(text, w); len(rows) == 1 {
+		return rows
+	}
+	return barRows(env, text, w)
+}
+
+// barRows wraps text in w cells behind a dim `│`.
+func barRows(env Env, text string, w int) []string {
+	bar := env.Theme.Render(theme.Subtle, env.Glyphs.BoxV) + " "
+	rows := term.Wrap(text, max1(w-2))
+	for i, l := range rows {
+		rows[i] = bar + l
+	}
+	return rows
 }
 
 // header renders the dialog's first row as Claude Code 2.1.339 does:
@@ -865,8 +1068,24 @@ func (p *QuestionPane) header(env Env, w int) string {
 // questionMargin is the dialog's left margin (Claude Code 2.1.339).
 const questionMargin = 2
 
-// View implements Dialog.
+// View implements Dialog. The review page takes the rows of the question
+// before it, the last ones blank, so that the pane does not jump (Claude
+// Code 2.1.358, live).
 func (p *QuestionPane) View(env Env, full, h int) []string {
+	lines := p.view(env, full, h)
+	if p.onReview() && len(p.qs) > 0 {
+		sub := p.smallOff
+		p.tab--
+		n := len(p.view(env, full, h))
+		p.tab, p.smallOff = len(p.qs), sub
+		for len(lines) < n {
+			lines = append(lines, "")
+		}
+	}
+	return lines
+}
+
+func (p *QuestionPane) view(env Env, full, h int) []string {
 	th, g := env.Theme, env.Glyphs
 	w := max1(full - questionMargin)
 	// The idle countdown has its own row under the hint.
@@ -880,9 +1099,10 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 	}
 	var opts []string
 	// The rows of a plain question, for the small-window form: where
-	// each option's lines start in opts, and the question's line count.
+	// each option's lines start in opts.
 	var starts []int
-	nq, windowed := 0, false
+	described := false
+	windowed := false
 	if p.onReview() {
 		// `Header:  answer` rows, the labels padded to one column.
 		labels := make([]string, len(p.qs))
@@ -912,8 +1132,8 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 					}
 				}
 			}
-			if n := strings.TrimSpace(p.notes[i]); n != "" {
-				for _, l := range term.WrapIndent("Notes: "+term.Sanitize(n, term.Inline), w, pad, pad) {
+			if n := p.note(i); n != "" {
+				for _, l := range term.WrapIndent("Note: "+term.Sanitize(n, term.Inline), w, pad, pad) {
 					out = append(out, th.Render(theme.Subtle, l))
 				}
 			}
@@ -924,7 +1144,7 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 		}
 	} else if p.previewMode() {
 		q := p.qs[p.tab]
-		out = append(out, term.Wrap(term.Sanitize(q.Question, term.Prose), w)...)
+		out = append(out, p.questionRows(env, q.Question, max1(w-questionMargin))...)
 		out = append(out, "")
 		budget := 0 // rows for the options, preview and notes
 		if h > 0 {
@@ -933,17 +1153,16 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 		opts = p.previewView(env, w, budget)
 	} else {
 		q := p.qs[p.tab]
-		before := len(out)
 		// Claude Code keeps two cells free on the right too (live, 40
 		// columns: `Which approach should we take for` / `the
 		// migration?`).
-		out = append(out, term.Wrap(term.Sanitize(q.Question, term.Prose), max1(w-2))...)
+		w = max1(w - questionMargin)
+		out = append(out, p.questionRows(env, q.Question, w)...)
 		if d := strings.TrimSpace(term.Sanitize(q.Description, term.Inline)); d != "" {
 			for _, l := range term.Wrap(d, w) {
 				out = append(out, th.Render(theme.Subtle, l))
 			}
 		}
-		nq = len(out) - before
 		windowed = true
 		for j, o := range q.Options {
 			starts = append(starts, len(opts))
@@ -960,9 +1179,13 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 				opts = append(opts, p.rowBox(env, num, box, label, focused, w)...)
 				dpad = "         "
 			} else {
+				if p.picked[p.tab][j] {
+					label += " " + g.Check
+				}
 				opts = append(opts, p.row(env, j, num, label, focused, w)...)
 			}
 			if d := strings.TrimSpace(term.Sanitize(o.Description, term.Inline)); d != "" {
+				described = true
 				for _, l := range term.WrapIndent(d, w, dpad, dpad) {
 					opts = append(opts, th.Render(theme.Subtle, l))
 				}
@@ -995,6 +1218,9 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 	case p.onReview():
 	case p.onOther():
 		act = "enter to submit"
+		if p.qs[p.tab].MultiSelect {
+			act = "enter to confirm"
+		}
 		if p.o.Editor != "" {
 			// The external editor, while the row has the focus.
 			act += " · ctrl+g to edit in " + p.o.Editor
@@ -1004,7 +1230,10 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 	case p.qs[p.tab].MultiSelect:
 		act = "space to toggle"
 	}
-	if p.review() && !p.onOther() {
+	switch {
+	case p.onReview() && !p.review():
+		act = "← to go back · " + act
+	case p.review() && (p.onReview() || !p.onOther() && !p.onConfirm()):
 		act = "←/→ to switch · " + act
 	}
 	hint := "↑/↓ to navigate · " + act + " · esc to cancel"
@@ -1023,18 +1252,27 @@ func (p *QuestionPane) View(env Env, full, h int) []string {
 	case p.sent:
 		hint = "Sending answer…"
 	}
-	f := Frame{RuleTok: theme.Rule, Margin: questionMargin, Hint: term.Truncate(hint, w), Prompt: true}
-	if windowed && p.notice == "" && h > 0 && h < f.Height(len(out)+len(opts))+smallKeep {
+	hint = fitHint(hint, full-2*questionMargin)
+	f := Frame{RuleTok: theme.Rule, Margin: questionMargin, Hint: hint, Prompt: true}
+	if windowed {
+		confirm := len(opts)
+		if p.notice != "" {
+			confirm-- // the notice stays with the last rows
+		}
+		if p.qs[p.tab].MultiSelect {
+			confirm = starts[len(starts)-1]
+			starts = starts[:len(starts)-1]
+		}
 		blocks := make([][]string, len(starts))
 		for i, st := range starts {
-			end := len(opts)
+			end := confirm
 			if i+1 < len(starts) {
 				end = starts[i+1]
 			}
 			blocks[i] = opts[st:end]
 		}
-		f.Hint = hint // the key row drops its navigate part before it is cut
-		lines := p.small(env, f, out, nq, blocks, p.cursor[p.tab], full, h)
+		list, more := p.optionLines(env, blocks, opts[confirm:], described)
+		lines := p.render(env, f, append(out, list...), more, full, h)
 		if timed {
 			lines = append(lines, afk)
 		}
@@ -1083,7 +1321,7 @@ func (p *QuestionPane) otherRowText(env Env, w int) (lines []string) {
 	if q.MultiSelect {
 		// `3. [ ] Type something else`: ticked once text is typed.
 		box := "[ ] "
-		if strings.TrimSpace(p.other[i]) != "" {
+		if p.otherOn[i] {
 			box = th.Render(theme.Success, "["+g.Check+"]") + " "
 		}
 		lead += box
@@ -1109,7 +1347,12 @@ func (p *QuestionPane) otherRowText(env Env, w int) (lines []string) {
 		}
 		return []string{lead + th.Render(theme.Subtle, string(ph))}
 	}
-	rows := wrapRunes(rs, avail)
+	// The focused field wraps one cell earlier, for its caret, and keeps
+	// the spaces at a wrap (Claude Code 2.1.358, live at 44 columns).
+	rows := wrapTyped(rs, avail, false)
+	if focused {
+		rows = wrapTyped(rs, max1(avail-1), true)
+	}
 	c := max(0, min(p.ocur[i], len(rs)))
 	crow, ccol := caretAt(rs, rows, c)
 	if ccol >= avail { // past a full row: the caret starts the next one
@@ -1143,7 +1386,7 @@ func (p *QuestionPane) otherRowText(env Env, w int) (lines []string) {
 			p.caretLine, p.caretCol = lines[len(lines)-1], iw+ccol // question_cursor.go
 		}
 	}
-	if !focused && p.done[i] && !anyTrue(p.picked[i]) {
+	if !focused && p.done[i] && !q.MultiSelect && !anyTrue(p.picked[i]) {
 		last := len(lines) - 1
 		if term.Width(lines[last])+2 <= w {
 			lines[last] += " " + th.Render(theme.Success, g.Check)
@@ -1165,52 +1408,74 @@ func runeAtCol(rs []rune, col int) int {
 	return len(rs)
 }
 
-// wrapRunes word-wraps rs into rows of at most avail cells: a row breaks
-// after its last space when it can (the space is not drawn), else
-// inside the word.
-func wrapRunes(rs []rune, avail int) [][2]int {
+// wrapTyped wraps typed text into rows of at most cols cells as Claude
+// Code does (wrap-ansi's hard wrap): between words, a word longer than a
+// row inside it, from where it stands unless the next row saves one.
+// keep counts the spaces at a wrap, as the focused field does: a space
+// that finds its row full goes to the next one, where it is not drawn.
+func wrapTyped(rs []rune, cols int, keep bool) [][2]int {
 	var rows [][2]int
-	start := 0
-	for start < len(rs) {
-		width, j, space := 0, start, -1
-		for j < len(rs) && rs[j] != '\n' {
-			rw := term.Width(string(rs[j]))
-			if width+rw > avail {
-				break
-			}
-			if rs[j] == ' ' {
-				space = j
-			}
-			width += rw
-			j++
+	for from := 0; ; {
+		end := from
+		for end < len(rs) && rs[end] != '\n' {
+			end++
 		}
-		switch {
-		case j == len(rs):
-			rows = append(rows, [2]int{start, j})
+		start, width, first := from, 0, true
+		flush := func(at int) {
+			a, b := start, at
+			if !first && a < b && rs[a] == ' ' {
+				a++
+			}
+			for !keep && b > a && rs[b-1] == ' ' {
+				b--
+			}
+			rows = append(rows, [2]int{a, b})
+			start, width, first = at, 0, false
+		}
+		for at := from; at < end; {
+			if rs[at] == ' ' {
+				if keep && width >= cols {
+					flush(at)
+				}
+				if !keep && width == 0 {
+					start = at + 1
+				} else {
+					width++
+				}
+				at++
+				continue
+			}
+			to, w := at, 0
+			for to < end && rs[to] != ' ' {
+				w += term.Width(string(rs[to]))
+				to++
+			}
+			switch {
+			case w > cols:
+				if width > 0 && (w-1)/cols < 1+max(w-(cols-width)-1, 0)/cols {
+					flush(at)
+				}
+				for ; at < to; at++ {
+					cw := term.Width(string(rs[at]))
+					if width > 0 && width+cw > cols {
+						flush(at)
+					}
+					width += cw
+				}
+			case width > 0 && width+w > cols:
+				flush(at)
+				width = w
+			default:
+				width += w
+			}
+			at = to
+		}
+		flush(end)
+		if end == len(rs) {
 			return rows
-		case rs[j] == '\n':
-			// A line break of pasted lines: the next row starts after it,
-			// an empty row for a break at the end.
-			rows = append(rows, [2]int{start, j})
-			start = j + 1
-			if start == len(rs) {
-				rows = append(rows, [2]int{start, start})
-			}
-		case rs[j] == ' ':
-			rows = append(rows, [2]int{start, j})
-			start = j + 1
-		case space > start:
-			rows = append(rows, [2]int{start, space})
-			start = space + 1
-		default:
-			if j == start {
-				j++ // a cell wider than the row
-			}
-			rows = append(rows, [2]int{start, j})
-			start = j
 		}
+		from = end + 1
 	}
-	return rows
 }
 
 // caretAt locates rune index c in rows: (row, display column).
