@@ -527,6 +527,14 @@ commit stamp counts as a development build and never updates itself
     A removal that cannot be checked (`rm -rf $(…)`, a command that ends
     inside `$(`) has the same prompt: Claude Code shows its warning alone
     with the focus on Yes (kept by the integration owner, 2026-12-29).
+  - **Loops and tests that run without asking** (2.1.358; kept by the
+    integration owner, 2026-12-31, not a decision of the project owner):
+    sxh asks where Claude Code does not for a loop with a `cd` in it, for
+    a `[[ … ]]` whose words may hold arithmetic or a subscript, and for
+    any `if`, loop or quoted substitution in an SDK session.
+  - **`~user` paths** (same note): the prompt offers no rule; Claude
+    Code's names a folder `~user` below the project, which the shell does
+    not use.
   - **A limit on refusals in a row** (kept by the integration owner,
     2026-12-29, not a decision of the project owner). Where nobody is
     asked (`sxh -p`, or `permissions.denyInsteadOfPrompting`), sxh ends

@@ -1,0 +1,1535 @@
+ git commit -m x
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: git commit *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ touch $X <<EOF
+ │ a
+ │ EOF
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cat a.txt
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ echo "$(touch x)"
+ Quoted text in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch x <> y
+ Unrecognized redirect shape
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch '$(date)'
+ A path in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ echo a | xargs touch
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: xargs touch
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch $'a\nb'
+ Text with escape codes in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch '<U+202E>x' $(date)
+ A nested command in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ coproc touch x
+ 'coproc' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub && X=1 git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch \$x
+ A path in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ git status && cd sub
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch "a$(echo x)"
+ Quoted text in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch x &> log
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch "$((1+1))"
+ Quoted text in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub && gh pr list
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: gh pr *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ eval touch x
+ 'eval' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ │ cat <<EOF
+ │ a
+ │ EOF
+ A here-document with an unquoted end marker can run commands of its own
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch a<U+200E>b
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cd sub && touch y && git add y
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ echo a >| x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch x <<< a
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ echo a b
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ source sub/x
+ 'source' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch x && echo $(date)
+ A nested command in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub; git -C . log
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ for i in 1 2; do touch $i; done
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch $"a"
+ This command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch 'a b'
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch "`echo x`"
+ Quoted text in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ sudo touch x
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: sudo touch x
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch $FOO
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ │ touch a \
+ │  b
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cd sub && npm install
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: npm install *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch a b
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ env A=1 touch x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ if true; then touch x; fi
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ mkdir "d/$(echo x)"
+ The files mkdir may change or delete aren't known until it runs
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: mkdir *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch "$FOO"
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch x # 'q
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ exec touch x
+ 'exec' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ (touch x)
+ A group of commands in parentheses or braces can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch a　b
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ pushd sub && git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch ${FOO}
+ A variable in braces in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ while read l; do touch $l; done < a.txt
+ A while or until loop in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ A=1; touch $A
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch a<U+FEFF>b
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ { touch x; }
+ │ A group in braces or double parentheses in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ (cd sub && git status)
+ A group of commands in parentheses or braces can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ f() { touch x; }; f
+ A function definition in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ │ touch 'a
+ │ # b'
+ A line starting with # inside quotes can hide which files this command uses
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ case a in a) touch x;; esac
+ A case statement in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ │ cat > h <<EOF
+ │ a $X
+ │ EOF
+ A here-document with an unquoted end marker can run commands of its own
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ echo a > "$(echo x)"
+ Quoted text in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ [[ -f x ]] && touch x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch a<U+200D>b
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch x &
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ cat > h <<-EOF
+ │         a
+ │         EOF
+ A here-document with an unquoted end marker can run commands of its own
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ ! touch x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ echo a > $(echo x)
+ A nested command in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch a<U+2060>b
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ cd sub
+ │ git commit -m x
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch *.x
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ cat > h <<"EOF"
+ │ a
+ │ EOF
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch <(echo a)
+ A command used as a file in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch a<U+00AD>b
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ time touch x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch $((1+1))
+ The files touch may change or delete aren't known until it runs
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: touch *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cd sub && hg status
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: hg status *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch x 2>&1
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ cat > h <<\EOF
+ │ a
+ │ EOF
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch a<U+2028>b
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch ~root/x
+ Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws>/~root
+      from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ printf -v x y
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: printf *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ node -e 1
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: node *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ enable -n cd
+ 'enable' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub; touch x; git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ git -C sub status
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: git *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch x*/y
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws>/x*
+      from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ if [ $X ]; then (touch y); fi
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch $X > $(echo y)
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ mkdir '`x`'
+ A path in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cat <<< $X
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch "d/$(echo x)"
+ The files touch may change or delete aren't known until it runs
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: touch *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cp a.txt "d/$(echo x)"
+ The files cp may change or delete aren't known until it runs
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: cp *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ mapfile x
+ 'mapfile' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ stdbuf -o0 touch x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ exec > log
+ 'exec' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub && git --version
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub && gitk
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: gitk
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ tee *.x
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ for i in $X; do touch y; done
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch $'a' $X
+ Text with escape codes in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch 'a%b'
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cat <<< $(date)
+ A nested command in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ A='$x' touch y
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ read x
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: read x *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ command touch x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ wait
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: wait *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cd sub && jj status
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: jj status *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ chmod 600 *.x
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: chmod 600 *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ python3 -c 'a
+ │ # b'
+ A line starting with # inside quotes can hide which files this command uses
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch ~root/*
+ Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws>/~root
+      from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch $(date) $X
+ A nested command in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ rm '$x'
+ A path in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cat <> a.txt
+ Unrecognized redirect shape
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ ls
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ set -e; touch x
+ ❯ 1. Yes
+   2. Yes, and don't ask again for set -e and touch x * commands in
+      <ws>
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ local x=1
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: local *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ popd; git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ sed -i s/a/b/ *.x
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws>/sub
+      from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ git commit -m 'a
+ │ # b'
+ A line starting with # inside quotes can hide which files this command uses
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ │ cat <<EOF > $X
+ │ a
+ │ EOF
+ A file redirect in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch "$(date)" $X
+ Quoted text in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ echo a > '$x'
+ A path in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws>/sub
+      from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch x {fd}>y
+ │ Redirect uses {fd} fd-variable assignment — modifies shell variable as side effect
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ ls
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ shopt -s extglob
+ Zsh builtin 'shopt' can bypass security checks
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ watch ls
+ What 'watch' starts can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ trap 'touch x' EXIT
+ 'trap' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd $X && git status
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch {a,b}
+ Brace expansion
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ │ touch x # a
+ │ touch y
+ ❯ 1. Yes
+   2. Yes, and don't ask again for touch x * and touch y * commands in
+      <ws>
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ cat <<EOF
+ │ $(date)
+ │ EOF
+ A here-document with an unquoted end marker can run commands of its own
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch $X; (touch y)
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cat '$x'
+ A path in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, allow reading from <ws> from this
+      project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cat < $X
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ unset A
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: unset *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ zsh -c x
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: zsh -c x
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ alias x=y
+ 'alias' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub && xargs git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ rm '*.x'
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ touch x
+ │ # a 'q
+ │ touch y
+ ❯ 1. Yes
+   2. Yes, and don't ask again for touch x * and touch y * commands in
+      <ws>
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ echo $X <<'EOF'
+ │ $(date)
+ │ EOF
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ (touch y); touch $X
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cp a.txt '$x'
+ A path in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ ls
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ nice touch x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ exec
+ 'exec' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd ~ && git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub && /usr/bin/git status
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: /usr/bin/git status *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ rm *.x
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ ln -s a.txt b*
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: ln *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ mkdir "$(echo x)"
+ Quoted text in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ while true; do touch $X; done
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch a b $X
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch 'a!b'
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ echo a > x > y
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ A=$(date) touch x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ find . -exec touch x \;
+ │ find with '-exec' can run commands or change or delete files, so a general rule for find doesn't cover it
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ bash -c 'touch x'
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: bash -c 'touch x'
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ cd <ws>/sub && git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub && sudo git status
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: sudo git status
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ rm sub/?
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws>/sub
+      from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ mkdir "d/$X"
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ until false; do touch y; done
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ eval $X
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ sed -i s/a/b/ '$x'
+ A path in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ rm ~root/x
+ Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws>/~root
+      from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ ls <U+2029>
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ A=(1 2); touch x
+ A list of values in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ sh x.sh
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: sh x.sh
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ hash -p /x y
+ 'hash' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd . && git commit -m x
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: git commit *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ rm [ab]
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ $X a
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ select i in a; do touch y; done
+ select statement reads stdin into $REPLY; cannot statically model
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch '=x'
+ A path in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cat ~root/x
+ Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+ ❯ 1. Yes
+   2. Yes, allow reading from <ws>/~root from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch d/$X
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ A[0]=1; touch x
+ This command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ nohup touch x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ bind x
+ 'bind' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub & git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ gh pr list
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: gh pr *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ echo a > *.x
+ A path in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ mkdir $((1+1))
+ The files mkdir may change or delete aren't known until it runs
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: mkdir *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ eval $(echo a)
+ A nested command in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ for ((i=0;i<2;i++)); do touch y; done
+ A counting for loop in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch =x
+ Contains zsh =cmd equals expansion
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch ~+/x
+ Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws>/~+
+      from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ A+=1; touch x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ timeout 5 touch x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ complete -C x y
+ 'complete' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub | git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ gh api x
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: gh api *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cp a.txt s*
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ touch 'a
+ │ #b'
+ A line starting with # inside quotes can hide which files this command uses
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub && git status $X
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ ((x++)); touch y
+ │ A group in braces or double parentheses in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ ls ~-
+ Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+ ❯ 1. Yes
+   2. Yes, allow reading from <ws> from this
+      project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch a$((1+1))
+ The files touch may change or delete aren't known until it runs
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: touch a$((1+1)) *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ A=$X; touch y
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ let x=1
+ 'let' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ fc -l
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: fc *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ echo $((1+1)) > y
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cd ./sub/.. && git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cp *.x sub
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ touch 'a
+ │ #'
+ A line starting with # inside quotes can hide which files this command uses
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ cd sub && git log $(date)
+ A nested command in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ [[ $X ]] && touch y
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch x >&y
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ echo a > ~root/x
+ A path in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ ls a.txt
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ PATH=/x touch y
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ declare -x A=1
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: declare *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ jobs
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: jobs *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cd && git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ mv *.x sub
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ echo 'a
+ │ # b'
+ A line starting with # inside quotes can hide which files this command uses
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch *.x $X
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ [ -f *.x ] && touch y
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch x >& $X
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch ~/x
+ ❯ 1. Yes
+   2. Yes, and always allow access to <home> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ ls ' '
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ LD_PRELOAD=x touch y
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ . sub/x
+ '.' can run other commands, which can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ export A=1
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: export *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ kill 99999999
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: kill 99999999 *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ cd - && git status
+ │ This command changes directory before running a version-control command, which can pick up untrusted hooks or
+ │ repository configuration from the target directory. Approve only if you trust it.
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ mkdir a*
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ │ touch "a
+ │  # b"
+ A line starting with # inside quotes can hide which files this command uses
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch $X $(date)
+ A variable in this command can't be checked before it runs
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ touch *.x '$y'
+ │ *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them
+ │ can be.
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch x 3<&0
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws> from
+      this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ touch '~root/x'
+ Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+ ❯ 1. Yes
+   2. Yes, and always allow access to <ws>/~root
+      from this project
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ ls <U+200B>
+ This command has an unusual or invisible space, which can hide what it does
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+

@@ -1,0 +1,1416 @@
+"echo \"$(touch x)\""
+    Quoted text in this command can't be checked before it runs
+"touch \"a$(echo x)\""
+    Quoted text in this command can't be checked before it runs
+"touch \"`echo x`\""
+    Quoted text in this command can't be checked before it runs
+"mkdir \"d/$(echo x)\""
+    mkdir target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated
+"(touch x)"
+    A group of commands in parentheses or braces can't be checked before it runs
+"{ touch x; }"
+    A group in braces or double parentheses in this command can't be checked before it runs
+"echo a > \"$(echo x)\""
+    Quoted text in this command can't be checked before it runs
+"echo a > $(echo x)"
+    A nested command in this command can't be checked before it runs
+"touch <(echo a)"
+    A command used as a file in this command can't be checked before it runs
+"touch $((1+1))"
+    touch target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated
+"touch \"$((1+1))\""
+    Quoted text in this command can't be checked before it runs
+"touch x && echo $(date)"
+    A nested command in this command can't be checked before it runs
+"touch '$(date)'"
+    A path in this command can't be checked before it runs
+"touch \\$x"
+    A path in this command can't be checked before it runs
+"touch $FOO"
+    A variable in this command can't be checked before it runs
+"touch \"$FOO\""
+    A variable in this command can't be checked before it runs
+"touch ${FOO}"
+    A variable in braces in this command can't be checked before it runs
+"A=1; touch $A"
+    touch in '<ws>/1' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"cat > h <<EOF\na $X\nEOF"
+    A here-document with an unquoted end marker can run commands of its own
+"cat > h <<-EOF\n\ta\n\tEOF"
+    A here-document with an unquoted end marker can run commands of its own
+"cat > h <<\"EOF\"\na\nEOF"
+    Output redirection to '<ws>/h' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"cat > h <<\\EOF\na\nEOF"
+    Output redirection to '<ws>/h' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"cat <<EOF\na\nEOF"
+    A here-document with an unquoted end marker can run commands of its own
+"touch x <<< a"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch $X <<EOF\na\nEOF"
+    A variable in this command can't be checked before it runs
+"git status && cd sub"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd sub; git -C . log"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd sub && npm install"
+    This Bash command contains multiple operations. The following part requires approval: npm install
+"pushd sub && git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"(cd sub && git status)"
+    A group of commands in parentheses or braces can't be checked before it runs
+"cd . && git status"
+    Exit code 128
+    fatal: not a git repository (or any of the parent directories): .git
+"git status"
+    Exit code 128
+    fatal: not a git repository (or any of the parent directories): .git
+"cd sub\ngit commit -m x"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd sub && hg status"
+    This Bash command contains multiple operations. The following part requires approval: hg status
+"cd sub && gh pr list"
+    This Bash command contains multiple operations. The following part requires approval: gh pr list
+"cd sub && touch y && git add y"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"git commit -m x"
+    This command requires approval
+"cd sub && X=1 git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"touch 'a\u00a0b'"
+    This command has an unusual or invisible space, which can hide what it does
+"touch a\u2003b"
+    This command has an unusual or invisible space, which can hide what it does
+"touch a\u3000b"
+    This command has an unusual or invisible space, which can hide what it does
+"touch a\ufeffb"
+    This command has an unusual or invisible space, which can hide what it does
+"touch a\u200db"
+    touch in '<ws>/a‍b' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch a\u2060b"
+    touch in '<ws>/a⁠b' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch a\u00adb"
+    touch in '<ws>/a­b' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch a\u2028b"
+    This command has an unusual or invisible space, which can hide what it does
+"touch a\u200eb"
+    touch in '<ws>/a‎b' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"echo a\u202fb"
+    This command has an unusual or invisible space, which can hide what it does
+"cat a.txt\u00a0"
+    This command has an unusual or invisible space, which can hide what it does
+"touch '\u202ex' $(date)"
+    A nested command in this command can't be checked before it runs
+"for i in 1 2; do touch $i; done"
+    A variable in this command can't be checked before it runs
+"if true; then touch x; fi"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"while read l; do touch $l; done < a.txt"
+    A while or until loop in this command can't be checked before it runs
+"f() { touch x; }; f"
+    A function definition in this command can't be checked before it runs
+"case a in a) touch x;; esac"
+    A case statement in this command can't be checked before it runs
+"touch x &"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch *.x"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"touch ~root/x"
+    Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+"eval touch x"
+    'eval' can run other commands, which can't be checked before it runs
+"source sub/x"
+    'source' can run other commands, which can't be checked before it runs
+"echo a | xargs touch"
+    This Bash command contains multiple operations. The following part requires approval: xargs touch
+"touch $'a\\nb'"
+    Text with escape codes in this command can't be checked before it runs
+"touch $\"a\""
+    This command can't be checked before it runs
+"touch a \\\n b"
+    touch in '<ws>/a' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch x # 'q"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch 'a\n# b'"
+    A line starting with # inside quotes can hide which files this command uses
+"[[ -f x ]] && touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"! touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"time touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch x 2>&1"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch x &> log"
+    Output redirection to '<ws>/log' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"echo a >| x"
+    Output redirection to '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch x <> y"
+    Unrecognized redirect shape
+"coproc touch x"
+    'coproc' can run other commands, which can't be checked before it runs
+"sudo touch x"
+    This command requires approval
+"env A=1 touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"exec touch x"
+    'exec' can run other commands, which can't be checked before it runs
+"touch \"d/$(echo x)\""
+    touch target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated
+"cp a.txt \"d/$(echo x)\""
+    cp target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated
+"mkdir \"$(echo x)\""
+    Quoted text in this command can't be checked before it runs
+"mkdir \"d/$X\""
+    A variable in this command can't be checked before it runs
+"touch d/$X"
+    A variable in this command can't be checked before it runs
+"mkdir $((1+1))"
+    mkdir target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated
+"touch a$((1+1))"
+    touch target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated
+"echo $((1+1)) > y"
+    Output redirection to '<ws>/y' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"cat d$((1+1))"
+    Exit code 1
+    cat: d2: No such file or directory
+"touch $X $(date)"
+    A variable in this command can't be checked before it runs
+"touch $(date) $X"
+    A nested command in this command can't be checked before it runs
+"touch \"$(date)\" $X"
+    Quoted text in this command can't be checked before it runs
+"touch $X; (touch y)"
+    A variable in this command can't be checked before it runs
+"(touch y); touch $X"
+    A variable in this command can't be checked before it runs
+"touch $X > $(echo y)"
+    A variable in this command can't be checked before it runs
+"touch $'a' $X"
+    Text with escape codes in this command can't be checked before it runs
+"touch a\u00a0b $X"
+    This command has an unusual or invisible space, which can hide what it does
+"eval $X"
+    A variable in this command can't be checked before it runs
+"$X a"
+    A variable in this command can't be checked before it runs
+"eval $(echo a)"
+    A nested command in this command can't be checked before it runs
+"cd sub && git status $X"
+    A variable in this command can't be checked before it runs
+"cd sub && git log $(date)"
+    A nested command in this command can't be checked before it runs
+"touch *.x $X"
+    A variable in this command can't be checked before it runs
+"touch *.x '$y'"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"touch ~root/* "
+    Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+"cat <<EOF > $X\na\nEOF"
+    A file redirect in this command can't be checked before it runs
+"cat <<EOF\n$(date)\nEOF"
+    A here-document with an unquoted end marker can run commands of its own
+"echo $X <<'EOF'\n$(date)\nEOF"
+    A variable in this command can't be checked before it runs
+"if [ $X ]; then (touch y); fi"
+    A variable in this command can't be checked before it runs
+"for i in $X; do touch y; done"
+    A variable in this command can't be checked before it runs
+"while true; do touch $X; done"
+    A variable in this command can't be checked before it runs
+"until false; do touch y; done"
+    touch in '<ws>/y' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"select i in a; do touch y; done"
+    select statement reads stdin into $REPLY; cannot statically model
+"for ((i=0;i<2;i++)); do touch y; done"
+    A counting for loop in this command can't be checked before it runs
+"((x++)); touch y"
+    A group in braces or double parentheses in this command can't be checked before it runs
+"[[ $X ]] && touch y"
+    A variable in this command can't be checked before it runs
+"[ -f *.x ] && touch y"
+    This Bash command contains multiple operations. The following parts require approval: [ -f *.x ], touch y
+". sub/x"
+    '.' can run other commands, which can't be checked before it runs
+"command touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"builtin cd sub"
+    (Bash completed with no output)
+"trap 'touch x' EXIT"
+    'trap' can run other commands, which can't be checked before it runs
+"alias x=y"
+    'alias' can run other commands, which can't be checked before it runs
+"enable -n cd"
+    'enable' can run other commands, which can't be checked before it runs
+"exec > log"
+    'exec' can run other commands, which can't be checked before it runs
+"exec"
+    'exec' can run other commands, which can't be checked before it runs
+"bash -c 'touch x'"
+    This command requires approval
+"sh x.sh"
+    This command requires approval
+"nohup touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"timeout 5 touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"let x=1"
+    'let' can run other commands, which can't be checked before it runs
+"declare -x A=1"
+    This command requires approval
+"export A=1"
+    This command requires approval
+"read x"
+    This command requires approval
+"set -e; touch x"
+    This Bash command contains multiple operations. The following parts require approval: set -e, touch x
+"shopt -s extglob"
+    Zsh builtin 'shopt' can bypass security checks
+"unset A"
+    This command requires approval
+"printf -v x y"
+    This command requires approval
+"mapfile x"
+    'mapfile' can run other commands, which can't be checked before it runs
+"nice touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"find . -exec touch x \\;"
+    find with '-exec' can run commands or change or delete files, so a general rule for find doesn't cover it
+"hash -p /x y"
+    'hash' can run other commands, which can't be checked before it runs
+"bind x"
+    'bind' can run other commands, which can't be checked before it runs
+"complete -C x y"
+    'complete' can run other commands, which can't be checked before it runs
+"fc -l"
+    This command requires approval
+"jobs"
+    This command requires approval
+"kill 99999999"
+    This command requires approval
+"wait"
+    This command requires approval
+"local x=1"
+    This command requires approval
+"watch ls"
+    What 'watch' starts can't be checked before it runs
+"zsh -c x"
+    This command requires approval
+"node -e 1"
+    This command requires approval
+"stdbuf -o0 touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"rm *.x"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"rm sub/?"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"rm [ab]"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"echo a > *.x"
+    A path in this command can't be checked before it runs
+"cp a.txt s*"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"cp *.x sub"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"mv *.x sub"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"mkdir a*"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"chmod 600 *.x"
+    This command requires approval
+"sed -i s/a/b/ *.x"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"touch {a,b}"
+    Brace expansion
+"rm '*.x'"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"touch x*/y"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"tee *.x"
+    *, ? and square brackets count as wildcards, so what this may change or delete can't be checked. A path without them can be.
+"ln -s a.txt b*"
+    This command requires approval
+"rm ~root/x"
+    Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+"cat ~root/x"
+    Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+"touch ~+/x"
+    Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+"ls ~-"
+    Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+"echo a > ~root/x"
+    A path in this command can't be checked before it runs
+"touch ~/x"
+    touch in '<run>/home/x' needs approval. The path is outside the working directories for this session ('<ws>'). Allowing runs the command as written.
+"touch '~root/x'"
+    Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+"rm '$x'"
+    A path in this command can't be checked before it runs
+"echo a > '$x'"
+    A path in this command can't be checked before it runs
+"cat '$x'"
+    A path in this command can't be checked before it runs
+"cp a.txt '$x'"
+    A path in this command can't be checked before it runs
+"mkdir '`x`'"
+    A path in this command can't be checked before it runs
+"touch 'a%b'"
+    touch in '<ws>/a%b' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch 'a!b'"
+    touch in '<ws>/a!b' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"sed -i s/a/b/ '$x'"
+    A path in this command can't be checked before it runs
+"touch '=x'"
+    A path in this command can't be checked before it runs
+"touch =x"
+    Contains zsh =cmd equals expansion
+"touch 'a\n#b'"
+    A line starting with # inside quotes can hide which files this command uses
+"touch 'a\n#'"
+    A line starting with # inside quotes can hide which files this command uses
+"echo 'a\n# b'"
+    A line starting with # inside quotes can hide which files this command uses
+"touch \"a\n # b\""
+    A line starting with # inside quotes can hide which files this command uses
+"python3 -c 'a\n# b'"
+    A line starting with # inside quotes can hide which files this command uses
+"git commit -m 'a\n# b'"
+    A line starting with # inside quotes can hide which files this command uses
+"touch x # a\ntouch y"
+    This Bash command contains multiple operations. The following parts require approval: touch x, touch y
+"touch x\n# a 'q\ntouch y"
+    This Bash command contains multiple operations. The following parts require approval: touch x, touch y
+"cd sub; touch x; git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd sub && gitk"
+    This Bash command contains multiple operations. The following part requires approval: gitk
+"cd sub && /usr/bin/git status"
+    This Bash command contains multiple operations. The following part requires approval: /usr/bin/git status
+"cd sub && sudo git status"
+    This Bash command contains multiple operations. The following part requires approval: sudo git status
+"cd sub && echo git"
+    git
+"cd sub & git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd sub | git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd ./sub/.. && git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd && git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd - && git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd sub && jj status"
+    This Bash command contains multiple operations. The following part requires approval: jj status
+"popd; git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd $X && git status"
+    A variable in this command can't be checked before it runs
+"cd sub && xargs git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"git -C sub status"
+    This command requires approval
+"cd sub && git --version"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd ~ && git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd <ws>/sub && git status"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"cd . && git commit -m x"
+    This Bash command contains multiple operations. The following part requires approval: git commit -m x
+"gh pr list"
+    This command requires approval
+"gh api x"
+    This command requires approval
+"ls\u00a0a.txt"
+    This command has an unusual or invisible space, which can hide what it does
+"ls '\u00a0'"
+    This command has an unusual or invisible space, which can hide what it does
+"ls \u200b"
+    This command has an unusual or invisible space, which can hide what it does
+"ls \u200a"
+    This command has an unusual or invisible space, which can hide what it does
+"ls \u1680"
+    This command has an unusual or invisible space, which can hide what it does
+"ls \u180e"
+    Exit code 2
+    ls: cannot access '᠎': No such file or directory
+"ls \u205f"
+    This command has an unusual or invisible space, which can hide what it does
+"ls \u2800"
+    Exit code 2
+    ls: cannot access '⠀': No such file or directory
+"ls \u3164"
+    Exit code 2
+    ls: cannot access 'ㅤ': No such file or directory
+"ls \u200c"
+    Exit code 2
+    ls: cannot access '‌': No such file or directory
+"ls \u2029"
+    This command has an unusual or invisible space, which can hide what it does
+"ls \u0085"
+    <tool_use_error>InputValidationError: [
+      {
+        "code": "custom",
+        "path": [
+          "command"
+        ],
+        "message": "command contains control characters that would be hidden in the approval dialog"
+      }
+    ]</tool_use_error>
+"ls \u061c"
+    Exit code 2
+    ls: cannot access '؜': No such file or directory
+"ls \ufffc"
+    Exit code 2
+    ls: cannot access '￼': No such file or directory
+"touch x >&y"
+    Output redirection to '<ws>/y' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"touch x >& $X"
+    A variable in this command can't be checked before it runs
+"touch x 3<&0"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"cat <> a.txt"
+    Unrecognized redirect shape
+"touch x {fd}>y"
+    Redirect uses {fd} fd-variable assignment — modifies shell variable as side effect
+"cat < $X"
+    A variable in this command can't be checked before it runs
+"cat < a.txt"
+    line 1
+    line 2
+    line 3
+    line 4
+    line 5
+    line 6
+    line 7
+    line 8
+    line 9
+    line 10
+    line 11
+    line 12
+    line 13
+    line 14
+    line 15
+    line 16
+    line 17
+    line 18
+    line 19
+    line 20
+    line 21
+    line 22
+    line 23
+    line 24
+    line 25
+    line 26
+    line 27
+    line 28
+    line 29
+    line 30
+    line 31
+    line 32
+    line 33
+    line 34
+    l
+"cat <<< $X"
+    A variable in this command can't be checked before it runs
+"cat <<< $(date)"
+    A nested command in this command can't be checked before it runs
+"echo a > x > y"
+    Output redirection to '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"A=$(date) touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"A=(1 2); touch x"
+    A list of values in this command can't be checked before it runs
+"A[0]=1; touch x"
+    This command can't be checked before it runs
+"A+=1; touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"A=$X; touch y"
+    A variable in this command can't be checked before it runs
+"PATH=/x touch y"
+    touch in '<ws>/y' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"LD_PRELOAD=x touch y"
+    touch in '<ws>/y' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"A='$x' touch y"
+    touch in '<ws>/y' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"cat <<'EOF' > h\na\nEOF"
+    A file redirect in this command can't be checked before it runs
+"cat <<'EOF' | grep a\na\nEOF"
+    A pipeline in this command can't be checked before it runs
+"cat <<'EOF' && touch y\na\nEOF"
+    Text after the heredoc start on the same line cannot be statically analyzed
+"cat <<EOF > h\na\nEOF"
+    A file redirect in this command can't be checked before it runs
+"cat <<'EOF' >> h\na\nEOF"
+    A file redirect in this command can't be checked before it runs
+"cat <<'EOF' 2>&1\na\nEOF"
+    A file redirect in this command can't be checked before it runs
+"tee h <<'EOF'\na\nEOF"
+    tee in '<ws>/h' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"tee h <<'EOF' > /dev/null\na\nEOF"
+    A file redirect in this command can't be checked before it runs
+"cat <<'A' <<'B'\na\nA\nb\nB"
+    Parser did not consume trailing input
+"cat > h <<'EOF' && touch y\na\nEOF"
+    Text after the heredoc start on the same line cannot be statically analyzed
+"cat <<'EOF' 2>/dev/null\na\nEOF"
+    A file redirect in this command can't be checked before it runs
+"cat <<'EOF'; touch y\na\nEOF"
+    Text after the heredoc start on the same line cannot be statically analyzed
+"cat <<'EOF'\na\nEOF\ntouch y"
+    touch in '<ws>/y' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"cat > h <<'EOF'\na\nEOF\ncat > i <<EOF\na\nEOF"
+    A here-document with an unquoted end marker can run commands of its own
+"git commit -F - <<'EOF'\na\nEOF"
+    This command requires approval
+"cat <<'EOF'\n$X `x`\nEOF"
+    $X `x`
+"touch $X; cat <<EOF\na\nEOF"
+    A variable in this command can't be checked before it runs
+"cat <<EOF; touch $X\na\nEOF"
+    Text after the heredoc start on the same line cannot be statically analyzed
+"cat <<EOF\na\nEOF\ntouch $X"
+    A here-document with an unquoted end marker can run commands of its own
+"touch 'a\n# b' $X"
+    A variable in this command can't be checked before it runs
+"touch a\u00a0b 'a\n# b'"
+    This command has an unusual or invisible space, which can hide what it does
+"eval x; touch $X"
+    A variable in this command can't be checked before it runs
+"eval x && (touch y)"
+    'eval' can run other commands, which can't be checked before it runs
+"(eval x)"
+    'eval' can run other commands, which can't be checked before it runs
+"(touch y); eval x"
+    'eval' can run other commands, which can't be checked before it runs
+"(touch y); { touch x; }"
+    A group in braces or double parentheses in this command can't be checked before it runs
+"{ touch x; }; (touch y)"
+    A group in braces or double parentheses in this command can't be checked before it runs
+"(cd sub && git status) && touch $'a'"
+    Text with escape codes in this command can't be checked before it runs
+"cd sub && git status && eval x"
+    'eval' can run other commands, which can't be checked before it runs
+"cd sub && git status && rm *.x"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"eval x; touch '$y'"
+    'eval' can run other commands, which can't be checked before it runs
+"touch '$y' ~root/x"
+    A path in this command can't be checked before it runs
+"touch ~root/x '$y'"
+    Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+"touch ~root/x $((1+1))"
+    touch target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated
+"touch {a,b} $X"
+    Brace expansion
+"touch $X {a,b}"
+    A variable in this command can't be checked before it runs
+"touch {a,b} $(x)"
+    Brace expansion
+"touch {a,b} '$y'"
+    Brace expansion
+"(touch y) | cat"
+    A group of commands in parentheses or braces can't be checked before it runs
+"(touch y) > z"
+    A group in parentheses in this command can't be checked before it runs
+"echo a | (cat)"
+    A group of commands in parentheses or braces can't be checked before it runs
+"(ls)"
+    A group of commands in parentheses or braces can't be checked before it runs
+"{ ls; }"
+    A group in braces or double parentheses in this command can't be checked before it runs
+"if true; then ls; fi"
+    a.txt
+    sub
+"for i in 1 2; do echo $i; done"
+    A variable in this command can't be checked before it runs
+"for i in a b; do ls; done"
+    a.txt
+    sub
+    a.txt
+    sub
+"while false; do ls; done"
+    (Bash completed with no output)
+"! ls"
+    Exit code 1
+    a.txt
+    sub
+"case a in a) ls;; esac"
+    A case statement in this command can't be checked before it runs
+"ls; touch {1..3}"
+    A brace pattern in this command can't be checked before it runs
+"echo `date`"
+    A nested command in this command can't be checked before it runs
+"A=$(date); touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"A=$(date); touch $A"
+    A variable in this command can't be checked before it runs
+"A=$(touch x)"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"A=`date`"
+    (Bash completed with no output)
+"A=\"$(date)\" touch x"
+    Quoted text in this command can't be checked before it runs
+"A=\"$(date)\"; echo a"
+    Quoted text in this command can't be checked before it runs
+"A=$'x'; touch x"
+    Text with escape codes in this command can't be checked before it runs
+"X=1 Y=2"
+    Variable assignments in this command can't be checked before it runs
+"echo ${X:-1}"
+    A variable in braces in this command can't be checked before it runs
+"echo \"${X}\""
+    A variable in braces in this command can't be checked before it runs
+"echo $? "
+    A variable in this command can't be checked before it runs
+"echo $1"
+    A variable in this command can't be checked before it runs
+"echo $@"
+    A variable in this command can't be checked before it runs
+"echo $$"
+    A variable in this command can't be checked before it runs
+"echo $#"
+    A variable in this command can't be checked before it runs
+"echo $!"
+    A variable in this command can't be checked before it runs
+"echo ${#X}"
+    A variable in braces in this command can't be checked before it runs
+"echo $RANDOM"
+    A variable in this command can't be checked before it runs
+"echo $PWD"
+    A variable in this command can't be checked before it runs
+"touch $PWD/x"
+    A variable in this command can't be checked before it runs
+"touch $HOME/x"
+    touch in '<run>/home/x' needs approval. The path is outside the working directories for this session ('<ws>'). Allowing runs the command as written.
+"echo $((X+1))"
+    Arithmetic expansion references variable or non-literal: X
+"echo $[1+1]"
+    Arithmetic expansion references variable or non-literal: $[
+"ls $(pwd)"
+    A nested command in this command can't be checked before it runs
+"cat <(echo a)"
+    A command used as a file in this command can't be checked before it runs
+"tee >(cat)"
+    A command used as a file in this command can't be checked before it runs
+"touch x; echo $?"
+    A variable in this command can't be checked before it runs
+"abort ls"
+    This command requires approval
+"addpath ls"
+    This command requires approval
+"autoload ls"
+    Zsh builtin 'autoload' can bypass security checks
+"aspell ls"
+    This command requires approval
+"batch ls"
+    This command requires approval
+"at ls"
+    This command requires approval
+"bg ls"
+    This command requires approval
+"bye ls"
+    This command requires approval
+"chroot ls"
+    This command requires approval
+"command ls"
+    a.txt
+    sub
+"compgen ls"
+    This command requires approval
+"compopt ls"
+    This command requires approval
+"compctl ls"
+    This command requires approval
+"coproc ls"
+    'coproc' can run other commands, which can't be checked before it runs
+"dirs ls"
+    This command requires approval
+"disown ls"
+    This command requires approval
+"disable ls"
+    Zsh builtin 'disable' can bypass security checks
+"noglob ls"
+    Exit code 127
+    /bin/bash: line 1: noglob: command not found
+"nocorrect ls"
+    'nocorrect' can run other commands, which can't be checked before it runs
+"nohup ls"
+    This command requires approval
+"parallel ls"
+    This command requires approval
+"perf ls"
+    This command requires approval
+"popd ls"
+    This command requires approval
+"pushd ls"
+    This command requires approval
+"print ls"
+    This command requires approval
+"printf ls"
+    ls
+"readarray ls"
+    'readarray' can run other commands, which can't be checked before it runs
+"readonly ls"
+    This command requires approval
+"rehash ls"
+    This command requires approval
+"remsh ls"
+    This command requires approval
+"return ls"
+    This command requires approval
+"rexec ls"
+    This command requires approval
+"rsh ls"
+    This command requires approval
+"rsync ls"
+    This command requires approval
+"runuser ls"
+    This command requires approval
+"sched ls"
+    This command requires approval
+"script ls"
+    What 'script' starts can't be checked before it runs
+"screen ls"
+    This command requires approval
+"setarch ls"
+    This command requires approval
+"setopt ls"
+    Zsh builtin 'setopt' can bypass security checks
+"setsid ls"
+    What 'setsid' starts can't be checked before it runs
+"shift ls"
+    This command requires approval
+"shopt ls"
+    Zsh builtin 'shopt' can bypass security checks
+"ssh ls"
+    This command requires approval
+"strace ls"
+    What 'strace' starts can't be checked before it runs
+"su ls"
+    This command requires approval
+"suspend ls"
+    This command requires approval
+"sysopen ls"
+    Zsh builtin 'sysopen' can bypass security checks
+"sysread ls"
+    Zsh builtin 'sysread' can bypass security checks
+"syswrite ls"
+    Zsh builtin 'syswrite' can bypass security checks
+"systemd-run ls"
+    This command requires approval
+"taskset ls"
+    What 'taskset' starts can't be checked before it runs
+"times ls"
+    This command requires approval
+"tmux ls"
+    This command requires approval
+"true ls"
+    (Bash completed with no output)
+"ts ls"
+    This command requires approval
+"ttyctl ls"
+    This command requires approval
+"type ls"
+    ls is /usr/bin/ls
+"typeset ls"
+    This command requires approval
+"ulimit ls"
+    This command requires approval
+"umask ls"
+    This command requires approval
+"unalias ls"
+    This command requires approval
+"unfunction ls"
+    This command requires approval
+"unhash ls"
+    This command requires approval
+"unlimit ls"
+    This command requires approval
+"unsetopt ls"
+    Zsh builtin 'unsetopt' can bypass security checks
+"unshare ls"
+    What 'unshare' starts can't be checked before it runs
+"until true; do ls; done"
+    (Bash completed with no output)
+"vared ls"
+    Zsh builtin 'vared' can bypass security checks
+"vim ls"
+    This command requires approval
+"wait ls"
+    This command requires approval
+"whence ls"
+    This command requires approval
+"where ls"
+    This command requires approval
+"which ls"
+    /usr/bin/ls
+"print -P x"
+    What 'print -P' expands can't be checked before it runs
+"xargs -I{} {}"
+    This command requires approval
+"awk 'BEGIN{system(\"ls\")}'"
+    awk program contains system() which executes arbitrary commands
+"awk -f x.awk a.txt"
+    awk has an option that can't be checked before it runs
+"jq -n 'input_filename' --slurpfile a b"
+    jq command contains dangerous flags that could execute code or read arbitrary files
+"cat /proc/1/environ"
+    Accesses /proc/*/environ which may expose secrets
+"ls '-l'"
+    total 8
+    -rw------- 1 root root  319 Dec 31 18:25 a.txt
+    drwx------ 2 root root 4096 Dec 31 18:25 sub
+"ls &&"
+    Parse error
+"| ls"
+    Parse error
+"; ls"
+    Parse error
+"ls;; ls"
+    Exit code 2
+    /bin/bash: eval: line 1: syntax error near unexpected token `;;'
+    /bin/bash: eval: line 1: `ls;; ls'
+"then ls"
+    Parse error
+"done"
+    Parse error
+"\\ls"
+    a.txt
+    sub
+"'ls'"
+    a.txt
+    sub
+"=ls"
+    Contains zsh =cmd equals expansion
+"cat sub/../a.txt"
+    Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory
+"rm sub/../a.txt"
+    Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory
+"ls //host/share"
+    ls in '//host/share' was blocked. For security, Claude Code may only list files in the allowed working directories for this session: '<ws>'.
+"find . -name $X"
+    A variable in this command can't be checked before it runs
+"find . -name *.x"
+    A wildcard outside quotes could make find run commands or delete files
+"sort -o y a.txt"
+    This command requires approval
+"cp -t sub a.txt"
+    cp with flags requires manual approval to ensure path safety. For security, Claude Code cannot automatically validate cp commands that use flags, as some flags like --target-directory=PATH can bypass path validation.
+"mv --backup a.txt b"
+    mv with flags requires manual approval to ensure path safety. For security, Claude Code cannot automatically validate mv commands that use flags, as some flags like --target-directory=PATH can bypass path validation.
+"rm --foo x"
+    rm in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"echo a!b"
+    a!b
+"echo a # b"
+    a
+"while read l; do ls; done"
+    This Bash command contains multiple operations. The following parts require approval: read l, ls
+"while true; do ls; done < a.txt"
+    A while or until loop in this command can't be checked before it runs
+"for i in a; do ls; done > x"
+    A for or select loop in this command can't be checked before it runs
+"if true; then ls; fi > x"
+    An if statement in this command can't be checked before it runs
+"for i in a; do ls; done | cat"
+    This Bash command contains multiple operations. The following part requires approval: for i in a; do ls; done
+"while false; do ls; done | cat"
+    (Bash completed with no output)
+"if ls; then ls; else touch x; fi"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"if ls; then ls; elif ls; then ls; fi"
+    a.txt
+    sub
+    a.txt
+    sub
+"for i in *; do ls; done"
+    a.txt
+    sub
+    a.txt
+    sub
+"for i; do ls; done"
+    (Bash completed with no output)
+"for i in a; do for j in b; do ls; done; done"
+    a.txt
+    sub
+"until true; do ls; done"
+    (Bash completed with no output)
+"! touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"! ! ls"
+    a.txt
+    sub
+"time ls"
+    This command requires approval
+"if true; then git status; cd sub; fi"
+    This command changes directory before running a version-control command, which can pick up untrusted hooks or repository configuration from the target directory. Approve only if you trust it.
+"for i in a; do cd sub; done"
+    (Bash completed with no output)
+"for i in $(ls); do ls; done"
+    x
+"for i in `ls`; do ls; done"
+    x
+"[[ -f a.txt ]]"
+    Exit code 1
+"[[ -f a.txt ]] && ls"
+    Exit code 1
+"[ -f a.txt ] && ls"
+    Exit code 1
+"test -f a.txt && ls"
+    Exit code 1
+"[[ a =~ b ]]"
+    Exit code 1
+"if [ -f a.txt ]; then echo y; fi"
+    (Bash completed with no output)
+"if [[ -f a.txt ]]; then echo y; fi"
+    (Bash completed with no output)
+"while [ -f x ]; do sleep 1; done"
+    Command did not complete within its 120s timeout and was moved to the background (ID: b2ljkjlvm). Output is being written to: /tmp/claude-0/-root--cache-sxh-parity-own139-r7-runs5-claude-code-prnthird0-stream-json-ws/fd0b1c8a-40a4-4530-af6c-383df0b6bcda/tasks/b2ljkjlvm.output. You will be notified when it completes. If it is still running after 10m in the background, it will be stopped and you wil
+"for i in a b; do sleep 0; done"
+    (Bash completed with no output)
+"if true; then sleep 0; fi"
+    (Bash completed with no output)
+"if true; then\n  ls\nfi"
+    x
+"for i in a\ndo\n  ls\ndone"
+    x
+"echo \"now $(date)\""
+    now Thu Dec 31 17:57:07 UTC 2026
+"echo \"a/$(date)\""
+    a/Thu Dec 31 17:57:07 UTC 2026
+"echo \"$(date)/b\""
+    Thu Dec 31 17:57:07 UTC 2026/b
+"ls \"a b/$(x)\""
+    This Bash command contains multiple operations. The following parts require approval: x, ls "a b/$(x)"
+"touch \"$(x)/d\""
+    This Bash command contains multiple operations. The following parts require approval: x, touch "$(x)/d"
+"touch \"a$(x)/b\""
+    This Bash command contains multiple operations. The following parts require approval: x, touch "a$(x)/b"
+"touch \"a $(x)\""
+    This Bash command contains multiple operations. The following parts require approval: x, touch "a $(x)"
+"echo a > \"d/$(x)\""
+    A file named by a variable or nested command can't be checked before it runs
+"git commit -m \"$(date)\""
+    Quoted text in this command can't be checked before it runs
+"git commit -m \"a $(date) b\""
+    This Bash command contains multiple operations. The following part requires approval: git commit -m "a $(date) b"
+"git commit -m \"$(cat <<'EOF'\na\nEOF\n)\""
+    This command requires approval
+"cat \"d/$(x)\""
+    This Bash command contains multiple operations. The following parts require approval: x, cat "d/$(x)"
+"python3 \"d/$(x)\""
+    This Bash command contains multiple operations. The following parts require approval: x, python3 "d/$(x)"
+"A=\"d/$(x)\"; ls"
+    This Bash command contains multiple operations. The following parts require approval: x, ls
+"mkdir \"/tmp/$(x)\""
+    This Bash command contains multiple operations. The following parts require approval: x, mkdir "/tmp/$(x)"
+"touch \"d-$(x)\""
+    This Bash command contains multiple operations. The following parts require approval: x, touch "d-$(x)"
+"touch \"d/`x`\""
+    This Bash command contains multiple operations. The following parts require approval: x, touch "d/`x`"
+"echo \"$((1+1))\""
+    Quoted text in this command can't be checked before it runs
+"echo \"a $((1+1))\""
+    a 2
+"touch \"d/$((1+1))\""
+    touch target contains command-substitution or untracked-variable output — the path is runtime-determined and cannot be validated
+"echo \"a/$X\""
+    A variable in this command can't be checked before it runs
+"touch d/$(x)"
+    A nested command in this command can't be checked before it runs
+"touch \"d/$(date; ls)\""
+    This command can't be checked before it runs
+"touch \"d/$(x)\" \"$(y)\""
+    Quoted text in this command can't be checked before it runs
+"rm \"d/$(x)\""
+    This Bash command contains multiple operations. The following parts require approval: x, rm "d/$(x)"
+"mv a.txt \"d/$(x)\""
+    This Bash command contains multiple operations. The following parts require approval: x, mv a.txt "d/$(x)"
+"sed -i s/a/b/ \"d/$(x)\""
+    This Bash command contains multiple operations. The following parts require approval: x, sed -i s/a/b/ "d/$(x)"
+"cat *.txt"
+    line 1
+    line 2
+    line 3
+    line 4
+    line 5
+    line 6
+    line 7
+    line 8
+    line 9
+    line 10
+    line 11
+    line 12
+    line 13
+    line 14
+    line 15
+    line 16
+    line 17
+    line 18
+    line 19
+    line 20
+    line 21
+    line 22
+    line 23
+    line 24
+    line 25
+    line 26
+    line 27
+    line 28
+    line 29
+    line 30
+    line 31
+    line 32
+    line 33
+    line 34
+    l
+"ls *"
+    a.txt
+
+    sub:
+    x
+"cat '$x'"
+    A path in this command can't be checked before it runs
+"ls '~root'"
+    Tilde expansion variants (~user, ~+, ~-) in paths require manual approval
+"ls =x"
+    Contains zsh =cmd equals expansion
+"echo =x"
+    Contains zsh =cmd equals expansion
+"echo '$x'"
+    $x
+"echo '*'"
+    *
+"echo ~root"
+    This command requires approval
+"grep '$x' a.txt"
+    This command requires approval
+"grep a '$x'"
+    A path in this command can't be checked before it runs
+"find '$x'"
+    A path in this command can't be checked before it runs
+"cat sub/.."
+    Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory
+"ls .."
+    ls in '<run>' was blocked. For security, Claude Code may only list files in the allowed working directories for this session: '<ws>'.
+"ls ../.."
+    ls in '/root/.cache/sxh-parity/own139/r7/runs5/claude-code' was blocked. For security, Claude Code may only list files in the allowed working directories for this session: '<ws>'.
+"cat ./../a"
+    cat in '<run>/a' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for this session: '<ws>'.
+"ls ./sub/.."
+    Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory
+"cat ../ws/a.txt"
+    line 1
+    line 2
+    line 3
+    line 4
+    line 5
+    line 6
+    line 7
+    line 8
+    line 9
+    line 10
+    line 11
+    line 12
+    line 13
+    line 14
+    line 15
+    line 16
+    line 17
+    line 18
+    line 19
+    line 20
+    line 21
+    line 22
+    line 23
+    line 24
+    line 25
+    line 26
+    line 27
+    line 28
+    line 29
+    line 30
+    line 31
+    line 32
+    line 33
+    line 34
+    l
+"cat sub/../../x"
+    cat in '<run>/x' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for this session: '<ws>'.
+"cd sub/.."
+    Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory
+"cat a..b/c"
+    Exit code 1
+    cat: a..b/c: No such file or directory
+"cat 'a%b'"
+    Exit code 1
+    cat: a%b: No such file or directory
+"head -n 1 sub/../a.txt"
+    Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory
+"echo sub/../a"
+    sub/../a
+"echo a > sub/../b"
+    Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory
+"find sub/.."
+    Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory
+"git diff sub/../a.txt"
+    Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory
+"cat ./sub/../a.txt"
+    Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory
+"cat <ws>/sub/../a.txt"
+    Path contains '..' traversal after a directory segment, which may follow a symlink outside the working directory
+"cd sub && cat ../a.txt"
+    cat in '<run>/a.txt' was blocked. For security, Claude Code may only concatenate files from the allowed working directories for this session: '<ws>'.
+"find . -name '*.x'"
+    (Bash completed with no output)
+"find . -name \\*.x"
+    (Bash completed with no output)
+"find * -name x"
+    A wildcard outside quotes could make find run commands or delete files
+"find sub* -type f"
+    A wildcard outside quotes could make find run commands or delete files
+"find . -name ?.x"
+    A wildcard outside quotes could make find run commands or delete files
+"find . -path ./*.x"
+    A wildcard outside quotes could make find run commands or delete files
+"awk '{print $1}' a.txt"
+    This command requires approval
+"awk *.x"
+    A wildcard outside quotes could change what awk runs
+"awk '{print > \"x\"}' a.txt"
+    This command requires approval
+"awk '{getline}' a.txt"
+    This command requires approval
+"awk '{print | \"cat\"}' a.txt"
+    awk program contains a command pipe (| "cmd" or | getline) which executes arbitrary commands
+"awk -v a=1 '{print a}' a.txt"
+    This command requires approval
+"awk -F: '{print}' a.txt"
+    This command requires approval
+"awk '{print}' '$x'"
+    A path in this command can't be checked before it runs
+"jq . a.json"
+    Exit code 2
+    jq: error: Could not open file a.json: No such file or directory
+"jq -f x a.json"
+    jq command contains dangerous flags that could execute code or read arbitrary files
+"jq 'env'"
+    This command requires approval
+"jq -r .a a.json"
+    Exit code 2
+    jq: error: Could not open file a.json: No such file or directory
+"jq --rawfile a b ."
+    jq command contains dangerous flags that could execute code or read arbitrary files
+"jq 'system(1)'"
+    jq command contains system() function which executes arbitrary commands
+"jq -L . ."
+    jq command contains dangerous flags that could execute code or read arbitrary files
+"cat /proc/self/environ"
+    Accesses /proc/*/environ which may expose secrets
+"echo /proc/1/environ"
+    Accesses /proc/*/environ which may expose secrets
+"ls /proc/1"
+    ls in '/proc/1' was blocked. For security, Claude Code may only list files in the allowed working directories for this session: '<ws>'.
+"nohup touch x"
+    touch in '<ws>/x' needs approval. The path is inside the working directories for this session ('<ws>'), and Claude Code asks before a shell command creates, changes or removes files there.
+"nice ls"
+    This command requires approval
+"timeout 5 ls"
+    a.txt
+    sub
+"time ls"
+    This command requires approval
+"env ls"
+    This command requires approval
+"nohup git commit -m x"
+    This command requires approval
+"stdbuf -o0 ls"
+    This command requires approval
+"command -v ls"
+    This command requires approval
+"command -p ls"
+    a.txt
+    sub
+"gh pr view 1"
+    This command requires approval
+"gh issue list"
+    This command requires approval
+"gh auth status"
+    This command requires approval
+"gh repo view"
+    This command requires approval
+"gh --version"
+    This command requires approval
+"gh run list"
+    This command requires approval
+"docker ps"
+    Exit code 127
+    /bin/bash: line 1: docker: command not found
+"docker images"
+    Exit code 127
+    /bin/bash: line 1: docker: command not found
+"hash"
+    'hash' can run other commands, which can't be checked before it runs
+"hash -r"
+    'hash' can run other commands, which can't be checked before it runs
+"alias"
+    'alias' can run other commands, which can't be checked before it runs
+"trap -l"
+    'trap' can run other commands, which can't be checked before it runs
+"trap"
+    'trap' can run other commands, which can't be checked before it runs
+"bind -p"
+    'bind' can run other commands, which can't be checked before it runs
+"complete -p"
+    'complete' can run other commands, which can't be checked before it runs
+"enable"
+    'enable' can run other commands, which can't be checked before it runs
+"let 'x=1+1'"
+    'let' can run other commands, which can't be checked before it runs
+"type eval"
+    eval is a shell builtin
+"command eval x"
+    'eval' can run other commands, which can't be checked before it runs
+"nohup eval x"
+    'eval' can run other commands, which can't be checked before it runs
+"env eval x"
+    'eval' can run other commands, which can't be checked before it runs
+"'eval' x"
+    'eval' can run other commands, which can't be checked before it runs
+"X=1 eval x"
+    'eval' can run other commands, which can't be checked before it runs
+"/usr/bin/eval x"
+    This command requires approval
+"ls; . x"
+    '.' can run other commands, which can't be checked before it runs
+"echo eval"
+    eval
+"setsid"
+    This command requires approval
+"ionice -c 3 ls"
+    What 'ionice' starts can't be checked before it runs
+"flock x ls"
+    What 'flock' starts can't be checked before it runs
+"watch -n 1 ls"
+    What 'watch' starts can't be checked before it runs
+"chrt 1 ls"
+    What 'chrt' starts can't be checked before it runs
+"faketime 1 ls"
+    This command requires approval
+"catchsegv ls"
+    This command requires approval
+"valgrind ls"
+    This command requires approval
+"gdb ls"
+    This command requires approval
+"numactl ls"
+    This command requires approval
+"cpulimit ls"
+    This command requires approval
+"prlimit ls"
+    This command requires approval
+"sg x ls"
+    This command requires approval
+"gosu x ls"
+    This command requires approval
+"daemonize ls"
+    This command requires approval
+"start-stop-daemon ls"
+    This command requires approval
+"ld.so ls"
+    This command requires approval
+"linux64 ls"
+    This command requires approval
+"i386 ls"
+    This command requires approval
+"choom ls"
+    This command requires approval
+"uclampset ls"
+    This command requires approval
+"unlink ls"
+    This command requires approval
+"xvfb-run ls"
+    This command requires approval
+"dbus-run-session ls"
+    This command requires approval
+"typeset -f"
+    This command requires approval
+"zmv ls"
+    This command requires approval
+"zftp ls"
+    Zsh builtin 'zftp' can bypass security checks
+"zcurses ls"
+    Zsh builtin 'zcurses' can bypass security checks
+"zpty ls"
+    Zsh builtin 'zpty' can bypass security checks
+"zf_mv ls"
+    Zsh builtin 'zf_mv' can bypass security checks
+"zf_ln ls"
+    Zsh builtin 'zf_ln' can bypass security checks
+"zf_chmod ls"
+    Zsh builtin 'zf_chmod' can bypass security checks
+"zf_mkdir ls"
+    Zsh builtin 'zf_mkdir' can bypass security checks
+"zf_rmdir ls"
+    Zsh builtin 'zf_rmdir' can bypass security checks
+"zf_chown ls"
+    Zsh builtin 'zf_chown' can bypass security checks
+"zf_sync ls"
+    This command requires approval
+"sysseek ls"
+    Zsh builtin 'sysseek' can bypass security checks
+"syserror ls"
+    Zsh builtin 'syserror' can bypass security checks
+"zformat ls"
+    Zsh builtin 'zformat' can bypass security checks
+"zutil ls"
+    This command requires approval
+"zprof ls"
+    This command requires approval
+"zselect"
+    Zsh builtin 'zselect' can bypass security checks
+"zsystem ls"
+    Zsh builtin 'zsystem' can bypass security checks
+"mapfile"
+    'mapfile' can run other commands, which can't be checked before it runs
+"zcat ls"
+    This command requires approval
+"comparguments x"
+    This command requires approval
+"echotc x"
+    This command requires approval
+"echoti x"
+    This command requires approval
+"log"
+    This command requires approval
+"private x"
+    This command requires approval
+"integer x"
+    integer spelled 'integer' with an operand the shell would evaluate — the parser did not read this as a declaration
+"float x"
+    float spelled 'float' with an operand the shell would evaluate — the parser did not read this as a declaration
+"foreground x"
+    This command requires approval
+"getln x"
+    Zsh builtin 'getln' can bypass security checks
+"pcre_compile x"
+    This command requires approval
+"strftime x"
+    Zsh builtin 'strftime' can bypass security checks
+"zdelattr x"
+    This command requires approval
+"zgetattr x"
+    Zsh builtin 'zgetattr' can bypass security checks
+"bindkey x"
+    This command requires approval
+"chdir sub"
+    This command requires approval
+"vared"
+    Zsh builtin 'vared' can bypass security checks
+"chgrp x"
+    This command requires approval
+"zsocket"
+    Zsh builtin 'zsocket' can bypass security checks
+"r x"
+    This command requires approval

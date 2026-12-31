@@ -1515,3 +1515,34 @@ How it was found: 480 snippets shown by Claude Code over the stub, each compared
 - Control characters (BEL, BS, VT, FF, DEL, C1) are removed from an answer; tabs go to 8-column stops, and count as three columns behind a list marker.<br>sxh before: `^G`<br>sxh: same (`term.Markdown`)
 - sxh's own bounds: 40 levels of quotes and lists, and a limit on the work for unmatched openers, after which the rest is plain text (`mdFuel`; `TestMarkdownHostile`).
 - Streaming: a block is final once a whole line starts the next one, a list item once the next item starts; sxh keeps the rows of those and draws only the rest at each delta (internal/tui/transcript/stream_open.go; `TestStreamIncrementalMatchesWholeRender`, `TestStreamUnitsRenderOnlyTheOpenPart`).
+
+### Tool rows (2.1.358, OWN-139)
+
+How it was found: 30 odd calls shown live, normal and detailed view ([captures/cc-2.1.358/tool-rows](../captures/cc-2.1.358/tool-rows/NOTES.md)). Tests: `TestWriteAndEditRows358`, `TestBashDetailedRows358`.
+
+- The detailed view shows a command with all its lines, and the output with the spaces its first line starts with.<br>sxh before: the command on one row<br>sxh: same (`toolHeaderOf`, `outputText`)
+- A failed Edit reads `Couldn't edit file`, or `File not found` when there is none; a diff is never cut. A new empty file reads `1 (No content)`; the cut of a long new file is `… +N lines` without a key hint.<br>sxh: same (tool_edit.go, tool_write.go)
+- A running shell command: the description with a capital first letter on as many rows as it needs, or `Running ` and at most 50 characters of the command. Under it `$ <command>`, up to 300 characters, wrapped (not cut at the row). Hidden characters are written `<U+200B>` there and in the prompt; a no-break space is shown as a space.<br>sxh before: one row each, hidden characters left out<br>sxh: same (group.go `activityText`, `shownCommand`)
+
+### The question dialog (2.1.358, OWN-139)
+
+How it was found: a screen after every key, at 120 to 44 columns and 14 to 60 rows ([captures/cc-2.1.358/question-dialog](../captures/cc-2.1.358/question-dialog/NOTES.md)). Tests: question_keys358_test.go, question_small_test.go, question_other_test.go, `TestWrapRows`.
+
+- Options shown: (rows−8)/2, or rows−8 for ticks without descriptions. Do they need more than rows−3 rows, then a window of (rows−10)/(rows of the tallest option), between `↑ N more` and `↓ N more`; when that option and 2 rows are more than rows−3, one option. The first and last option shown have `↑`/`↓` in the marker's place.<br>sxh: same (question.go `optionsFor`)
+- Down stops at the last option, Up on the first goes to `Type something else`. Digits tick without moving the focus. A letter on an option starts the typed answer. Tab, Shift+Tab, ← and → change the question, not the option.<br>sxh: same (`tabKey`, `typesOnOption`)
+- Typed text stays when an option is chosen: it goes to the model as `notes: …` and the row reads `· Which? → B · note: hi`. Ticks with typed text give `A, hi`. An unanswered question is left out of what the model reads.<br>sxh: same (`AnswerValue`, interaction_items.go)
+- Esc, or Cancel on the review page, puts the typed text back into an empty prompt, every question's on a line of its own.<br>sxh before: lost<br>sxh: same (`draft`; `TestQuestionDeclineKeepsText358`)
+- The dialog keeps the height it had when another question is shown: its top does not move down.<br>sxh: same (`leavePage`, `View`)
+- Wrapping: at spaces only; a space that finds its row full takes the first cell of the next row and is not drawn, so that row holds one cell less. The field with the caret wraps one cell earlier. A word longer than a row starts where it stands unless a row is saved by starting anew.<br>sxh: same (internal/tui/term/wraprows.go)
+- An option with a `preview` in the terminal, where the schema offers none, is refused: `InputValidationError: Only an option's label and description are shown here, not previews. …`; the screen shows `Invalid tool parameters`.<br>sxh before: shown<br>sxh: same (`noPreviewsHere`; `TestAskRefusesPreview`)
+- A line break in an option's description is drawn as U+FFFD. sxh draws a space (a flaw, not copied).
+
+### Permission prompts (2.1.358, OWN-139)
+
+How it was found: [captures/cc-2.1.358/permission-prompts](../captures/cc-2.1.358/permission-prompts/NOTES.md). Tests: `TestPermissionLayout358`, `TestPermissionCommentKeys358`.
+
+- Each text of a prompt (the description, a fetch's `url:` and `prompt:`, the reason) stands behind a bar of its own (`│ `) when it has several lines, needs several rows or is longer than 80 cells; on one row it has none. A description keeps its line breaks.<br>sxh: same (permission.go `barred`)
+- A reason has a blank row above and below it.<br>sxh before: none above<br>sxh: same
+- The preview of a Write or an Edit is whole, 100 lines too; on a screen too low the prompt is cut at its top with `↑ N more lines` over the key row. An empty file is `1 (No content)`.<br>sxh before: 16 rows and `… +N lines`<br>sxh: same
+- No line of its own warns of a hidden character: `<U+202E>` in the command says it.<br>sxh before: `⚠ This command contains a hidden character`<br>sxh: same
+- The comment behind Tab has the keys of a text field (Ctrl+A, Ctrl+E, Ctrl+U, Ctrl+K, Ctrl+W, arrows) and an inverse caret. A fetch takes no comment.<br>sxh before: typed at the end only; Ctrl+E said "Only shell commands can be edited"<br>sxh: same (select.go `FieldKey`); Ctrl+E without a comment still opens sxh's command field

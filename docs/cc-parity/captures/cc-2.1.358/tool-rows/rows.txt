@@ -1,0 +1,760 @@
+===== cmd200
+❯ case cmd200!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cmd200-ctrlo
+❯ case cmd200!
+
+● Bash(echo a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a
+      a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a )
+  ⎿  a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a
+     a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cmd3
+❯ case cmd3!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cmd3-ctrlo
+❯ case cmd3!
+
+● Bash(echo 1
+      echo 2
+      echo 3
+      echo 4)
+  ⎿  1
+     2
+     3
+     4
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cmd400
+❯ case cmd400!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cmd400-ctrlo
+❯ case cmd400!
+
+● Bash(echo abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc
+      abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc
+      abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc
+      abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc )
+  ⎿  abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc
+     abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc
+     abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc
+     abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc abc
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cmdblank
+❯ case cmdblank!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cmdblank-ctrlo
+❯ case cmdblank!
+
+● Bash(echo a
+
+      echo b)
+  ⎿  a
+     b
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cmdlead
+❯ case cmdlead!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cmdlead-ctrlo
+❯ case cmdlead!
+
+● Bash(
+        echo a
+              echo b
+      )
+  ⎿  a
+     b
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cmdx
+❯ case cmdx!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cmdx-ctrlo
+❯ case cmdx!
+
+● Bash(echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx)
+  ⎿  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cr
+❯ case cr!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== cr-ctrlo
+❯ case cr!
+
+● Bash(printf 'ab\rc\r\nd\re\n')
+  ⎿  abc
+     de
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== crx
+❯ case crx!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== crx-ctrlo
+❯ case crx!
+
+● Bash(printf 'a\bb\r\r\nlong line\rxx\n')
+  ⎿  ab
+     long linexx
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== desc200
+❯ case desc200!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== desc200-ctrlo
+❯ case desc200!
+
+● Bash(true)
+  ⎿  (No output)
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== descnl
+❯ case descnl!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== descnl-ctrlo
+❯ case descnl!
+
+● Bash(true)
+  ⎿  (No output)
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== errtab
+❯ case errtab!
+
+  Ran 1 shell command · 1 failed
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== errtab-ctrlo
+❯ case errtab!
+
+● Bash(printf 'a\tb\n' >&2; exit 3)
+  ⎿  Error: Exit code 3
+     a       b
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== ones
+❯ case ones!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== ones-ctrlo
+❯ case ones!
+
+● Bash(printf 'a %.0s' $(seq 1 200))
+  ⎿  a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a
+     a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a
+     a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a
+     a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== tabs
+❯ case tabs!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== tabs-ctrlo
+❯ case tabs!
+
+● Bash(printf '\ta\tb\n12345678\tc\n')
+  ⎿          a       b
+     12345678        c
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== words
+❯ case words!
+
+  Ran 1 shell command
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== words-ctrlo
+❯ case words!
+
+● Bash(seq 1 300 | tr '\n' ' ')
+  ⎿  1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40
+     41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72 73 74 75 76
+     77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109
+     110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136
+     137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163
+     164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190
+     191 192 193 194 195 196 197 198 199 200 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217
+     218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244
+     245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271
+     272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298
+     299 300
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== all200
+      110 +row 110
+      111 +row 111
+      112 +row 112
+      113 +row 113
+      114 +row 114
+      115 +row 115
+      116 +row 116
+      117 +row 117
+      118 +row 118
+      119 +row 119
+      120 +row 120
+      121 +row 121
+      122 +row 122
+      123 +row 123
+      124 +row 124
+      125 +row 125
+      126 +row 126
+      127 +row 127
+      128 +row 128
+      129 +row 129
+      130 +row 130
+      131 +row 131
+      132 +row 132
+      133 +row 133
+      134 +row 134
+      135 +row 135
+      136 +row 136
+      137 +row 137
+      138 +row 138
+      139 +row 139
+      140 +row 140
+      141 +row 141
+      142 +row 142
+      143 +row 143
+      144 +row 144
+      145 +row 145
+      146 +row 146
+      147 +row 147
+      148 +row 148
+      149 +row 149
+===== all41
+❯ case all41!
+
+● Update(a.txt)
+  ⎿  Added 41 lines, removed 41 lines
+       1 -line 1
+       2 -line 2
+       3 -line 3
+       4 -line 4
+       5 -line 5
+       6 -line 6
+       7 -line 7
+       8 -line 8
+       9 -line 9
+      10 -line 10
+      11 -line 11
+      12 -line 12
+      13 -line 13
+      14 -line 14
+      15 -line 15
+      16 -line 16
+      17 -line 17
+      18 -line 18
+      19 -line 19
+      20 -line 20
+      21 -line 21
+      22 -line 22
+      23 -line 23
+      24 -line 24
+      25 -line 25
+      26 -line 26
+      27 -line 27
+      28 -line 28
+      29 -line 29
+      30 -line 30
+      31 -line 31
+      32 -line 32
+      33 -line 33
+      34 -line 34
+      35 -line 35
+      36 -line 36
+===== all700
+      610 +row 610
+      611 +row 611
+      612 +row 612
+      613 +row 613
+      614 +row 614
+      615 +row 615
+      616 +row 616
+      617 +row 617
+      618 +row 618
+      619 +row 619
+      620 +row 620
+      621 +row 621
+      622 +row 622
+      623 +row 623
+      624 +row 624
+      625 +row 625
+      626 +row 626
+      627 +row 627
+      628 +row 628
+      629 +row 629
+      630 +row 630
+      631 +row 631
+      632 +row 632
+      633 +row 633
+      634 +row 634
+      635 +row 635
+      636 +row 636
+      637 +row 637
+      638 +row 638
+      639 +row 639
+      640 +row 640
+      641 +row 641
+      642 +row 642
+      643 +row 643
+      644 +row 644
+      645 +row 645
+      646 +row 646
+      647 +row 647
+      648 +row 648
+      649 +row 649
+===== dupfail
+❯ case dupfail!
+
+● Update(dup.txt)
+  ⎿  Couldn't edit file
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== dupfail-ctrlo
+❯ case dupfail!
+
+● Update(<ws>/dup.txt)
+  ⎿  Error: Found 2 matches of the string to replace, but replace_all is false. To replace all occurrences, set
+     replace_all to true. To replace only one occurrence, please provide more context to uniquely identify the instance.
+     String: a
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== miss
+❯ case miss!
+
+● Update(nofile.txt)
+  ⎿  File not found
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== miss-ctrlo
+❯ case miss!
+
+● Update(<ws>/nofile.txt)
+  ⎿  Error: File does not exist. Note: your current working directory is
+     <ws>.
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== rda
+❯ case rda!
+
+  Read 1 file
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== rdb
+❯ case rdb!
+
+  Read 1 file
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== rdblank
+❯ case rdblank!
+
+  Read 1 file
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== rdblank-ctrlo
+❯ case rdblank!
+
+● Read(<ws>/blank.txt)
+  ⎿  Read 1 line
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== rdc
+❯ case rdc!
+
+  Read 1 file
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== rddup
+❯ case rddup!
+
+  Read 1 file
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== rddup-ctrlo
+❯ case rddup!
+
+● Read(<ws>/dup.txt)
+  ⎿  Read 2 lines
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== rdnonl
+❯ case rdnonl!
+
+  Read 1 file
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== rdnonl-ctrlo
+❯ case rdnonl!
+
+● Read(<ws>/nonl.txt)
+  ⎿  Read 2 lines
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== rdtab
+❯ case rdtab!
+
+  Read 1 file
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== same
+❯ case same!
+
+● Update(dup.txt)
+  ⎿  Couldn't edit file
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== same-ctrlo
+❯ case same!
+
+● Update(<ws>/dup.txt)
+  ⎿  Error: No changes to make: old_string and new_string are exactly the same.
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== unread
+❯ case unread!
+
+● Update(t60.txt)
+  ⎿  Couldn't edit file
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== unread-ctrlo
+❯ case unread!
+
+● Update(<ws>/t60.txt)
+  ⎿  Error: Found 60 matches of the string to replace, but replace_all is false. To replace all occurrences, set
+     replace_all to true. To replace only one occurrence, please provide more context to uniquely identify the instance.
+     String: x
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== w10
+❯ case w10!
+
+● Write(w10.txt)
+  ⎿  Wrote 10 lines to w10.txt
+       1 line 1
+       2 line 2
+       3 line 3
+       4 line 4
+       5 line 5
+       6 line 6
+       7 line 7
+       8 line 8
+       9 line 9
+      10 line 10
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== w11
+❯ case w11!
+
+● Write(w11.txt)
+  ⎿  Wrote 11 lines to w11.txt
+       1 line 1
+       2 line 2
+       3 line 3
+       4 line 4
+       5 line 5
+       6 line 6
+       7 line 7
+       8 line 8
+       9 line 9
+      10 line 10
+     … +1 line
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== wempty
+❯ case wempty!
+
+● Write(z.txt)
+  ⎿  Wrote 0 lines to z.txt
+      1 (No content)
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== wempty-ctrlo
+❯ case wempty!
+
+● Write(<ws>/z.txt)
+  ⎿  Wrote 0 lines to <ws>/z.txt
+      1 (No content)
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== wnl
+❯ case wnl!
+
+● Write(wnl.txt)
+  ⎿  Wrote 4 lines to wnl.txt
+      1
+      2
+      3 a
+      4
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== wover
+      11 -row 11
+      12 -row 12
+      13 -row 13
+      14 -row 14
+      15 -row 15
+      16 -row 16
+      17 -row 17
+      18 -row 18
+      19 -row 19
+      20 -row 20
+      21 -row 21
+      22 -row 22
+      23 -row 23
+      24 -row 24
+      25 -row 25
+      26 -row 26
+      27 -row 27
+      28 -row 28
+      29 -row 29
+      30 -row 30
+      31 -row 31
+      32 -row 32
+      33 -row 33
+      34 -row 34
+      35 -row 35
+      36 -row 36
+      37 -row 37
+      38 -row 38
+      39 -row 39
+      40 -row 40
+      41 -row 41
+       1 +new 1
+       2 +new 2
+       3 +new 3
+       4 +new 4
+       5 +new 5
+       6 +new 6
+       7 +new 7
+       8 +new 8
+       9 +new 9
+===== wover-ctrlo
+      10 -row 10
+      11 -row 11
+      12 -row 12
+      13 -row 13
+      14 -row 14
+      15 -row 15
+      16 -row 16
+      17 -row 17
+      18 -row 18
+      19 -row 19
+      20 -row 20
+      21 -row 21
+      22 -row 22
+      23 -row 23
+      24 -row 24
+      25 -row 25
+      26 -row 26
+      27 -row 27
+      28 -row 28
+      29 -row 29
+      30 -row 30
+      31 -row 31
+      32 -row 32
+      33 -row 33
+      34 -row 34
+      35 -row 35
+      36 -row 36
+      37 -row 37
+      38 -row 38
+      39 -row 39
+      40 -row 40
+      41 -row 41
+       1 +new 1
+       2 +new 2
+       3 +new 3
+       4 +new 4
+       5 +new 5
+       6 +new 6
+       7 +new 7
+       8 +new 8
+===== wsame
+❯ case wsame!
+
+● Write(a.txt)
+  ⎿
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+===== wsame-ctrlo
+❯ case wsame!
+
+● Write(<ws>/a.txt)
+  ⎿
+
+                                                                                               <clock> claude-opus-5-6
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>

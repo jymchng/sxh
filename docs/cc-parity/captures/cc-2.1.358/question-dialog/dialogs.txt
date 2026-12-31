@@ -1,0 +1,165 @@
+===== scrask2_keys kthree
+❯ case kthree!
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  H1   H2   Submit
+
+  │ One One One One One One One One One One One One One One One One One One One One One One One
+  │ One One One One One One One One One One One One One One One One One
+  ❯ 1. [ ] A
+           a
+    2. [ ] B
+           b
+    3. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel
+===== scrask2_keys kthree-5Enter
+❯ case kthree!
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  H1   H2   Submit
+
+  Two?
+  ❯ 1. C
+       c
+    2. D
+       d
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+===== scrask2_keys kthree2-0Tab
+❯ case kthree2!
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  H1   H2   Submit
+
+  Two?
+  ❯ 1. C
+       c
+    2. D
+       d
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+===== scrask2_w44 mthree
+❯ case mthree!
+
+────────────────────────────────────────────
+  Ask  H1   H2   Submit
+
+  │ One One One One One One One One One
+  │ One One One One One One One One One
+  │ One One One One One One One One One
+  │ One One One One One One One One One
+  │ One One One One
+  ❯ 1. [ ] A
+           a
+    2. [ ] B
+           b
+    3. [ ] Type something else
+       Next
+
+  space to toggle · esc to cancel
+===== scrask2_w44 nl
+❯ case nl!
+
+
+
+
+
+
+────────────────────────────────────────────
+  Ask · H
+
+  │ One
+  │ Two?
+  ❯ 1. A
+       first
+    2. B
+       second
+    3. Type something else
+
+  enter to select · esc to cancel
+===== scrask6_s1 s1
+❯ case s1!
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  H1   H2   Submit
+
+  One?
+  ❯ 1. A
+       first
+    2. B
+       second
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+===== scrask8_d1 d1-4Escape
+❯ case d1!
+
+● Declined to answer Claude's questions:
+  ⎿  · <verb>? (A / B)
+     · <verb>? (A / B)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                             ctrl+g to edit in Vim
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ a
+  b
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+===== scrask_q120 preview
+❯ case preview!
+  ⎿  Invalid tool parameters
+
+● ok.
+
+✻ <verb> for <elapsed> · done <clock>
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
