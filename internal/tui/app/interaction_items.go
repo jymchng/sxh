@@ -178,7 +178,10 @@ func questionCallAnswered(call, _ *state.Item, c transcript.RenderCtx) []string 
 	}
 	th, g := c.O.Theme, c.O.Glyphs
 	var ans struct {
-		Answers map[string]json.RawMessage `json:"answers"`
+		Answers     map[string]json.RawMessage `json:"answers"`
+		Annotations map[string]struct {
+			Notes string `json:"notes"`
+		} `json:"annotations"`
 	}
 	_ = json.Unmarshal(in.Answer, &ans)
 	out := []string{th.Render(theme.Subtle, g.Bullet) + " Answered sxh's questions:"}
@@ -192,6 +195,9 @@ func questionCallAnswered(call, _ *state.Item, c transcript.RenderCtx) []string 
 			continue
 		}
 		row := g.Sep + " " + q.Question + " " + g.Right + " " + answerValue(v)
+		if n := ans.Annotations[q.Question].Notes; n != "" {
+			row += " " + g.Sep + " note: " + n
+		}
 		// An answer of several lines (pasted) keeps them, each line
 		// under the first (Claude Code 2.1.349, live).
 		for _, line := range strings.Split(row, "\n") {

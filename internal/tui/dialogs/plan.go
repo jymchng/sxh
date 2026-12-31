@@ -33,6 +33,8 @@ type InteractionCancelIntent struct {
 	InteractionID string
 	Kind          string
 	Reason        string
+	// Draft is text typed in the dialog, for an empty prompt.
+	Draft string
 }
 
 // PlanEditIntent asks the app to open the plan file in $EDITOR (ctrl+g):

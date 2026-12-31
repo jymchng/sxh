@@ -367,3 +367,23 @@ for n, b, keys in K6:
     for i, key in enumerate(keys): s.key(key, f"{n}-{i:02d}{key}", settle=500)
     qs6[n] = s
 write("scrask6", "Questions: typing, ticks and the review page.", qs6)
+
+# ---- a note on an option, and what the call's row says then ----
+s = S("100x40", True)
+s.ask("nt1", call("AskUserQuestion", questions=[q("Which?", "H", A2)]), settle=1000)
+for i, key in enumerate(["h", "i", "Up", "Enter"]): s.key(key, f"nt1-{i}{key}", settle=700)
+s.ask("nt2", call("AskUserQuestion", questions=Q3k["s2"]), settle=1000)
+for i, key in enumerate(["h", "Up", "1", "2", "1"]): s.key(key, f"nt2-{i}{key}", settle=700)
+s.ask("nt3", call("AskUserQuestion", questions=Q3k["m3"]), settle=1000)
+for i, key in enumerate(["1", "Tab", "Enter"]): s.key(key, f"nt3-{i}{key}", settle=700)
+write("scrask7", "Questions: notes.", {"n": s})
+
+# ---- typed text after a decline ----
+qs8 = {}
+for n, b, keys in [("d1", "s2", ["a", "Up", "1", "b", "Escape"]), ("d2", "s2", ["a", "Up", "Right", "b", "Up", "Left", "Escape"]), ("d3", "ms", ["a", "Up", "3", "Tab", "b", "Escape"]),
+                   ("d4", "s2", ["a", "Enter", "Escape"]), ("d5", "s2", ["a", "b", "Up", "Down", "Escape"])]:
+    s = S("100x40", True)
+    s.ask(n, call("AskUserQuestion", questions=Q3k[b]), settle=1000)
+    for i, key in enumerate(keys): s.key(key, f"{n}-{i}{key}", settle=700)
+    qs8[n] = s
+write("scrask8", "Questions: typed text after a decline.", qs8)

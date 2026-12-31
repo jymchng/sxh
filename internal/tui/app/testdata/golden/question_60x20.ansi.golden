@@ -12,9 +12,9 @@
 
   Should I name the file gamma.txt or delta.txt?
   [38;5;153m❯[m [38;5;248m1. [m[38;5;153mgamma.txt[m
-  [38;5;248m     Use gamma.txt as the filename.[m
+       [38;5;248mUse gamma.txt as the filename.[m
     [38;5;248m2. [mdelta.txt
-  [38;5;248m     Use delta.txt as the filename.[m
+       [38;5;248mUse delta.txt as the filename.[m
     [38;5;248m3. [m[38;5;248mType something else[m
 
   [38;5;248m↑/↓ to navigate · enter to select · esc to cancel[m

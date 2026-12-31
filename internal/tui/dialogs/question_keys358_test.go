@@ -163,3 +163,18 @@ func TestQuestionNarrow358(t *testing.T) {
 		t.Errorf("text row at 60:\n%s", got)
 	}
 }
+
+// Esc puts what was typed back into the prompt, every question's text on
+// a line of its own (Claude Code 2.1.358, live, scrask8).
+func TestQuestionDeclineKeepsText358(t *testing.T) {
+	for keys, want := range map[string]string{"a up 1 b esc": "a\nb", "a enter esc": "a", "a up 1 b enter 2": "a\nb", "esc": ""} {
+		q, e := keysPane(t, "ss")
+		var last tea.Msg
+		for _, k := range strings.Fields(keys) {
+			last = act(t, e, q, key(k))
+		}
+		if c, ok := last.(InteractionCancelIntent); !ok || c.Draft != want {
+			t.Errorf("%s: %#v", keys, last)
+		}
+	}
+}

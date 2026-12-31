@@ -423,6 +423,10 @@ func init() {
 			return func(m *Model, msg tea.Msg) tea.Cmd {
 				d := msg.(dialogs.InteractionCancelIntent)
 				params := map[string]any{"interaction_id": d.InteractionID}
+				if d.Draft != "" && m.comp.Empty() {
+					m.comp.SetValue(d.Draft)
+					m.draftEditorHint(false)
+				}
 				if d.Reason != "" {
 					params["reason"] = d.Reason
 				}

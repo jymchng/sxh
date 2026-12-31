@@ -212,8 +212,8 @@ func TestQuestionOtherPasteAndEditor(t *testing.T) {
 
 func TestWrapTypedAndCaret(t *testing.T) {
 	rs := []rune("abc def")
-	rows := wrapTyped(rs, 4, false)
-	if len(rows) != 2 || string(rs[rows[0][0]:rows[0][1]]) != "abc" || string(rs[rows[1][0]:rows[1][1]]) != "def" {
+	rows := term.WrapRows(rs, 4)
+	if len(rows) != 2 || string(rs[rows[0][0]:rows[0][1]]) != "abc " || string(rs[rows[1][0]:rows[1][1]]) != "def" {
 		t.Fatalf("rows = %v", rows)
 	}
 	for c, want := range map[int][2]int{0: {0, 0}, 3: {0, 3}, 4: {1, 0}, 7: {1, 3}} {
@@ -222,7 +222,7 @@ func TestWrapTypedAndCaret(t *testing.T) {
 		}
 	}
 	long := []rune("abcdefgh")
-	if rows := wrapTyped(long, 3, false); len(rows) != 3 || rows[2] != [2]int{6, 8} {
+	if rows := term.WrapRows(long, 3); len(rows) != 3 || rows[2] != [2]int{6, 8} {
 		t.Fatalf("hard break rows = %v", rows)
 	}
 }

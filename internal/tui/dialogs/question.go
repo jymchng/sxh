@@ -86,6 +86,10 @@ type QuestionOptions struct {
 type QuestionPane struct {
 	// smallOff is the first option a low screen shows (optionLines).
 	smallOff int
+	// shown is the pane's height when last drawn whole, kept the rows it
+	// does not fall below, at the size keptAt (View).
+	shown, kept int
+	keptAt      [2]int
 	caretState
 	id     string
 	iid    string
@@ -302,6 +306,7 @@ func (p *QuestionPane) switchTab(d int) {
 	if t < 0 || t >= n {
 		return
 	}
+	p.leavePage()
 	p.tab = t
 	p.notice = ""
 	p.noting = false
@@ -318,6 +323,9 @@ func (p *QuestionPane) switchTab(d int) {
 		}
 	}
 }
+
+// leavePage keeps the pane's height for the next page.
+func (p *QuestionPane) leavePage() { p.kept = max(p.kept, p.shown) }
 
 // tabKey is Tab and → (d 1), Shift+Tab and ← (d -1) as Claude Code
 // 2.1.358 takes them (live, gen-oddscreen.py scrask3 and scrask6). In a
@@ -388,8 +396,26 @@ func (p *QuestionPane) cancel(env Env) tea.Cmd {
 	if p.disabled(env) {
 		return nil
 	}
+	return p.decline()
+}
+
+// draft is every text typed as an answer, in the questions' order, on
+// lines of their own.
+func (p *QuestionPane) draft() string {
+	var out []string
+	for i := range p.qs {
+		if strings.TrimSpace(p.other[i]) != "" && p.qs[i].Kind != "number" {
+			out = append(out, p.other[i])
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// decline closes the questions unanswered; the text typed so far goes
+// back to the prompt (Claude Code 2.1.358, live).
+func (p *QuestionPane) decline() tea.Cmd {
 	p.sent = true
-	return intent(InteractionCancelIntent{InteractionID: p.iid, Kind: state.KindQuestion, Reason: "user declined to answer"})
+	return intent(InteractionCancelIntent{InteractionID: p.iid, Kind: state.KindQuestion, Reason: "user declined to answer", Draft: p.draft()})
 }
 
 // HandleAction implements Dialog.
@@ -468,8 +494,7 @@ func (p *QuestionPane) accept(env Env) tea.Cmd {
 	p.notice = ""
 	if p.onReview() {
 		if p.subCur == 1 {
-			p.sent = true
-			return intent(InteractionCancelIntent{InteractionID: p.iid, Kind: state.KindQuestion, Reason: "user declined to answer"})
+			return p.decline()
 		}
 		// Claude Code 2.1.339 submits what was answered: a question
 		// left open reads "Not answered" and is skipped.
@@ -482,6 +507,7 @@ func (p *QuestionPane) accept(env Env) tea.Cmd {
 		// none, a question alone goes to the review page (2.1.358, live).
 		if !p.review() {
 			if !p.done[i] {
+				p.leavePage()
 				p.tab, p.subCur = len(p.qs), 0
 				return nil
 			}
@@ -1011,7 +1037,7 @@ func fitHint(hint string, room int) string {
 // (Claude Code 2.1.358, live).
 func (p *QuestionPane) questionRows(env Env, text string, w int) []string {
 	text = term.Sanitize(text, term.Prose)
-	if rows := term.Wrap(text, w); len(rows) == 1 {
+	if rows := term.WrapText(text, w); len(rows) == 1 {
 		return rows
 	}
 	return barRows(env, text, w)
@@ -1020,7 +1046,7 @@ func (p *QuestionPane) questionRows(env Env, text string, w int) []string {
 // barRows wraps text in w cells behind a dim `│`.
 func barRows(env Env, text string, w int) []string {
 	bar := env.Theme.Render(theme.Subtle, env.Glyphs.BoxV) + " "
-	rows := term.Wrap(text, max1(w-2))
+	rows := term.WrapText(text, max1(w-2))
 	for i, l := range rows {
 		rows[i] = bar + l
 	}
@@ -1068,19 +1094,19 @@ func (p *QuestionPane) header(env Env, w int) string {
 // questionMargin is the dialog's left margin (Claude Code 2.1.339).
 const questionMargin = 2
 
-// View implements Dialog. The review page takes the rows of the question
-// before it, the last ones blank, so that the pane does not jump (Claude
-// Code 2.1.358, live).
+// View implements Dialog. After a change of question the pane keeps the
+// rows it had, the last ones blank, so that its top does not move down
+// (Claude Code 2.1.358, live).
 func (p *QuestionPane) View(env Env, full, h int) []string {
 	lines := p.view(env, full, h)
-	if p.onReview() && len(p.qs) > 0 {
-		sub := p.smallOff
-		p.tab--
-		n := len(p.view(env, full, h))
-		p.tab, p.smallOff = len(p.qs), sub
-		for len(lines) < n {
-			lines = append(lines, "")
-		}
+	if at := [2]int{full, env.Rows}; p.keptAt != at {
+		p.keptAt, p.kept = at, 0
+	}
+	if h <= 0 || h > len(lines) { // not cut
+		p.shown = len(lines)
+	}
+	for len(lines) < p.kept && (h <= 0 || len(lines) < h) {
+		lines = append(lines, "")
 	}
 	return lines
 }
@@ -1124,7 +1150,7 @@ func (p *QuestionPane) view(env Env, full, h int) []string {
 			if ans == "" {
 				out = append(out, lead+th.Render(theme.Subtle, "Not answered"))
 			} else {
-				for k, al := range term.Wrap(ans, max1(w-lw-2)) {
+				for k, al := range term.WrapText(ans, max1(w-lw-2)) {
 					if k == 0 {
 						out = append(out, lead+al)
 					} else {
@@ -1159,7 +1185,7 @@ func (p *QuestionPane) view(env Env, full, h int) []string {
 		w = max1(w - questionMargin)
 		out = append(out, p.questionRows(env, q.Question, w)...)
 		if d := strings.TrimSpace(term.Sanitize(q.Description, term.Inline)); d != "" {
-			for _, l := range term.Wrap(d, w) {
+			for _, l := range term.WrapText(d, w) {
 				out = append(out, th.Render(theme.Subtle, l))
 			}
 		}
@@ -1186,8 +1212,8 @@ func (p *QuestionPane) view(env Env, full, h int) []string {
 			}
 			if d := strings.TrimSpace(term.Sanitize(o.Description, term.Inline)); d != "" {
 				described = true
-				for _, l := range term.WrapIndent(d, w, dpad, dpad) {
-					opts = append(opts, th.Render(theme.Subtle, l))
+				for _, l := range term.WrapText(d, max1(w-len(dpad))) {
+					opts = append(opts, dpad+th.Render(theme.Subtle, l))
 				}
 			}
 		}
@@ -1347,11 +1373,11 @@ func (p *QuestionPane) otherRowText(env Env, w int) (lines []string) {
 		}
 		return []string{lead + th.Render(theme.Subtle, string(ph))}
 	}
-	// The focused field wraps one cell earlier, for its caret, and keeps
-	// the spaces at a wrap (Claude Code 2.1.358, live at 44 columns).
-	rows := wrapTyped(rs, avail, false)
+	// The focused field wraps one cell earlier, for its caret (Claude
+	// Code 2.1.358, live at 44 columns).
+	rows := term.WrapRows(rs, avail)
 	if focused {
-		rows = wrapTyped(rs, max1(avail-1), true)
+		rows = term.WrapRows(rs, max1(avail-1))
 	}
 	c := max(0, min(p.ocur[i], len(rs)))
 	crow, ccol := caretAt(rs, rows, c)
@@ -1408,76 +1434,6 @@ func runeAtCol(rs []rune, col int) int {
 	return len(rs)
 }
 
-// wrapTyped wraps typed text into rows of at most cols cells as Claude
-// Code does (wrap-ansi's hard wrap): between words, a word longer than a
-// row inside it, from where it stands unless the next row saves one.
-// keep counts the spaces at a wrap, as the focused field does: a space
-// that finds its row full goes to the next one, where it is not drawn.
-func wrapTyped(rs []rune, cols int, keep bool) [][2]int {
-	var rows [][2]int
-	for from := 0; ; {
-		end := from
-		for end < len(rs) && rs[end] != '\n' {
-			end++
-		}
-		start, width, first := from, 0, true
-		flush := func(at int) {
-			a, b := start, at
-			if !first && a < b && rs[a] == ' ' {
-				a++
-			}
-			for !keep && b > a && rs[b-1] == ' ' {
-				b--
-			}
-			rows = append(rows, [2]int{a, b})
-			start, width, first = at, 0, false
-		}
-		for at := from; at < end; {
-			if rs[at] == ' ' {
-				if keep && width >= cols {
-					flush(at)
-				}
-				if !keep && width == 0 {
-					start = at + 1
-				} else {
-					width++
-				}
-				at++
-				continue
-			}
-			to, w := at, 0
-			for to < end && rs[to] != ' ' {
-				w += term.Width(string(rs[to]))
-				to++
-			}
-			switch {
-			case w > cols:
-				if width > 0 && (w-1)/cols < 1+max(w-(cols-width)-1, 0)/cols {
-					flush(at)
-				}
-				for ; at < to; at++ {
-					cw := term.Width(string(rs[at]))
-					if width > 0 && width+cw > cols {
-						flush(at)
-					}
-					width += cw
-				}
-			case width > 0 && width+w > cols:
-				flush(at)
-				width = w
-			default:
-				width += w
-			}
-			at = to
-		}
-		flush(end)
-		if end == len(rs) {
-			return rows
-		}
-		from = end + 1
-	}
-}
-
 // caretAt locates rune index c in rows: (row, display column).
 func caretAt(rs []rune, rows [][2]int, c int) (int, int) {
 	for k, r := range rows {
@@ -1507,7 +1463,7 @@ func (p *QuestionPane) rowBox(env Env, num, box, label string, focused bool, w i
 		marker = th.Render(theme.Suggestion, g.Prompt) + " "
 	}
 	indent := strings.Repeat(" ", 2+term.Width(num)+term.Width(box))
-	lines := term.Wrap(label, max1(w-term.Width(indent)))
+	lines := term.WrapText(label, max1(w-term.Width(indent)))
 	var out []string
 	for li, l := range lines {
 		switch {
