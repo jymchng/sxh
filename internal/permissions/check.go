@@ -367,7 +367,12 @@ func promptDetail(approvalID string, q Query, v Verdict, rs RuleSet, about *tool
 	}
 	reason := v.Reason
 	if isShellTool(q.Effects) && genericReason(reason) {
-		if act := findAction(q.Resource); act != "" {
+		if u := uncheckedReason(q); u.text != "" {
+			// Claude Code 2.1.358 (live, prompt screens): unchecked.go.
+			if reason = u.text; u.ask != "" {
+				reason = u.ask
+			}
+		} else if act := findAction(q.Resource); act != "" {
 			// Claude Code 2.1.358 (live, prompt screen).
 			reason = findActionText(act)
 		} else if r := braceReason(q.Resource); r != "" {
@@ -462,7 +467,49 @@ var leadAssignRe = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)=(\S*)$`)
 //     $1 … $9 read "A variable in this command can't be checked before
 //     it runs".
 func variableReason(cmd string) string {
-	known := map[string]bool{"HOME": true}
+	known, tilde := knownVariables(cmd)
+	if tilde != "" {
+		return tilde
+	}
+	single := false
+	rs := []rune(cmd)
+	for i := 0; i < len(rs); i++ {
+		switch c := rs[i]; {
+		case c == '\\' && !single:
+			i++
+		case c == '\'':
+			single = !single
+		case c == '$' && !single && i+1 < len(rs):
+			n := rs[i+1]
+			switch {
+			case n == '{':
+				return braceVariableReason
+			case n >= '0' && n <= '9', strings.ContainsRune("?#!$@*-", n):
+				// $# and $! too, a rule on echo or not (2.1.354, live:
+				// docs/cc-parity/captures/cc-2.1.354/quoted-dollar).
+				// $? too (Claude Code 2.1.351 -p, live: `echo rc=$?`
+				// refused with these words, sandbox run sbx10/status).
+				return VariableReason
+			case n == '_' || (n >= 'a' && n <= 'z') || (n >= 'A' && n <= 'Z'):
+				j := i + 1
+				for j < len(rs) && (rs[j] == '_' || rs[j] >= 'a' && rs[j] <= 'z' || rs[j] >= 'A' && rs[j] <= 'Z' || rs[j] >= '0' && rs[j] <= '9') {
+					j++
+				}
+				if !known[string(rs[i+1:j])] {
+					return VariableReason
+				}
+				i = j - 1
+			}
+		}
+	}
+	return ""
+}
+
+// knownVariables are the variables whose value the text of cmd tells
+// (HOME, and those its leading assignments set), or the reason of an
+// assignment that starts with "~".
+func knownVariables(cmd string) (known map[string]bool, tilde string) {
+	known = map[string]bool{"HOME": true}
 	knownValue := func(v string) bool {
 		if strings.ContainsAny(v, "`'\"\\(){}") {
 			return false
@@ -501,7 +548,7 @@ func variableReason(cmd string) string {
 				break
 			}
 			if strings.HasPrefix(m[2], "~") {
-				return tildeAssignReason
+				return known, tildeAssignReason
 			}
 			if !knownValue(m[2]) {
 				ok = false
@@ -516,38 +563,7 @@ func variableReason(cmd string) string {
 		}
 		rest = after
 	}
-	single := false
-	rs := []rune(cmd)
-	for i := 0; i < len(rs); i++ {
-		switch c := rs[i]; {
-		case c == '\\' && !single:
-			i++
-		case c == '\'':
-			single = !single
-		case c == '$' && !single && i+1 < len(rs):
-			n := rs[i+1]
-			switch {
-			case n == '{':
-				return braceVariableReason
-			case n >= '0' && n <= '9', strings.ContainsRune("?#!$@*-", n):
-				// $# and $! too, a rule on echo or not (2.1.354, live:
-				// docs/cc-parity/captures/cc-2.1.354/quoted-dollar).
-				// $? too (Claude Code 2.1.351 -p, live: `echo rc=$?`
-				// refused with these words, sandbox run sbx10/status).
-				return VariableReason
-			case n == '_' || (n >= 'a' && n <= 'z') || (n >= 'A' && n <= 'Z'):
-				j := i + 1
-				for j < len(rs) && (rs[j] == '_' || rs[j] >= 'a' && rs[j] <= 'z' || rs[j] >= 'A' && rs[j] <= 'Z' || rs[j] >= '0' && rs[j] <= '9') {
-					j++
-				}
-				if !known[string(rs[i+1:j])] {
-					return VariableReason
-				}
-				i = j - 1
-			}
-		}
-	}
-	return ""
+	return known, ""
 }
 
 // cutCommand splits off the first command of a list at a top-level &&

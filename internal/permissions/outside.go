@@ -213,6 +213,8 @@ type shellPath struct {
 	// disk (followPath). Unsettled: that could not be told.
 	Given, Real string
 	Unsettled   bool
+	// Word is the word as written, without its quotes.
+	Word string
 	// Glob: the word holds a wildcard, Path is the folder it expands in.
 	Glob bool
 	// LinkItself: the only operand of an rm is a symbolic link, named
@@ -333,7 +335,7 @@ func shellPaths(cmd, home, cwd string) []shellPath {
 		}
 		sp.Pwd = strings.Contains(word, "$PWD") || strings.Contains(word, "${PWD}")
 		expanded := expandVars(word, vars)
-		sp.Var = expanded != word
+		sp.Var, sp.Word = expanded != word, expanded
 		a, ok := shellHome(expanded, home)
 		if !ok {
 			sp.Path = a

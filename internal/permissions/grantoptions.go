@@ -349,6 +349,14 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 		// offered.
 		once = true
 	}
+	var why unchecked
+	if shell {
+		// No rule describes a command that cannot be read (Claude Code
+		// 2.1.358, live: unchecked.go).
+		if why = uncheckedReason(q); why.text != "" && !why.ruled {
+			once = true
+		}
+	}
 	if folder, home := settingsFolderOf(q); folder != "" && floor != "" && criticalFloor(q) == "" {
 		once = true
 		// Claude Code: "Yes, and allow Claude to edit files in this
@@ -364,6 +372,10 @@ func GrantOptionsWith(q Query, rs RuleSet) []GrantOption {
 		switch {
 		case outsidePath(q):
 			out = append(out, outsideGrantOptions(q)...)
+		case shell && why.command != "":
+			// `mkdir "d/$(echo x)"`: a rule for the command.
+			out = append(out, GrantOption{Scope: ScopeLocal, SettingsRules: []string{q.Tool + "(" + why.command + " *)"},
+				Label: "Yes, and don’t ask again for: " + why.command + " *"})
 		case shell:
 			if o := shellGrantOption(q, rs); o != nil {
 				if cmd := strings.TrimSpace(q.Resource); q.PrintMode && o.AddDir != "" && o.Scope == ScopeSession && o.Rule == nil && cmd != "" {
@@ -477,7 +489,7 @@ func readSettingsRule(dir string) string {
 // shellGrantOption is the answer of a shell prompt that changes what is
 // asked later (nil when there is none).
 func shellGrantOption(q Query, rs RuleSet) *GrantOption {
-	cmd := strings.TrimSpace(q.Resource)
+	cmd := plainList(strings.TrimSpace(q.Resource))
 	if cmd == "" {
 		return nil
 	}

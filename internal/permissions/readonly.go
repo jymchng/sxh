@@ -509,54 +509,6 @@ func readOnlyGit(args []string) bool {
 	return false
 }
 
-// ghReadOnly are Claude Code's GH_READ_ONLY_COMMANDS.
-var ghReadOnly = map[string]map[string]bool{
-	"pr":       {"view": true, "list": true, "diff": true, "checks": true, "status": true},
-	"issue":    {"view": true, "list": true, "status": true},
-	"run":      {"view": true, "list": true},
-	"workflow": {"view": true, "list": true},
-	"repo":     {"view": true},
-	"release":  {"view": true, "list": true},
-	"auth":     {"status": true},
-}
-
-func readOnlyGh(args []string) bool {
-	if len(args) == 0 {
-		return false
-	}
-	if anyArg(args, func(a string) bool { return a == "--web" || a == "-w" }) {
-		return false
-	}
-	if args[0] == "api" {
-		// GET only: a method other than GET, or a field or body (which
-		// makes gh send a POST), is not read-only.
-		for i := 1; i < len(args); i++ {
-			a := args[i]
-			switch {
-			case a == "-X" || a == "--method":
-				if i+1 >= len(args) || !strings.EqualFold(args[i+1], "GET") {
-					return false
-				}
-				i++
-			case strings.HasPrefix(a, "--method="):
-				if !strings.EqualFold(strings.TrimPrefix(a, "--method="), "GET") {
-					return false
-				}
-			case strings.HasPrefix(a, "-X") && len(a) > 2:
-				if !strings.EqualFold(a[2:], "GET") {
-					return false
-				}
-			case oneOf(a, "-f", "-F", "--field", "--raw-field", "--input") ||
-				hasPrefixAny(a, "--field=", "--raw-field=", "--input="):
-				return false
-			}
-		}
-		return len(args) > 1
-	}
-	subs, ok := ghReadOnly[args[0]]
-	return ok && len(args) > 1 && subs[args[1]]
-}
-
 // dockerReadOnly are Claude Code's DOCKER_READ_ONLY_COMMANDS.
 var dockerReadOnly = map[string]bool{"ps": true, "images": true, "logs": true, "inspect": true}
 
@@ -590,8 +542,6 @@ func readOnlySegment(argv []string) bool {
 	switch name {
 	case "git":
 		return readOnlyGit(args)
-	case "gh":
-		return readOnlyGh(args)
 	case "docker":
 		return len(args) > 0 && dockerReadOnly[args[0]]
 	}
@@ -615,7 +565,24 @@ func readOnlySegment(argv []string) bool {
 // commands with cd and git require permission checks for enhanced
 // security"). The paths it names are checked by the caller.
 func ReadOnlyShellCommand(cmd string) bool {
-	return readOnlyParse(cmd, parseShell(cmd))
+	if plainReadOnly(cmd) {
+		return true
+	}
+	flat := flatShell(cmd)
+	return flat != "" && flat != cmd && plainReadOnly(flat) && !quotedDollar(parseShell(flat))
+}
+
+// plainReadOnly is ReadOnlyShellCommand of a list of simple commands
+// that Claude Code can read (unchecked.go).
+func plainReadOnly(cmd string) bool {
+	if !readOnlyParse(cmd, parseShell(cmd)) {
+		return false
+	}
+	if withoutUnreadable {
+		return true
+	}
+	r := readShell(cmd)
+	return r.reason(cmd).text == "" && !r.userTilde() && !r.wrapped()
 }
 
 // readOnlyParse is ReadOnlyShellCommand of a command already read.
@@ -693,6 +660,21 @@ const readOnlyReason = tools.ReadOnlyAllowReason
 // indicators, and not under a daemon configuration that denies by
 // default (sxh's own stricter policy).
 func readOnlyShellCall(q Query, rs RuleSet, floor string) bool {
+	if !isShellTool(q.Effects) {
+		return false
+	}
+	if uncheckedReason(q).text != "" {
+		return false
+	}
+	if !plainReadOnly(q.Resource) {
+		// An if, a loop, a substitution in quotes: its commands as a
+		// list. The rules and the paths are asked about both.
+		flat := flatShell(q.Resource)
+		if flat == "" || flat == q.Resource || q.HostPrompts || !runsUnasked(q, rs, floor) {
+			return false
+		}
+		q.Resource = flat
+	}
 	p := parseShell(q.Resource)
 	return ReadOnlyShellCommand(q.Resource) && !quotedDollar(p) && !(q.HostPrompts && p.Opaque && !ruledWithoutVars(q, rs)) && runsUnasked(q, rs, floor)
 }

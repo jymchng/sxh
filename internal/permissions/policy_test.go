@@ -36,15 +36,15 @@ func TestReadOnlyShellCommand(t *testing.T) {
 		"git remote -v", "git tag -l", "git stash list",
 		"git config --get user.name", "git rev-parse HEAD",
 		"cat a 2>/dev/null", "ls > /dev/null 2>&1", "ls 2>&1 | head",
-		"cd src && ls", "timeout 5 ls", "nohup cat a", "wc -l < a.txt",
+		"cd src && ls", "timeout 5 ls", "wc -l < a.txt",
 		"echo hello", "sort a.txt | uniq -c", "tail -n 20 'my file.log'", "ls; pwd",
 		"git branch --sort=-committerdate", "stat a\\ b",
 		// Claude Code 2.1.339's lists: flag-checked commands, the exact
-		// forms, gh and docker read-only subcommands, sed printing.
+		// forms, docker read-only subcommands, sed printing.
 		"grep -rn --include=*.go -A3 foo .", "grep --color=auto -e x f", "rg -i -g '*.go' foo",
 		"sort -k 2 -t , -nr a.csv", "uniq -c", "jq -r --arg k v '.a' f.json", "sed -n '1,10p' f",
 		"sed 's/a/b/g' f", "date +%Y", "date", "hostname", "which go", "base64 -d f", "ps aux",
-		"tree -L 2", "git ls-remote origin", "git worktree list", "gh pr view 1", "gh api repos/o/r",
+		"tree -L 2", "git ls-remote origin", "git worktree list",
 		"docker ps -a", "node --version", "ip addr", "pwd", "echo parity-model", "cal", "seq 1 3",
 		"sha256sum a", "file -b a", "printf '%s' x", "test -f a", "find . -name x -print",
 		// Claude Code 2.1.351 (live, -p, sandbox run sbx10/var): echo of
@@ -57,6 +57,8 @@ func TestReadOnlyShellCommand(t *testing.T) {
 		}
 	}
 	writers := []string{
+		// Claude Code 2.1.358 asks about these (live, -p).
+		"nohup cat a", "time ls", "nice ls", "gh pr view 1", "gh api repos/o/r",
 		"", "rm a", "touch a", "ls > out.txt", "ls >> out.txt", "cat a | tee b",
 		"echo hi > a", "ls &> log", "ls >& log", "cat a | sh", "cat a | xargs rm",
 		"find . -delete", "find . -exec rm {} \\;", "sort -o a b", "sort --output=a b",

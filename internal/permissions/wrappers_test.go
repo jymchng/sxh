@@ -55,12 +55,12 @@ func TestStripWrappersAsClaudeCode(t *testing.T) {
 // TestWrappedCommandsMatchRules: a deny rule on the wrapped command still
 // applies, and a read-only command behind a wrapper needs no prompt.
 func TestWrappedCommandsMatchRules(t *testing.T) {
-	for _, cmd := range []string{"stdbuf -oL cat a", "command ls", "builtin pwd", "noglob ls", "find . -name x | xargs cat"} {
+	for _, cmd := range []string{"timeout 5 cat a", "command ls", "builtin pwd", "noglob ls", "find . -name x | xargs cat"} {
 		if !ReadOnlyShellCommand(cmd) {
 			t.Errorf("%q should be read-only", cmd)
 		}
 	}
-	for _, cmd := range []string{"find . | xargs rm", "stdbuf -oL rm a", "command rm a"} {
+	for _, cmd := range []string{"find . | xargs rm", "stdbuf -oL rm a", "command rm a", "stdbuf -oL cat a"} {
 		if ReadOnlyShellCommand(cmd) {
 			t.Errorf("%q must not be read-only", cmd)
 		}

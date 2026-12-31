@@ -175,6 +175,9 @@ func askMessage(q Query, v Verdict) string {
 				return why
 			}
 		} else if isShellTool(q.Effects) {
+			if u := uncheckedReason(q); u.text != "" {
+				return u.text // Claude Code 2.1.358 (unchecked.go)
+			}
 			// A variable the command expands comes first (Claude Code
 			// 2.1.351 -p, live: `touch /var/tmp/x; echo rc=$?` and
 			// `echo rc=$?` are refused with "A variable in this command
@@ -292,6 +295,17 @@ func operationsReason(cmd string, all bool) string {
 		return approvalText
 	}
 	parts := operations(cmd)
+	if r := readShell(cmd); r.why == "" && (r.control || len(r.cmds) > 0 && r.cmds[0].inner) {
+		// The commands of an if, a loop and a substitution, by name
+		// (2.1.358 -p, live: `while read l; do ls; done` names "read l,
+		// ls", `ls "a b/$(x)"` names "x, ls "a b/$(x)"").
+		parts = nil
+		for _, c := range r.cmds {
+			if ops := operations(r.text(c)); len(c.words) > 0 && len(ops) > 0 {
+				parts = append(parts, strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(r.text(c)), ";")))
+			}
+		}
+	}
 	if len(parts) < 2 {
 		return approvalText
 	}
