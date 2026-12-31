@@ -71,7 +71,7 @@ func newMDRenderer(w int, th *theme.Theme, g *term.GlyphSet, o mdOpts) *mdRender
 // mdSyntax is what a text must hold for its Markdown to be read. Without
 // any of it the text is drawn as written: four spaces in front stay and
 // `\.` keeps its backslash (Claude Code 2.1.358, live).
-var mdSyntax = regexp.MustCompile("[#*`|\\[>\\-_~<]|\n\n|(?:^|\n) {0,3}(?:\\d{1,9}[.)]|\\+)[ \\t]|\n {0,3}=+ *(?:\n|$)|https?://|www\\.")
+var mdSyntax = regexp.MustCompile("[#*`|\\[>\\-_~<]|\n\n|(?:^|\n) {0,3}(?:\\d{1,9}[.)]|\\+)[ \\t]|\n {0,3}=+ *(?:\n|$)|https?://|www\\.|&nbsp;|&#160;")
 
 func needsMarkdown(s string) bool { return mdSyntax.MatchString(s) }
 

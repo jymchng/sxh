@@ -1748,3 +1748,9 @@ are:
   Claude Code 2.1.358 keeps the skill under its folder's name (live,
   case sk16; knowledge/07, "Fourth round"). sxh keeps the refusal: a
   name that reads as another one is not to be passed over in silence.
+
+- **Links in an answer are hyperlinks only to http, https, mailto and
+  file addresses** (OWN-139, 2026-12-31). Claude Code 2.1.358 makes one
+  for any target the model writes, `javascript:` and relative paths
+  included. sxh draws those labels in the same style without a hyperlink:
+  a click must not start something the text does not show.

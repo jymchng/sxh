@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.135 — 2026-12-31 — answers laid out as in Claude Code 2.1.358
+
+- **Markdown in answers is read and laid out as Claude Code does it**, checked against 480 recorded samples: blank rows only where the text has them, lists without extra gaps, code and tables in list items at the left edge, tables in quotes as aligned text.
+- `~~text~~`, reference links, footnotes and entities such as `&amp;` are shown as written. Images show their text and address.
+- Links are no longer underlined. A link whose text is its own address is shown once.
+- Control characters in an answer are dropped instead of shown as `^G`.
+- The output of local commands uses the same layout.
+
 ## v0.1.134 — 2026-12-30 — clearer refusals of dangerous removals
 
 - When sxh stops an `rm` of the project, your home folder or a top-level folder, it names the folder and says why, in Claude Code 2.1.358's words.

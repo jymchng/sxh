@@ -82,6 +82,10 @@ SN.update({
  "w_c1": "```Go\nx := 1\n```\n\n```go {.n}\nx := 1\n```\n\n```js,foo\nlet a\n```\n\n```  python  \ndef f(): pass\n```\n\n```TypeScript\nlet a = 1\n```\n\n```c++\nint a;\n```\n\n```golang\nvar x int\n```\n\n```text\nplain\n```\n\n```console\n$ ls\n```",
  "w_q1": "> " + "word " * 19 + "x", "w_q2": "> " + "word " * 20, "w_q3": "word " * 60, "w_q4": "- " + "word " * 60, "w_q5": "> " + "word " * 60, "w_q6": "word " * 60 + "**b**", "w_q7": "> " + "abcd efg " * 30,
 })
+SN.update({
+ "n_1": "a&nbsp;b", "n_2": "a&nbsp;b **c&nbsp;d** `e&nbsp;f` &NBSP; &#160; &nbsp c &ensp; &zwnj; &shy; &thinsp; &emsp;|", "n_3": "```\na&nbsp;b\n```\n\nx",
+ "n_4": "|a&nbsp;b|c|\n|-|-|\n|&nbsp;|d&nbsp;&nbsp;e|", "n_5": "# h&nbsp;h\n\n> q&nbsp;q\n\n- &nbsp;i\n\n[l&nbsp;l](http://a.b/&nbsp;c)", "n_6": "<div>&nbsp;x</div>\n\n&nbsp;\n\n&nbsp;&nbsp;y", "n_7": "a&amp;nbsp;b \\&nbsp;c",
+})
 for n in ("l_1", "l_2", "l_3", "l_4", "l_5", "l_6", "lnk", "img", "auto", "issue", "tfmt", "t_qp", "f_url", "wraplink"):
     SN["osc_" + n] = SN[n]
 

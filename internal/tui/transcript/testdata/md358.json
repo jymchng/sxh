@@ -3250,6 +3250,64 @@
   ],
   "src": "<div>\nx\n</div>\n<div>\nx\n</div>\n\nend"
  },
+ "n_1": {
+  "rows": [
+   "● a b"
+  ],
+  "src": "a&nbsp;b"
+ },
+ "n_2": {
+  "rows": [
+   "● a b c d e&nbsp;f &NBSP;   &nbsp c &ensp; &zwnj; &shy; &thinsp; &emsp;|"
+  ],
+  "src": "a&nbsp;b **c&nbsp;d** `e&nbsp;f` &NBSP; &#160; &nbsp c &ensp; &zwnj; &shy; &thinsp; &emsp;|"
+ },
+ "n_3": {
+  "rows": [
+   "● a&nbsp;b",
+   "",
+   "  x"
+  ],
+  "src": "```\na&nbsp;b\n```\n\nx"
+ },
+ "n_4": {
+  "rows": [
+   "● ┌─────┬──────┐",
+   "  │ a b │  c   │",
+   "  ├─────┼──────┤",
+   "  │     │ d  e │",
+   "  └─────┴──────┘"
+  ],
+  "src": "|a&nbsp;b|c|\n|-|-|\n|&nbsp;|d&nbsp;&nbsp;e|"
+ },
+ "n_5": {
+  "rows": [
+   "● h h",
+   "",
+   "  ▎ q q",
+   "",
+   "  -  i",
+   "",
+   "  l&nbsp;l (http://a.b/&nbsp;c)"
+  ],
+  "src": "# h&nbsp;h\n\n> q&nbsp;q\n\n- &nbsp;i\n\n[l&nbsp;l](http://a.b/&nbsp;c)"
+ },
+ "n_6": {
+  "rows": [
+   "● <div>&nbsp;x</div>",
+   "",
+   "",
+   "",
+   "    y"
+  ],
+  "src": "<div>&nbsp;x</div>\n\n&nbsp;\n\n&nbsp;&nbsp;y"
+ },
+ "n_7": {
+  "rows": [
+   "● a&amp;nbsp;b &nbsp;c"
+  ],
+  "src": "a&amp;nbsp;b \\&nbsp;c"
+ },
  "nbsp": {
   "rows": [
    "●  lead",

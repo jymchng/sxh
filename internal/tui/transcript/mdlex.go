@@ -958,6 +958,11 @@ var (
 	mdURL  = regexp.MustCompile(`^(?:(?:ftp|https?)://|www\.)(?:[a-zA-Z0-9\-]+\.?)+[^\s<]*`)
 )
 
+// nbspEntity: the only entities drawn as what they stand for, in running
+// text (not in code, HTML or a link's label); every other one is text
+// (Claude Code 2.1.358, live).
+var nbspEntity = strings.NewReplacer("&nbsp;", " ", "&#160;", " ")
+
 func isASCIIPunct(c byte) bool {
 	return c > ' ' && c < 0x7f && !(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z')
 }
@@ -1082,7 +1087,11 @@ func (x *inlineLexer) lex(s string, inside bool, depth int) []mdInline {
 			}
 		}
 		n := textRun(rest)
-		text(rest[:n])
+		if inside {
+			text(rest[:n])
+		} else {
+			text(nbspEntity.Replace(rest[:n]))
+		}
 		if r, _ := utf8.DecodeLastRuneInString(rest[:n]); r != '_' {
 			prev = r
 		} else {
