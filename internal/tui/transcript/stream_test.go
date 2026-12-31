@@ -170,7 +170,7 @@ func TestStreamRendersOnlyTheOpenBlock(t *testing.T) {
 // unfinished last row as renderStream does.
 func streamWhole(text string, c RenderCtx) []string {
 	md := bulletMD(text, c)
-	if !strings.HasSuffix(text, "\n") {
+	if unfinished(text) {
 		md = trimBlankTail(md)
 		if len(md) > 0 {
 			md = trimBlankTail(md[:len(md)-1])
@@ -249,20 +249,16 @@ var unitDocs = map[string]string{
 	"fences":      "Before\n```python\nprint(1)\n\n\n```\n```\n```\nText\n~~~\nx\n\n~~~~\n~~~\n``` ```\nstill code\n   ```   \nafter\n```js\nlet a = 1;\n\n",
 	"fence-start": "```\n\nleading blank\n```\n\n```\n\n\n",
 	"refs":        "- see [x][r]\n- [r]: https://example.com\n- after\n",
-	// A definition after a split point: the regions render apart, so
-	// only the comparison with the open region rendered whole holds.
-	"mix-refs":   "- see [x][r]\n- more\n\n[r]: https://example.com\n- after\n",
-	"html-list":  "<div>\n- not\n- a list\n</div>\n\n- a list\n- here\n",
-	"table-list": "| a | b |\n|---|---|\n| 1 | 2 |\n- after table\n- two\n",
-	"long-code":  "Here is the file:\n\n```go\n" + strings.Repeat("func f(a, b int) int { return a*2 + b }\n\n", 40) + "```\nAfter.\n",
-	"tabs":       "- a\tb\n-\tc\n\t- d\n```\n\tindented\n```\n",
+	"mix-refs":    "- see [x][r]\n- more\n\n[r]: https://example.com\n- after\n",
+	"html-list":   "<div>\n- not\n- a list\n</div>\n\n- a list\n- here\n",
+	"table-list":  "| a | b |\n|---|---|\n| 1 | 2 |\n- after table\n- two\n",
+	"long-code":   "Here is the file:\n\n```go\n" + strings.Repeat("func f(a, b int) int { return a*2 + b }\n\n", 40) + "```\nAfter.\n",
+	"tabs":        "- a\tb\n-\tc\n\t- d\n```\n\tindented\n```\n",
 }
 
 // TestStreamUnitsMatchWholeRender: after every delta of every unit
-// document (and of random mixes of their parts) the stream rendered in
-// units equals the stream with its open region rendered whole (the
-// rendering before PERF-TUI-16), and for the unit documents the whole
-// text rendered at once, at several widths, with and without links.
+// document (and of random mixes of their parts) the stream equals the
+// whole text rendered at once, at several widths, with and without links.
 func TestStreamUnitsMatchWholeRender(t *testing.T) {
 	r := rand.New(rand.NewSource(16))
 	var names []string
@@ -307,23 +303,17 @@ func TestStreamUnitsMatchWholeRender(t *testing.T) {
 			m.s = s
 			c := streamCtx(m, s, w, w == 47)
 			text := ""
-			var ref *streamCache
 			for i, d := range cuts(doc, r, 7) {
 				text += d
 				st := &state.Stream{TurnID: "T1", Text: text}
 				got := m.renderStream(st, c)
-				want := wholeOpenStream(&ref, st, c)
-				if strings.Join(got, "\n") != strings.Join(want, "\n") {
-					t.Fatalf("%s w=%d delta %d (%q): incremental render differs\n--- open region rendered whole\n%s\n--- in units\n%s",
-						name, w, i, text, strings.Join(want, "\n"), strings.Join(got, "\n"))
+				want := []string(nil)
+				if strings.TrimSpace(text) != "" {
+					want = streamWhole(text, c)
 				}
-				if !strings.Contains(name, "mix") && strings.TrimSpace(text) != "" {
-					// These documents have no split point that renders
-					// apart differently: the units are also the whole.
-					if whole := streamWhole(text, c); strings.Join(got, "\n") != strings.Join(whole, "\n") {
-						t.Fatalf("%s w=%d delta %d (%q): differs from the whole render\n--- whole\n%s\n--- in units\n%s",
-							name, w, i, text, strings.Join(whole, "\n"), strings.Join(got, "\n"))
-					}
+				if strings.Join(got, "\n") != strings.Join(want, "\n") {
+					t.Fatalf("%s w=%d delta %d (%q): incremental render differs\n--- whole\n%s\n--- incremental\n%s",
+						name, w, i, text, strings.Join(want, "\n"), strings.Join(got, "\n"))
 				}
 			}
 		}
@@ -348,41 +338,12 @@ func TestStreamUnitsRenderOnlyTheOpenPart(t *testing.T) {
 			text += d
 			_ = m.renderStream(&state.Stream{TurnID: "T1", Text: text}, c)
 		}
-		oc := m.stream.open
-		if oc == nil || oc.off {
-			t.Fatalf("%s: the open region is rendered whole", name)
+		open := len(text) - m.stream.closed
+		if f := m.stream.fence; f != nil {
+			open = len(text) - f.pos
 		}
-		if n := len(text) - max(oc.ustart, oc.lopen); oc.unit == unitList && n > 200 || oc.unit == unitPlain && len(text)-oc.ustart > 200 {
-			t.Fatalf("%s: %d bytes are parsed per delta (unit %d)", name, n, oc.unit)
+		if open > 200 {
+			t.Fatalf("%s: %d bytes are parsed per delta", name, open)
 		}
 	}
-}
-
-// wholeOpenStream is renderStream with the open region rendered whole on
-// every delta (before PERF-TUI-16), its closed regions kept in *ref.
-func wholeOpenStream(ref **streamCache, st *state.Stream, c RenderCtx) []string {
-	raw := st.Text
-	if strings.TrimSpace(raw) == "" {
-		return nil
-	}
-	sc := *ref
-	if sc == nil || !strings.HasPrefix(raw, sc.seen) {
-		sc = &streamCache{turnID: st.TurnID, key: streamKeyOf(c)}
-		*ref = sc
-	}
-	sc.scan(raw)
-	if sc.split > sc.closed {
-		if md := bulletMD(raw[sc.closed:sc.split], c); len(md) > 0 {
-			if len(sc.lines) > 0 {
-				md = append([]sline{{}}, md...)
-			}
-			sc.lines = append(sc.lines, bulletLines(md, len(sc.lines) == 0, c)...)
-		}
-		sc.closed = sc.split
-	}
-	out := append(append([]string(nil), sc.lines...), wholeOpen(raw[sc.closed:], c, !strings.HasSuffix(raw, "\n"), len(sc.lines) == 0)...)
-	if len(out) == 0 {
-		return []string{c.O.Theme.Render(theme.TextStrong, c.O.Glyphs.Bullet)}
-	}
-	return out
 }

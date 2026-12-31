@@ -571,7 +571,7 @@ func renderReasoning(it *state.Item, c RenderCtx) []string {
 // without text draws nothing.
 func thinkingRows(text string, c RenderCtx) []string {
 	th, g := c.O.Theme, c.O.Glyphs
-	txt := strings.TrimSpace(term.Sanitize(text, term.Prose))
+	txt := strings.TrimSpace(term.Sanitize(text, term.Markdown))
 	if txt == "" {
 		return nil
 	}

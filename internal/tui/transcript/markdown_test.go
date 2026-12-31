@@ -3,6 +3,7 @@ package transcript
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/sxh-io/sxh/internal/tui/term"
@@ -10,7 +11,7 @@ import (
 )
 
 func md(src string, w int) []string {
-	return renderLines(renderMarkdown(term.Sanitize(src, term.Prose), w, theme.Default(), term.Unicode, mdOpts{links: true}), theme.Spec{})
+	return renderLines(renderMarkdown(term.Sanitize(src, term.Markdown), w, theme.Default(), term.Unicode, mdOpts{links: true}), theme.Spec{})
 }
 
 func mdPlain(src string, w int) string { return strings.Join(strip(md(src, w)), "\n") }
@@ -18,8 +19,8 @@ func mdPlain(src string, w int) string { return strings.Join(strip(md(src, w)), 
 func TestMarkdownInlineStyles(t *testing.T) {
 	out := strings.Join(md("**b** *i* ***bi*** ~~s~~ `c` [l](https://x.example)", 80), "\n")
 	for _, want := range []string{
-		"\x1b[1mb\x1b[m", "\x1b[3mi\x1b[m", "\x1b[1;3mbi\x1b[m", "\x1b[9ms\x1b[m", "\x1b[38;5;153mc\x1b[m",
-		ansi.SetHyperlink("https://x.example") + "\x1b[4;94ml\x1b[m" + ansi.ResetHyperlink(),
+		"\x1b[1mb\x1b[m", "\x1b[3mi\x1b[m", "\x1b[1;3mbi\x1b[m", "~~s~~", "\x1b[38;5;153mc\x1b[m",
+		ansi.SetHyperlink("https://x.example") + "\x1b[94ml\x1b[m" + ansi.ResetHyperlink(),
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in %q", want, out)
@@ -60,7 +61,8 @@ func TestMarkdownLinks(t *testing.T) {
 		{"[a](ftp://x.example)", ""},
 		{"[a](relative/path.md)", ""},
 		{"[a](" + long + ")", ""},
-		{"[a](https://x.example/&#x202e;evil)", ""},
+		{"[a](https://x.example/&#x202e;evil)", "https://x.example/&#x202e;evil"}, // an entity is text
+		{"[a](https://x.example/\u202eevil)", "https://x.example/evil"},
 	}
 	for _, c := range cases {
 		out := strings.Join(md(c.src, 200), "")
@@ -258,7 +260,7 @@ func TestMarkdownTableRowCap(t *testing.T) {
 
 func TestMarkdownRawHTMLAndEntitiesAreText(t *testing.T) {
 	got := mdPlain("<div>\n<script>alert(1)</script>\n</div>\n\ninline <b>bold</b> &amp; &#27;[31m &rlm;x", 80)
-	for _, want := range []string{"<div>", "<script>alert(1)</script>", "inline <b>bold</b> & [31m x"} {
+	for _, want := range []string{"<div>", "<script>alert(1)</script>", "inline <b>bold</b> &amp; &#27;[31m &rlm;x"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
 		}
@@ -266,7 +268,7 @@ func TestMarkdownRawHTMLAndEntitiesAreText(t *testing.T) {
 	if strings.ContainsAny(strings.Join(md("&#27;[31m &#x9b; &rlm;", 80), ""), "\x1b\u009b‏") {
 		t.Error("an entity decoded to a control or bidi character")
 	}
-	if img := mdPlain("![a cat](https://x/cat.png)", 80); img != "[image: a cat]" {
+	if img := mdPlain("![a cat](https://x/cat.png)", 80); img != "a cat (https://x/cat.png)" {
 		t.Errorf("image: %q", img)
 	}
 }
@@ -357,8 +359,51 @@ func TestMaxProseWidth(t *testing.T) {
 // Code 2.1.341 draws it (live 2026-12-11); a code span still joins.
 func TestSoftLineBreak(t *testing.T) {
 	got := mdPlain("Line 01 of the answer.\nLine 02 of the answer.\n- item one\n  continued\n\n`a\nb`", 80)
-	want := "Line 01 of the answer.\nLine 02 of the answer.\n\n- item one\n  continued\n\na b"
+	want := "Line 01 of the answer.\nLine 02 of the answer.\n- item one\n  continued\n\na b"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Markdown made to be slow: every reader of an opener without its closer
+// is bounded, and so is the depth of containers.
+func TestMarkdownHostile(t *testing.T) {
+	const n = 3000
+	for name, src := range map[string]string{
+		"stars":      strings.Repeat("*a ", n),
+		"star pairs": strings.Repeat("**a *b ", n),
+		"under":      strings.Repeat("_a ", n),
+		"brackets":   strings.Repeat("[", n),
+		"links":      strings.Repeat("[a](", n),
+		"link names": strings.Repeat("[a", n),
+		"titles":     strings.Repeat("[a](b \"", n),
+		"ticks":      strings.Repeat("`a``", n),
+		"quotes":     strings.Repeat(">", n) + "a",
+		"quote rows": strings.Repeat("> a\n>> b\n", n/10),
+		"lists":      strings.Repeat("- ", n) + "a",
+		"list steps": func() string {
+			var b strings.Builder
+			for i := 0; i < 400; i++ {
+				b.WriteString(strings.Repeat("  ", i) + "- a\n")
+			}
+			return b.String()
+		}(),
+		"tags":     strings.Repeat("<a ", n),
+		"comments": strings.Repeat("a <!-- ", n),
+		"php":      strings.Repeat("a <? ", n),
+		"urls":     strings.Repeat("http://a.b(", n),
+		"dots":     "http://a.b" + strings.Repeat(".)", n),
+		"pipes":    strings.Repeat("|", n) + "\n" + strings.Repeat("|-", n),
+		"tables":   strings.Repeat("|a|\n", n),
+		"headings": strings.Repeat("a\nb\n", n),
+		"escapes":  strings.Repeat("\\", n),
+	} {
+		t.Run(name, func(t *testing.T) {
+			start := time.Now()
+			renderMarkdown(src, 80, theme.Default(), term.Unicode, mdOpts{links: true})
+			if d := time.Since(start); d > 5*time.Second {
+				t.Errorf("%s for %d bytes", d, len(src))
+			}
+		})
 	}
 }

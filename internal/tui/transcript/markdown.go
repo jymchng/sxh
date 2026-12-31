@@ -1,26 +1,20 @@
 package transcript
 
 import (
-	"bytes"
 	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/sxh-io/sxh/internal/tui/term"
 	"github.com/sxh-io/sxh/internal/tui/theme"
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	east "github.com/yuin/goldmark/extension/ast"
-	"github.com/yuin/goldmark/text"
-	"github.com/yuin/goldmark/util"
 )
 
-// Markdown is parsed with goldmark (CommonMark + GFM tables and
-// strikethrough) and walked straight into styled lines: no HTML step.
-// Raw HTML is printed as literal text.
-
-var mdParser = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough)).Parser()
+// Markdown is read by lexBlocks and lexInline (mdlex.go) and drawn straight
+// into styled lines, as Claude Code 2.1.358 draws it: a blank row only
+// where the source has a blank line, after a heading and around tables and
+// top-level quotes; the lines of a paragraph as they were written, their
+// indentation included; code, quotes, tables and rules inside a list item
+// at the left edge. HTML and entities are text.
 
 // maxLinkLen is the longest URL emitted as an OSC 8 hyperlink.
 const maxLinkLen = 2048
@@ -28,11 +22,8 @@ const maxLinkLen = 2048
 type mdRenderer struct {
 	th  *theme.Theme
 	g   *term.GlyphSet
-	src []byte
 	o   mdOpts
 	top int // the width of the whole rendering
-	// depth is the nesting depth of the list being drawn (1: outermost).
-	depth int
 }
 
 // mdOpts are the Markdown rendering switches.
@@ -63,115 +54,196 @@ func (r *mdRenderer) proseWidth(w int) int {
 }
 
 // renderMarkdown renders sanitised Markdown into lines of at most w cells,
-// with one blank line between blocks and no leading or trailing blank.
+// with no leading or trailing blank.
 func renderMarkdown(src string, w int, th *theme.Theme, g *term.GlyphSet, o mdOpts) []sline {
-	w = max(w, 1)
-	r, doc := parseMarkdown(src, w, th, g, o)
-	return trimBlank(r.blocks(doc, w, false))
+	r := newMDRenderer(w, th, g, o)
+	if !needsMarkdown(src) {
+		return r.plain(src)
+	}
+	var top mdTop
+	return top.blocks(r, lexBlocks(src, true, 0))
 }
 
-// parseMarkdown parses sanitised Markdown and returns its document and
-// a renderer for it at width w.
-func parseMarkdown(src string, w int, th *theme.Theme, g *term.GlyphSet, o mdOpts) (*mdRenderer, ast.Node) {
-	w = max(w, 1)
-	b := []byte(src)
-	doc := mdParser.Parse(text.NewReader(b))
-	return &mdRenderer{th: th, g: g, src: b, o: o, top: w}, doc
+func newMDRenderer(w int, th *theme.Theme, g *term.GlyphSet, o mdOpts) *mdRenderer {
+	return &mdRenderer{th: th, g: g, o: o, top: max(w, 1)}
 }
 
-func trimBlank(ls []sline) []sline {
-	for len(ls) > 0 && strings.TrimSpace(ls[0].plain()) == "" {
-		ls = ls[1:]
-	}
-	for len(ls) > 0 && strings.TrimSpace(ls[len(ls)-1].plain()) == "" {
-		ls = ls[:len(ls)-1]
-	}
-	return ls
+// mdSyntax is what a text must hold for its Markdown to be read. Without
+// any of it the text is drawn as written: four spaces in front stay and
+// `\.` keeps its backslash (Claude Code 2.1.358, live).
+var mdSyntax = regexp.MustCompile("[#*`|\\[>\\-_~<]|\n\n|(?:^|\n) {0,3}(?:\\d{1,9}[.)]|\\+)[ \\t]|\n {0,3}=+ *(?:\n|$)|https?://|www\\.")
+
+func needsMarkdown(s string) bool { return mdSyntax.MatchString(s) }
+
+// plain draws a text without Markdown.
+func (r *mdRenderer) plain(s string) []sline {
+	pw := r.proseWidth(r.top)
+	return trimBlankTail(wrapSpansFill([]span{{text: expandTabs(strings.TrimLeft(s, "\n"))}}, pw, pw))
 }
 
-// blocks renders a container's block children; loose containers get a
-// blank line between children.
-func (r *mdRenderer) blocks(n ast.Node, w int, tight bool) []sline {
-	var out []sline
-	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-		ls := r.block(c, w)
-		if len(ls) == 0 {
-			continue
-		}
-		if len(out) > 0 && !tight {
-			out = append(out, sline{})
-		}
-		out = append(out, ls...)
+// expandTabs puts spaces for tabs, at stops eight columns apart, as the
+// terminal draws the tabs Claude Code leaves in its text.
+func expandTabs(s string) string {
+	if strings.IndexByte(s, '\t') < 0 {
+		return s
 	}
-	return out
-}
-
-func (r *mdRenderer) block(n ast.Node, w int) []sline {
-	switch n := n.(type) {
-	case *ast.Paragraph, *ast.TextBlock:
-		pw := r.proseWidth(w)
-		return wrapSpans(r.inlines(n, theme.Spec{}), pw, pw)
-	case *ast.Heading:
-		tok := theme.Heading
-		if n.Level == 1 {
-			tok = theme.Heading1
+	var b strings.Builder
+	for i, line := range strings.Split(s, "\n") {
+		if i > 0 {
+			b.WriteByte('\n')
 		}
-		pw := r.proseWidth(w)
-		return wrapSpans(r.inlines(n, r.th.Spec(tok)), pw, pw)
-	case *ast.ThematicBreak:
-		return []sline{{plainSpan("---")}}
-	case *ast.FencedCodeBlock:
-		lang := ""
-		if n.Info != nil {
-			lang = string(n.Language(r.src))
+		col := 0
+		for j, part := range strings.Split(line, "\t") {
+			if j > 0 {
+				n := 8 - col%8
+				b.WriteString(strings.Repeat(" ", n))
+				col += n
+			}
+			b.WriteString(part)
+			col += term.Width(part)
 		}
-		return r.code(r.lines(n.Lines()), lang, w)
-	case *ast.CodeBlock:
-		return r.code(r.lines(n.Lines()), "", w)
-	case *ast.Blockquote:
-		return r.quote(n, w)
-	case *ast.List:
-		return r.list(n, w)
-	case *ast.HTMLBlock:
-		raw := r.lines(n.Lines())
-		if n.HasClosure() {
-			raw += string(n.ClosureLine.Value(r.src))
-		}
-		return r.literal(raw, w)
-	case *east.Table:
-		return r.table(n, w)
-	}
-	if n.HasChildren() {
-		return r.blocks(n, w, false)
-	}
-	return r.literal(r.lines(n.Lines()), w)
-}
-
-// lines joins a block's raw source lines.
-func (r *mdRenderer) lines(segs *text.Segments) string {
-	if segs == nil {
-		return ""
-	}
-	var b bytes.Buffer
-	for i := 0; i < segs.Len(); i++ {
-		seg := segs.At(i)
-		b.Write(seg.Value(r.src))
 	}
 	return b.String()
 }
 
-// literal prints text as is (raw HTML, unknown blocks), hard-wrapped.
-func (r *mdRenderer) literal(s string, w int) []sline {
-	s = strings.TrimRight(s, "\n")
-	if s == "" {
-		return nil
+func trimBlank(ls []sline) []sline {
+	for len(ls) > 0 && slineBlank(ls[0]) {
+		ls = ls[1:]
 	}
-	return hardWrapSpans([]span{{text: clean(s)}}, w)
+	return trimBlankTail(ls)
+}
+
+func slineBlank(l sline) bool { return strings.TrimSpace(l.plain()) == "" }
+
+// mdTop puts the rows of top-level blocks one after the other. Tables and
+// quotes stand apart, one blank row from what is around them; the rest is
+// one text whose blank rows are those of its source.
+type mdTop struct {
+	any     bool // a row is drawn
+	gap     bool // a table or quote came before: one blank row to the next text
+	pending int  // blank rows held until a row follows
+	list    bool // the last block was a list
+}
+
+// blocks draws the blocks after what t has seen.
+func (t *mdTop) blocks(r *mdRenderer, bs []*mdBlock) []sline {
+	var out []sline
+	for _, b := range bs {
+		out = append(out, t.put(b.kind, unflush(r.block(b, r.top, mdPlace{})))...)
+	}
+	return out
+}
+
+// put adds the rows of one block and returns what is to be drawn now.
+func (t *mdTop) put(kind mdKind, rows []sline) []sline {
+	list := t.list
+	t.list = kind == mdList
+	if kind == mdSpace && list && t.pending > 0 {
+		return nil // the list ended in a blank row of its own
+	}
+	var out []sline
+	if kind == mdTable || kind == mdQuote {
+		if rows = trimBlank(rows); len(rows) == 0 {
+			return nil
+		}
+		if t.any {
+			out = append(out, sline{})
+		}
+		t.any, t.gap, t.pending = true, true, 0
+		return append(out, rows...)
+	}
+	for _, l := range rows {
+		if slineBlank(l) {
+			if t.any && !t.gap {
+				t.pending++
+			}
+			continue
+		}
+		if t.gap {
+			t.gap, t.pending = false, 1
+		}
+		for ; t.pending > 0; t.pending-- {
+			out = append(out, sline{})
+		}
+		t.any = true
+		out = append(out, l)
+	}
+	return out
+}
+
+// mdPlace is where a block stands.
+type mdPlace struct {
+	list  int  // how many lists it is in
+	quote bool // in a quote: a table is drawn as Markdown
+	full  int  // in a list: the width without the lists' indentation
+}
+
+// mdRow is a drawn row; flush rows take no indentation from the lists
+// around them.
+type mdRow struct {
+	l     sline
+	flush bool
+}
+
+func unflush(rs []mdRow) []sline {
+	out := make([]sline, len(rs))
+	for i, r := range rs {
+		out[i] = r.l
+	}
+	return out
+}
+
+func mdRows(ls []sline, flush bool) []mdRow {
+	out := make([]mdRow, len(ls))
+	for i, l := range ls {
+		out[i] = mdRow{l: l, flush: flush}
+	}
+	return out
+}
+
+// block draws one block, w cells wide.
+func (r *mdRenderer) block(b *mdBlock, w int, at mdPlace) []mdRow {
+	if at.list == 0 {
+		at.full = w
+	}
+	inList := at.list > 0
+	pw := r.proseWidth(w)
+	switch b.kind {
+	case mdSpace:
+		return []mdRow{{}}
+	case mdPara, mdText:
+		return mdRows(wrapSpansFill(r.inlines(b.text, theme.Spec{}), pw, pw), false)
+	case mdHeading:
+		tok := theme.Heading
+		if b.level == 1 {
+			tok = theme.Heading1
+		}
+		return append(mdRows(wrapSpansFill(r.inlines(b.text, r.th.Spec(tok)), pw, pw), false), mdRow{})
+	case mdRule:
+		return mdRows([]sline{{plainSpan("---")}}, inList)
+	case mdCode:
+		return mdRows(r.code(expandTabs(b.text), b.lang, at.full), inList)
+	case mdHTML:
+		return mdRows(wrapSpansFill([]span{{text: expandTabs(strings.TrimSuffix(b.text, "\n"))}}, w, w), false)
+	case mdQuote:
+		return mdRows(r.quote(b, at.full, at.quote), inList)
+	case mdList:
+		var out []mdRow
+		for i := range b.items {
+			out = append(out, r.listItem(b, i, w, at)...)
+		}
+		return out
+	case mdTable:
+		if at.quote {
+			return append(mdRows(r.tableText(b, at.full), inList), mdRow{})
+		}
+		return append(mdRows(r.table(b, at.full), inList), mdRow{})
+	}
+	return nil
 }
 
 // code renders a code block without fences: highlighted, hard-wrapped.
 func (r *mdRenderer) code(src, lang string, w int) []sline {
-	src = strings.TrimRight(src, "\n")
 	if r.o.noSyntax {
 		lang = ""
 	}
@@ -200,6 +272,9 @@ func (r *mdRenderer) code(src, lang string, w int) []sline {
 			}
 		}
 	}
+	for n := strings.Count(src, "\n") + 1; len(rows) < n; {
+		rows = append(rows, nil) // an empty line at the end
+	}
 	if r.o.wide != nil {
 		for _, l := range rows {
 			out = append(out, sline(l))
@@ -219,20 +294,17 @@ func (r *mdRenderer) code(src, lang string, w int) []sline {
 	return out
 }
 
-// fenceLabel is the row above a code block whose language has no
-// highlighting: the language's name, dim (Claude Code 2.1.358, live:
-// "nosuchlang" above the block's lines).
+// fenceLabel is the row above a code block whose info string is not just
+// the name of a language with highlighting: the whole string, dim (Claude
+// Code 2.1.358, live: "nosuchlang", and "js title=x", whose code is
+// highlighted all the same).
 func fenceLabel(lang string, th *theme.Theme) (sline, bool) {
 	lang = strings.TrimSpace(lang)
-	if lang == "" || codeLexerKnown(lang) {
+	if lang == "" || (codeLexerKnown(lang) && codeLang(lang) == strings.ToLower(lang)) {
 		return nil, false
 	}
-	return sline{tokSpan(th, theme.Subtle, clean(lang))}, true
+	return sline{tokSpan(th, theme.Subtle, expandTabs(lang))}, true
 }
-
-// bareURL finds the URLs written out in a text; a full stop, a comma or
-// a bracket that ends one belongs to the sentence.
-var bareURL = regexp.MustCompile(`https?://[^\s<>"'` + "`" + `]+`)
 
 // wrapCode wraps a line of code at spaces, keeping every character: the
 // spaces at a break stay at the end of the row they close.
@@ -272,57 +344,44 @@ func codeRanges(p string, w int) [][2]int {
 	return out
 }
 
-func (r *mdRenderer) quote(n *ast.Blockquote, w int) []sline {
-	bar := r.g.Quote
-	bw := term.Width(bar) + 1
-	inner := r.blocks(n, w-bw, false)
+// quote draws a quote with its bar in front of every row. What it holds is
+// laid out without a width and wrapped as plain lines, so a wrapped row
+// starts at the bar: not under a list's text, nor behind the bar of a quote
+// inside (Claude Code 2.1.358, live).
+func (r *mdRenderer) quote(b *mdBlock, w int, inside bool) []sline {
+	var inner []sline
+	for _, k := range b.kids {
+		inner = append(inner, unflush(r.block(k, 1<<20, mdPlace{quote: true}))...)
+	}
+	inner = trimBlank(inner)
 	qs := r.th.Spec(theme.Quote)
 	// The bar is the text's colour, dim (Claude Code 2.1.358, live in
 	// every theme), not the grey of secondary text.
-	barSpan := span{text: bar, sp: theme.Spec{Faint: true}}
+	bar := span{text: r.g.Quote, sp: theme.Spec{Faint: true}}
+	iw := max(w-term.Width(r.g.Quote)-1, 1)
 	out := make([]sline, 0, len(inner))
 	for _, l := range inner {
-		nl := make(sline, 0, len(l)+2)
-		nl = append(nl, barSpan)
-		if len(l) > 0 {
-			nl = append(nl, plainSpan(" "))
+		if len(l) == 0 {
+			out = append(out, sline{bar})
+			continue
 		}
-		for _, s := range l {
-			s.sp = qs.Merge(s.sp)
-			nl = append(nl, s)
+		for i := range l {
+			l[i].sp = qs.Merge(l[i].sp)
 		}
-		out = append(out, nl)
+		rows := []sline{l}
+		if !inside {
+			pw := r.proseWidth(iw)
+			rows = wrapSpansFill(l, pw, pw)
+		}
+		for _, row := range rows {
+			out = append(out, row.prefixed(bar, plainSpan(" ")))
+		}
 	}
 	return out
 }
 
-func (r *mdRenderer) list(n *ast.List, w int) []sline {
-	var out []sline
-	num := n.Start
-	last := n.Start + n.ChildCount() - 1
-	r.depth++
-	defer func() { r.depth-- }()
-	for li := n.FirstChild(); li != nil; li = li.NextSibling() {
-		if len(out) > 0 && !n.IsTight {
-			out = append(out, sline{})
-		}
-		out = append(out, r.listItem(li, orderedMarker(n.IsOrdered(), num, n.Start, last, r.depth), w, n.IsTight)...)
-		num++
-	}
-	return out
-}
-
-// listMarker is the marker drawn for the item numbered num ("-" for a
-// bullet list, "num." for an ordered one).
-func listMarker(ordered bool, num int) string {
-	if ordered {
-		return strconv.Itoa(num) + "."
-	}
-	return "-"
-}
-
-// orderedMarker is listMarker at a nesting depth (1: the outer list):
-// Claude Code numbers a list inside a list with letters ("a.", "b."; "aa."
+// orderedMarker is the marker of the item numbered num of a list ("-" for
+// a bullet list) at a nesting depth (1: the outer list): Claude Code numbers a list inside a list with letters ("a.", "b."; "aa."
 // after "z.") and one inside that with roman numerals ("i.", "ii."),
 // when the list starts at 1 or more (and, for roman, ends by 3999);
 // deeper lists have numbers again (2.1.358: letters live, the rest in
@@ -356,208 +415,204 @@ func orderedMarker(ordered bool, num, first, last, depth int) string {
 	return strconv.Itoa(num) + "."
 }
 
-// listItem renders one item of a list (tight or loose) with its marker.
-func (r *mdRenderer) listItem(li ast.Node, marker string, w int, tight bool) []sline {
+// listItem draws item i of list b with its marker. Its text, headings and
+// lists are indented under the marker; code, quotes, tables and rules are
+// not, and stand under the marker when they come first.
+func (r *mdRenderer) listItem(b *mdBlock, i, w int, at mdPlace) []mdRow {
+	at.list++
+	it := &b.items[i]
+	marker := orderedMarker(b.ordered, b.start+i, b.start, b.start+len(b.items)-1, at.list)
 	mw := term.Width(marker) + 1
-	inner := r.blocks(li, w-mw, tight)
-	if len(inner) == 0 {
-		inner = []sline{{}}
+	box := ""
+	switch {
+	case it.done:
+		box = "[x]"
+	case it.task:
+		box = "[ ]"
 	}
-	out := make([]sline, 0, len(inner))
 	indent := plainSpan(strings.Repeat(" ", mw))
-	for i, l := range inner {
-		switch {
-		case i == 0:
-			out = append(out, l.prefixed(plainSpan(marker+" ")))
-		case len(l) == 0:
-			out = append(out, l)
-		default:
-			out = append(out, l.prefixed(indent))
+	var out []mdRow
+	// bare is the marker on a row of its own.
+	bare := func() mdRow { return mdRow{l: sline{plainSpan(strings.TrimRight(marker+" "+box, " "))}} }
+	pending, list := 0, false
+	for k, kid := range it.kids {
+		if kid.kind == mdSpace && list && pending > 0 && !at.quote {
+			list = false
+			continue // the list ended in a blank row of its own
 		}
+		list = kid.kind == mdList
+		inline := kid.kind == mdText || kid.kind == mdPara || kid.kind == mdHeading || kid.kind == mdHTML
+		if k == 0 && box != "" && inline {
+			// The box belongs to the text's first line.
+			c := *kid
+			c.text = box + " " + c.text
+			kid, box = &c, ""
+		}
+		rows := r.block(kid, max(w-mw, 1), at)
+		if k == 0 && !inline {
+			out = append(out, bare())
+		}
+		for j, row := range rows {
+			switch {
+			case k == 0 && j == 0 && inline:
+				row.l = row.l.prefixed(plainSpan(marker + " "))
+			case !row.flush && len(row.l) > 0:
+				row.l = row.l.prefixed(indent)
+			}
+			if pending++; !slineBlank(row.l) {
+				pending = 0
+			}
+			out = append(out, row)
+		}
+	}
+	if len(it.kids) == 0 {
+		out = append(out, bare())
 	}
 	return out
 }
 
 // ---- inlines ----
 
-// inlines flattens a block's inline children into styled spans; soft line
-// breaks become spaces and hard line breaks "\n".
-func (r *mdRenderer) inlines(n ast.Node, base theme.Spec) []span {
+// inlines reads the inline Markdown of a text into styled spans; its line
+// breaks stay ("\n").
+func (r *mdRenderer) inlines(s string, base theme.Spec) []span {
 	var out []span
-	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-		r.inline(c, base, "", &out)
+	for _, t := range lexInline(expandTabs(s)) {
+		r.inline(t, base, "", &out)
 	}
 	return out
 }
 
-func (r *mdRenderer) inline(n ast.Node, sp theme.Spec, link string, out *[]span) {
+func (r *mdRenderer) inline(t mdInline, sp theme.Spec, link string, out *[]span) {
 	add := func(s string, st theme.Spec, l string) {
 		if s != "" {
 			*out = append(*out, span{text: s, sp: st, link: l})
 		}
 	}
-	switch n := n.(type) {
-	case *ast.Text:
-		txt := clean(unescape(n.Segment.Value(r.src)))
+	switch t.kind {
+	case inText:
+		txt := t.text
 		if r.o.links && link == "" {
 			// owner/repo#123 becomes a link to the issue (REND-21).
 			last := 0
 			for _, m := range issueRef.FindAllStringSubmatchIndex(txt, -1) {
 				add(txt[last:m[0]], sp, "")
-				ref := txt[m[0]:m[1]]
-				add(ref, sp.Merge(r.th.Spec(theme.Link)), linkTarget("https://github.com/"+txt[m[2]:m[3]]+"/issues/"+txt[m[4]:m[5]]))
+				add(txt[m[0]:m[1]], sp.Merge(r.linkSpec()), linkTarget("https://github.com/"+txt[m[2]:m[3]]+"/issues/"+txt[m[4]:m[5]]))
 				last = m[1]
 			}
 			txt = txt[last:]
 		}
-		if link == "" {
-			// A URL written out is a link (Claude Code 2.1.358, live):
-			// in the link's style where OSC 8 is known to work, plain
-			// inside OSC 8 where it is not.
-			last := 0
-			for _, m := range bareURL.FindAllStringIndex(txt, -1) {
-				end := m[1]
-				for end > m[0] && strings.ContainsRune(".,;:!?)]}", rune(txt[end-1])) {
-					end--
-				}
-				add(txt[last:m[0]], sp, "")
-				st := sp
-				if r.o.links {
-					st = sp.Merge(r.th.Spec(theme.Link))
-				}
-				add(txt[m[0]:end], st, linkTarget(txt[m[0]:end]))
-				last = end
-			}
-			txt = txt[last:]
-		}
 		add(txt, sp, link)
-		// A line break in the source stays a line break, soft or hard:
-		// Claude Code 2.1.341 (live 2026-12-11) draws an answer's
-		// lines as the model wrote them.
-		if n.HardLineBreak() || n.SoftLineBreak() {
-			add("\n", theme.Spec{}, "")
+	case inBreak:
+		add("\n", theme.Spec{}, "")
+	case inCode:
+		if link == "" && r.o.links && bareURL(t.text) == t.text {
+			link = linkTarget(t.text) // a URL in backticks is a link too
 		}
-		return
-	case *ast.String:
-		add(clean(string(n.Value)), sp, link)
-		return
-	case *ast.CodeSpan:
-		add(clean(r.rawText(n)), sp.Merge(r.th.Spec(theme.Suggestion)), link)
-		return
-	case *ast.Emphasis:
-		if n.Level >= 2 {
+		add(t.text, sp.Merge(r.th.Spec(theme.Suggestion)), link)
+	case inStrong, inEm:
+		if t.kind == inStrong {
 			sp = sp.Merge(theme.Spec{Bold: true})
 		} else {
 			sp = sp.Merge(theme.Spec{Italic: true})
 		}
-	case *east.Strikethrough:
-		sp = sp.Merge(theme.Spec{Strikeout: true})
-	case *ast.Link:
-		base := sp
-		sp = sp.Merge(r.th.Spec(theme.Link))
-		target := linkTarget(unescape(n.Destination))
-		if r.o.links {
-			link = target
-			break
+		for _, k := range t.kids {
+			r.inline(k, sp, link, out)
 		}
-		// No OSC 8 support known: "text (url)" in the text's own style,
-		// the url still a link for a terminal that takes it (Claude
-		// Code 2.1.358, live under tmux).
-		sp = base
-		start := len(*out)
-		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-			r.inline(c, sp, "", out)
-		}
-		var label strings.Builder
-		for _, s := range (*out)[start:] {
-			label.WriteString(s.text)
-		}
-		if shown := clean(unescape(n.Destination)); shown != "" && strings.TrimSpace(label.String()) != shown {
-			add(" (", sp, "")
-			add(shown, sp, target)
-			add(")", sp, "")
-		} else if shown != "" {
-			for i := start; i < len(*out); i++ {
-				(*out)[i].link = target
-			}
-		}
-		return
-	case *ast.AutoLink:
-		url := unescape(n.URL(r.src))
-		target := url
-		if n.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(url), "mailto:") {
-			target = "mailto:" + url
-		}
+	case inURL:
 		if !r.o.links {
-			// Plain, and a link all the same.
-			add(clean(unescape(n.Label(r.src))), sp, linkTarget(target))
+			// No OSC 8 support known: plain, the whole address, and a
+			// link all the same for a terminal that takes it (Claude
+			// Code 2.1.358, live under tmux).
+			add(strings.TrimPrefix(t.href, "mailto:"), sp, linkTarget(t.href))
 			return
 		}
-		add(clean(unescape(n.Label(r.src))), sp.Merge(r.th.Spec(theme.Link)), linkTarget(target))
-		return
-	case *ast.Image:
-		alt := strings.TrimSpace(clean(r.plainText(n)))
-		add("[image: "+alt+"]", sp.Merge(r.th.Spec(theme.Subtle)), "")
-		return
-	case *ast.RawHTML:
-		var b strings.Builder
-		for i := 0; i < n.Segments.Len(); i++ {
-			seg := n.Segments.At(i)
-			b.Write(seg.Value(r.src))
+		if strings.HasPrefix(t.href, "mailto:") {
+			add(t.text, sp, linkTarget(t.href))
+			return
 		}
-		add(clean(strings.ReplaceAll(b.String(), "\n", " ")), sp, link)
-		return
-	}
-	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-		r.inline(c, sp, link, out)
-	}
-}
-
-// rawText is a code span's literal content (line endings become spaces).
-func (r *mdRenderer) rawText(n ast.Node) string {
-	var b strings.Builder
-	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-		switch c := c.(type) {
-		case *ast.Text:
-			v := c.Segment.Value(r.src)
-			b.Write(bytes.ReplaceAll(v, []byte("\n"), []byte(" ")))
-			if c.SoftLineBreak() || c.HardLineBreak() {
-				b.WriteByte(' ')
-			}
-		case *ast.String:
-			b.Write(c.Value)
+		add(t.text, sp.Merge(r.linkSpec()), linkTarget(t.href))
+	case inLink:
+		r.link(t, sp, out)
+	case inImage:
+		// The label and the address.
+		title := ""
+		if t.title != "" {
+			title = ` "` + t.title + `"`
+		}
+		switch {
+		case t.text == "":
+			add(t.href+title, sp, link)
 		default:
-			b.WriteString(r.rawText(c))
+			add(t.text+" ("+t.href+title+")", sp, link)
 		}
 	}
-	return b.String()
 }
 
-// plainText is the unstyled text of an inline subtree (image alt text).
-func (r *mdRenderer) plainText(n ast.Node) string {
-	var spans []span
-	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-		r.inline(c, theme.Spec{}, "", &spans)
+// linkSpec is the look of a link in an answer: the link colour, not
+// underlined (Claude Code 2.1.358, live with FORCE_HYPERLINK=1).
+func (r *mdRenderer) linkSpec() theme.Spec {
+	sp := r.th.Spec(theme.Link)
+	sp.Underline = false
+	return sp
+}
+
+// link draws `[label](href "title")`: the label alone, as a link, where
+// OSC 8 is known to work; `label (href) ("title")` in the text's own style
+// elsewhere, and for a mail address or a link with a title.
+func (r *mdRenderer) link(t mdInline, sp theme.Spec, out *[]span) {
+	target := linkTarget(t.href)
+	if strings.HasPrefix(t.href, "/") {
+		target = linkTarget("file://" + t.href)
 	}
-	var b strings.Builder
-	for _, s := range spans {
-		b.WriteString(strings.ReplaceAll(s.text, "\n", " "))
+	shown := strings.TrimPrefix(t.href, "mailto:")
+	mail := shown != t.href
+	st := sp
+	if r.o.links && !mail {
+		st = sp.Merge(r.linkSpec())
 	}
-	return b.String()
+	inside := "" // where OSC 8 may not work, only the address is a link
+	if r.o.links {
+		inside = target
+	}
+	start := len(*out)
+	for _, k := range t.kids {
+		r.inline(k, st, inside, out)
+	}
+	var label strings.Builder
+	for i := start; i < len(*out); i++ {
+		(*out)[i].link = inside
+		label.WriteString((*out)[i].text)
+	}
+	add := func(s string, st theme.Spec, l string) {
+		if s != "" {
+			*out = append(*out, span{text: s, sp: st, link: l})
+		}
+	}
+	switch {
+	case label.Len() == 0:
+		add(shown, st, target)
+	case !mail && sameAddress(label.String(), t.href):
+		// The label is the address: the address alone, whole.
+		if !r.o.links {
+			*out = append((*out)[:start], span{text: shown, sp: sp, link: target})
+		}
+	case mail && label.String() == shown || r.o.links && !mail && t.title == "":
+	default:
+		add(" (", sp, "")
+		add(shown, sp, target)
+		add(")", sp, "")
+	}
+	if t.title != "" {
+		add(` ("`+t.title+`")`, sp, "")
+	}
 }
 
-// unescape resolves backslash escapes and entity references the way an
-// HTML renderer would.
-func unescape(b []byte) string {
-	b = util.UnescapePunctuations(b)
-	b = util.ResolveNumericReferences(b)
-	b = util.ResolveEntityNames(b)
-	return string(b)
+// sameAddress reports a link's label that is its address, with or without
+// http:// or https://.
+func sameAddress(label, href string) bool {
+	return label == href || label == strings.TrimPrefix(href, "http://") || label == strings.TrimPrefix(href, "https://")
 }
-
-// clean re-sanitises text produced after parsing: an entity reference
-// such as &#27; or &rlm; can decode to a control or bidi character.
-func clean(s string) string { return term.Sanitize(s, term.Prose) }
 
 // issueRef is a GitHub issue or pull request reference: owner/repo#123.
 var issueRef = regexp.MustCompile(`\b([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+)#([0-9]+)\b`)
@@ -606,19 +661,60 @@ func (r *mdRenderer) tableCols(w int) int {
 	return max(min(cols, w+tableMargin), 1)
 }
 
-func (r *mdRenderer) table(t *east.Table, w int) []sline {
-	var rows [][][]span
-	for row := t.FirstChild(); row != nil; row = row.NextSibling() {
-		var cells [][]span
-		for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
-			spans := r.inlines(cell, theme.Spec{})
-			for i := range spans {
-				spans[i].text = strings.ReplaceAll(spans[i].text, "\n", " ")
+// tableSpans are the cells of a table as styled text.
+func (r *mdRenderer) tableSpans(t *mdBlock) [][][]span {
+	rows := make([][][]span, len(t.cells))
+	for i, row := range t.cells {
+		for _, c := range row {
+			spans := r.inlines(c, theme.Spec{})
+			for k := range spans {
+				spans[k].text = strings.ReplaceAll(spans[k].text, "\n", " ")
 			}
-			cells = append(cells, trimCell(spans))
+			rows[i] = append(rows[i], trimCell(spans))
 		}
-		rows = append(rows, cells)
 	}
+	return rows
+}
+
+// tableText draws a table in a quote: as aligned Markdown.
+func (r *mdRenderer) tableText(t *mdBlock, w int) []sline {
+	rows := r.tableSpans(t)
+	widths := make([]int, len(t.align))
+	for i := range widths {
+		widths[i] = tableMinCol
+		for _, row := range rows {
+			widths[i] = max(widths[i], sline(row[i]).width())
+		}
+	}
+	var out []sline
+	line := func(l sline) { out = append(out, wrapSpans(l, w, w)...) }
+	for ri, row := range rows {
+		l := sline{plainSpan("|")}
+		rule := "|"
+		for i, c := range row {
+			gap := widths[i] - sline(c).width()
+			left := 0
+			switch t.align[i] {
+			case mdAlignRight:
+				left = gap
+			case mdAlignCenter:
+				left = gap / 2
+			}
+			l = append(l, plainSpan(" "+strings.Repeat(" ", left)))
+			l = append(l, c...)
+			l = append(l, plainSpan(strings.Repeat(" ", gap-left)+" |"))
+			rule += strings.Repeat("-", widths[i]+2) + "|"
+		}
+		line(l)
+		if ri == 0 {
+			line(sline{plainSpan(rule)})
+		}
+	}
+	return out
+}
+
+func (r *mdRenderer) table(t *mdBlock, w int) []sline {
+	rows := r.tableSpans(t)
 	if len(rows) == 0 {
 		return nil
 	}
@@ -716,12 +812,6 @@ func (r *mdRenderer) table(t *east.Table, w int) []sline {
 		b.WriteString(right)
 		return sline{plainSpan(b.String())}
 	}
-	align := func(i int) east.Alignment {
-		if i < len(t.Alignments) {
-			return t.Alignments[i]
-		}
-		return east.AlignNone
-	}
 	out := []sline{rule(g.BoxTL, g.BoxT, g.BoxTR)}
 	widest := out[0].width()
 	for ri, cells := range wrapped {
@@ -738,16 +828,16 @@ func (r *mdRenderer) table(t *east.Table, w int) []sline {
 				if k := y - (height-len(cells[i]))/2; k >= 0 && k < len(cells[i]) {
 					text = cells[i][k]
 				}
-				a := align(i)
+				a := t.align[i]
 				if ri == 0 {
-					a = east.AlignCenter
+					a = mdAlignCenter
 				}
 				gap := max(cw-text.width(), 0)
 				lpad := 0
 				switch a {
-				case east.AlignRight:
+				case mdAlignRight:
 					lpad = gap
-				case east.AlignCenter:
+				case mdAlignCenter:
 					lpad = gap / 2
 				}
 				l = append(l, plainSpan(" "+strings.Repeat(" ", lpad)))
@@ -1000,73 +1090,8 @@ func MarkdownLines(src string, w, cols int, o Options) []string {
 
 // ---- local command output ----
 
-// outputLinePrefix is the part of an output line kept as typed: its
-// indentation and a list, heading or quote marker.
-var outputLinePrefix = regexp.MustCompile(`^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+|#{1,6}[ \t]+|>[ \t]?)?`)
-
-// CommandOutputLines renders the output of a local command as Claude
-// Code 2.1.341 draws it under "⎿": each line as written (indentation,
-// "- " rows and blank lines kept), its inline Markdown styled (`code` in
-// the suggestion colour, **bold**, *italic*, ~~strike~~, links), "> "
-// lines as quotes and "# " lines as headings, wrapped at w cells. Claude Code renders <local-command-stdout> with its
-// Markdown component, which keeps the source's line breaks (live
-// capture 2026-12-11: "/output-style `x` **b**" draws x as code and b
-// bold; "/plugin help" keeps its one-space indentation).
+// CommandOutputLines draws the output of a local command under "⎿":
+// Claude Code renders it with the component it draws answers with.
 func CommandOutputLines(src string, w int, o Options) []string {
-	w = max(w, 1)
-	r := &mdRenderer{th: o.Theme, g: o.Glyphs, o: mdOpts{links: o.Hyperlinks}, top: w}
-	var out []string
-	for _, line := range strings.Split(src, "\n") {
-		pre := outputLinePrefix.FindString(line)
-		rest := line[len(pre):]
-		var spans []span
-		switch marker := strings.TrimSpace(pre); {
-		case marker == ">":
-			// A quote: the dim bar, the text in the quote style ("> To
-			// use a different editor, …" under /memory's "Opened …").
-			spans = []span{plainSpan(clean(pre[:strings.Index(pre, ">")])), {text: r.g.Quote, sp: theme.Spec{Faint: true}}, plainSpan(" ")}
-			qs := r.th.Spec(theme.Quote)
-			for _, sp := range r.inlineLine(rest) {
-				sp.sp = qs.Merge(sp.sp)
-				spans = append(spans, sp)
-			}
-		case strings.HasPrefix(marker, "#"):
-			tok := theme.Heading
-			if marker == "#" {
-				tok = theme.Heading1
-			}
-			hs := r.th.Spec(tok)
-			for _, sp := range r.inlineLine(rest) {
-				sp.sp = hs.Merge(sp.sp)
-				spans = append(spans, sp)
-			}
-		default:
-			spans = append([]span{plainSpan(clean(pre))}, r.inlineLine(rest)...)
-		}
-		for _, l := range wrapSpans(spans, w, w) {
-			out = append(out, l.render(theme.Spec{}))
-		}
-	}
-	return out
-}
-
-// inlineLine styles the inline Markdown of one line; a line that does
-// not parse as one paragraph (a table row, a fence) stays plain.
-func (r *mdRenderer) inlineLine(s string) []span {
-	if strings.TrimSpace(s) == "" {
-		return []span{plainSpan(clean(s))}
-	}
-	b := []byte(s)
-	doc := mdParser.Parse(text.NewReader(b))
-	p := doc.FirstChild()
-	if p == nil || p.NextSibling() != nil || p.Kind() != ast.KindParagraph {
-		return []span{plainSpan(clean(s))}
-	}
-	r.src = b
-	spans := r.inlines(p, theme.Spec{})
-	// The paragraph drops trailing blanks; keep them as written.
-	if t := strings.TrimRight(s, " \t"); len(t) < len(s) {
-		spans = append(spans, plainSpan(s[len(t):]))
-	}
-	return spans
+	return renderLines(renderMarkdown(term.Sanitize(src, term.Markdown), w, o.Theme, o.Glyphs, mdOpts{links: o.Hyperlinks, noSyntax: o.NoSyntax}), theme.Spec{})
 }

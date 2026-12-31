@@ -31,15 +31,16 @@ const (
 	// Inline is a single-line label (session name, client id, title):
 	// like Prose, and newlines and tabs become single spaces.
 	Inline
-	// Markdown is Prose for text drawn as Markdown: its tabs expand to
-	// 8-column stops, as the terminal draws the tabs Claude Code leaves
-	// in a code block (2.1.358, live).
+	// Markdown is Prose for text drawn as Markdown: its tabs stay, because
+	// they mean something in a list (the renderer expands them), and C0
+	// controls are removed, as Claude Code does (2.1.358, live).
 	Markdown
 )
 
 // Sanitize neutralises untrusted text before it reaches layout. The result
 // never contains ESC, C1 controls, bidi overrides or (outside Subject)
-// zero-width characters, and is valid UTF-8. Tabs become spaces.
+// zero-width characters, and is valid UTF-8. Tabs become spaces, but in
+// Markdown.
 func Sanitize(s string, ctx SanitizeContext) string {
 	if s == "" {
 		return s
@@ -88,8 +89,12 @@ func Sanitize(s string, ctx SanitizeContext) string {
 				col++
 				continue
 			}
+			if ctx == Markdown {
+				b.WriteByte('\t')
+				continue
+			}
 			stop := 4
-			if ctx == ToolOutput || ctx == Subject || ctx == Markdown {
+			if ctx == ToolOutput || ctx == Subject {
 				stop = 8
 			}
 			n := stop - col%stop
@@ -118,6 +123,9 @@ func Sanitize(s string, ctx SanitizeContext) string {
 				esc := fmt.Sprintf(`\x%02x`, r)
 				b.WriteString(esc)
 				col += len(esc)
+				continue
+			}
+			if ctx == Markdown {
 				continue
 			}
 			b.WriteByte('^')

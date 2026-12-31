@@ -1,0 +1,4646 @@
+{
+ "auto": {
+  "rows": [
+   "● http://a.com. (http://b.com) http://c.com/d_e_f, https://e.com/(x) http://f.com http://www.g.com,",
+   "  me@h.org i@j.k ftp://l.m http://localhost:80 git@github.com:a/b.git"
+  ],
+  "src": "http://a.com. (http://b.com) http://c.com/d_e_f, https://e.com/(x) <http://f.com> www.g.com, me@h.org <i@j.k> ftp://l.m http://localhost:80 git@github.com:a/b.git"
+ },
+ "bFF": {
+  "rows": [
+   "● code",
+   "",
+   "  code",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n\n```\ncode\n```\nend"
+ },
+ "bFH": {
+  "rows": [
+   "● code",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n\n## head\nend"
+ },
+ "bFL": {
+  "rows": [
+   "● code",
+   "",
+   "  - it",
+   "  - em",
+   "    end"
+  ],
+  "src": "```\ncode\n```\n\n- it\n- em\nend"
+ },
+ "bFO": {
+  "rows": [
+   "● code",
+   "",
+   "  1. on",
+   "  2. tw",
+   "     end"
+  ],
+  "src": "```\ncode\n```\n\n1. on\n2. tw\nend"
+ },
+ "bFP": {
+  "rows": [
+   "● code",
+   "",
+   "  para",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n\npara\nend"
+ },
+ "bFQ": {
+  "rows": [
+   "● code",
+   "",
+   "  ▎ quo",
+   "  ▎ end"
+  ],
+  "src": "```\ncode\n```\n\n> quo\nend"
+ },
+ "bFR": {
+  "rows": [
+   "● code",
+   "",
+   "  ---",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n\n***\nend"
+ },
+ "bFT": {
+  "rows": [
+   "● code",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  ├─────┼─────┤",
+   "  │ end │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "```\ncode\n```\n\n|a|b|\n|-|-|\n|1|2|\nend"
+ },
+ "bFX": {
+  "rows": [
+   "● code",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n\n<div>\nx\n</div>\nend"
+ },
+ "bHF": {
+  "rows": [
+   "● head",
+   "",
+   "  code",
+   "  end"
+  ],
+  "src": "## head\n\n```\ncode\n```\nend"
+ },
+ "bHH": {
+  "rows": [
+   "● head",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "## head\n\n## head\nend"
+ },
+ "bHL": {
+  "rows": [
+   "● head",
+   "",
+   "  - it",
+   "  - em",
+   "    end"
+  ],
+  "src": "## head\n\n- it\n- em\nend"
+ },
+ "bHO": {
+  "rows": [
+   "● head",
+   "",
+   "  1. on",
+   "  2. tw",
+   "     end"
+  ],
+  "src": "## head\n\n1. on\n2. tw\nend"
+ },
+ "bHP": {
+  "rows": [
+   "● head",
+   "",
+   "  para",
+   "  end"
+  ],
+  "src": "## head\n\npara\nend"
+ },
+ "bHQ": {
+  "rows": [
+   "● head",
+   "",
+   "  ▎ quo",
+   "  ▎ end"
+  ],
+  "src": "## head\n\n> quo\nend"
+ },
+ "bHR": {
+  "rows": [
+   "● head",
+   "",
+   "  ---",
+   "  end"
+  ],
+  "src": "## head\n\n***\nend"
+ },
+ "bHT": {
+  "rows": [
+   "● head",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  ├─────┼─────┤",
+   "  │ end │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "## head\n\n|a|b|\n|-|-|\n|1|2|\nend"
+ },
+ "bHX": {
+  "rows": [
+   "● head",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "  end"
+  ],
+  "src": "## head\n\n<div>\nx\n</div>\nend"
+ },
+ "bLF": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "",
+   "  code",
+   "  end"
+  ],
+  "src": "- it\n- em\n\n```\ncode\n```\nend"
+ },
+ "bLH": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "- it\n- em\n\n## head\nend"
+ },
+ "bLL": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "  - it",
+   "  - em",
+   "    end"
+  ],
+  "src": "- it\n- em\n\n- it\n- em\nend"
+ },
+ "bLO": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "",
+   "  1. on",
+   "  2. tw",
+   "     end"
+  ],
+  "src": "- it\n- em\n\n1. on\n2. tw\nend"
+ },
+ "bLP": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "",
+   "  para",
+   "  end"
+  ],
+  "src": "- it\n- em\n\npara\nend"
+ },
+ "bLQ": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "",
+   "  ▎ quo",
+   "  ▎ end"
+  ],
+  "src": "- it\n- em\n\n> quo\nend"
+ },
+ "bLR": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "",
+   "  ---",
+   "  end"
+  ],
+  "src": "- it\n- em\n\n***\nend"
+ },
+ "bLT": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  ├─────┼─────┤",
+   "  │ end │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "- it\n- em\n\n|a|b|\n|-|-|\n|1|2|\nend"
+ },
+ "bLX": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "  end"
+  ],
+  "src": "- it\n- em\n\n<div>\nx\n</div>\nend"
+ },
+ "bOF": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "",
+   "  code",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n\n```\ncode\n```\nend"
+ },
+ "bOH": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n\n## head\nend"
+ },
+ "bOL": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "",
+   "  - it",
+   "  - em",
+   "    end"
+  ],
+  "src": "1. on\n2. tw\n\n- it\n- em\nend"
+ },
+ "bOO": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "  3. on",
+   "  4. tw",
+   "     end"
+  ],
+  "src": "1. on\n2. tw\n\n1. on\n2. tw\nend"
+ },
+ "bOP": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "",
+   "  para",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n\npara\nend"
+ },
+ "bOQ": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "",
+   "  ▎ quo",
+   "  ▎ end"
+  ],
+  "src": "1. on\n2. tw\n\n> quo\nend"
+ },
+ "bOR": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "",
+   "  ---",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n\n***\nend"
+ },
+ "bOT": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  ├─────┼─────┤",
+   "  │ end │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "1. on\n2. tw\n\n|a|b|\n|-|-|\n|1|2|\nend"
+ },
+ "bOX": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n\n<div>\nx\n</div>\nend"
+ },
+ "bPF": {
+  "rows": [
+   "● para",
+   "",
+   "  code",
+   "  end"
+  ],
+  "src": "para\n\n```\ncode\n```\nend"
+ },
+ "bPH": {
+  "rows": [
+   "● para",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "para\n\n## head\nend"
+ },
+ "bPL": {
+  "rows": [
+   "● para",
+   "",
+   "  - it",
+   "  - em",
+   "    end"
+  ],
+  "src": "para\n\n- it\n- em\nend"
+ },
+ "bPO": {
+  "rows": [
+   "● para",
+   "",
+   "  1. on",
+   "  2. tw",
+   "     end"
+  ],
+  "src": "para\n\n1. on\n2. tw\nend"
+ },
+ "bPP": {
+  "rows": [
+   "● para",
+   "",
+   "  para",
+   "  end"
+  ],
+  "src": "para\n\npara\nend"
+ },
+ "bPQ": {
+  "rows": [
+   "● para",
+   "",
+   "  ▎ quo",
+   "  ▎ end"
+  ],
+  "src": "para\n\n> quo\nend"
+ },
+ "bPR": {
+  "rows": [
+   "● para",
+   "",
+   "  ---",
+   "  end"
+  ],
+  "src": "para\n\n***\nend"
+ },
+ "bPT": {
+  "rows": [
+   "● para",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  ├─────┼─────┤",
+   "  │ end │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "para\n\n|a|b|\n|-|-|\n|1|2|\nend"
+ },
+ "bPX": {
+  "rows": [
+   "● para",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "  end"
+  ],
+  "src": "para\n\n<div>\nx\n</div>\nend"
+ },
+ "bQF": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  code",
+   "  end"
+  ],
+  "src": "> quo\n\n```\ncode\n```\nend"
+ },
+ "bQH": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "> quo\n\n## head\nend"
+ },
+ "bQL": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  - it",
+   "  - em",
+   "    end"
+  ],
+  "src": "> quo\n\n- it\n- em\nend"
+ },
+ "bQO": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  1. on",
+   "  2. tw",
+   "     end"
+  ],
+  "src": "> quo\n\n1. on\n2. tw\nend"
+ },
+ "bQP": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  para",
+   "  end"
+  ],
+  "src": "> quo\n\npara\nend"
+ },
+ "bQQ": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  ▎ quo",
+   "  ▎ end"
+  ],
+  "src": "> quo\n\n> quo\nend"
+ },
+ "bQR": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  ---",
+   "  end"
+  ],
+  "src": "> quo\n\n***\nend"
+ },
+ "bQT": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  ├─────┼─────┤",
+   "  │ end │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "> quo\n\n|a|b|\n|-|-|\n|1|2|\nend"
+ },
+ "bQX": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "  end"
+  ],
+  "src": "> quo\n\n<div>\nx\n</div>\nend"
+ },
+ "bRF": {
+  "rows": [
+   "● ---",
+   "",
+   "  code",
+   "  end"
+  ],
+  "src": "***\n\n```\ncode\n```\nend"
+ },
+ "bRH": {
+  "rows": [
+   "● ---",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "***\n\n## head\nend"
+ },
+ "bRL": {
+  "rows": [
+   "● ---",
+   "",
+   "  - it",
+   "  - em",
+   "    end"
+  ],
+  "src": "***\n\n- it\n- em\nend"
+ },
+ "bRO": {
+  "rows": [
+   "● ---",
+   "",
+   "  1. on",
+   "  2. tw",
+   "     end"
+  ],
+  "src": "***\n\n1. on\n2. tw\nend"
+ },
+ "bRP": {
+  "rows": [
+   "● ---",
+   "",
+   "  para",
+   "  end"
+  ],
+  "src": "***\n\npara\nend"
+ },
+ "bRQ": {
+  "rows": [
+   "● ---",
+   "",
+   "  ▎ quo",
+   "  ▎ end"
+  ],
+  "src": "***\n\n> quo\nend"
+ },
+ "bRR": {
+  "rows": [
+   "● ---",
+   "",
+   "  ---",
+   "  end"
+  ],
+  "src": "***\n\n***\nend"
+ },
+ "bRT": {
+  "rows": [
+   "● ---",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  ├─────┼─────┤",
+   "  │ end │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "***\n\n|a|b|\n|-|-|\n|1|2|\nend"
+ },
+ "bRX": {
+  "rows": [
+   "● ---",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "  end"
+  ],
+  "src": "***\n\n<div>\nx\n</div>\nend"
+ },
+ "bTF": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  code",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n\n```\ncode\n```\nend"
+ },
+ "bTH": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n\n## head\nend"
+ },
+ "bTL": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  - it",
+   "  - em",
+   "    end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n\n- it\n- em\nend"
+ },
+ "bTO": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  1. on",
+   "  2. tw",
+   "     end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n\n1. on\n2. tw\nend"
+ },
+ "bTP": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  para",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n\npara\nend"
+ },
+ "bTQ": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  ▎ quo",
+   "  ▎ end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n\n> quo\nend"
+ },
+ "bTR": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  ---",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n\n***\nend"
+ },
+ "bTT": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  ├─────┼─────┤",
+   "  │ end │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n\n|a|b|\n|-|-|\n|1|2|\nend"
+ },
+ "bTX": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n\n<div>\nx\n</div>\nend"
+ },
+ "bXF": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  code",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n\n```\ncode\n```\nend"
+ },
+ "bXH": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n\n## head\nend"
+ },
+ "bXL": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  - it",
+   "  - em",
+   "    end"
+  ],
+  "src": "<div>\nx\n</div>\n\n- it\n- em\nend"
+ },
+ "bXO": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  1. on",
+   "  2. tw",
+   "     end"
+  ],
+  "src": "<div>\nx\n</div>\n\n1. on\n2. tw\nend"
+ },
+ "bXP": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  para",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n\npara\nend"
+ },
+ "bXQ": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  ▎ quo",
+   "  ▎ end"
+  ],
+  "src": "<div>\nx\n</div>\n\n> quo\nend"
+ },
+ "bXR": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  ---",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n\n***\nend"
+ },
+ "bXT": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  ├─────┼─────┤",
+   "  │ end │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "<div>\nx\n</div>\n\n|a|b|\n|-|-|\n|1|2|\nend"
+ },
+ "bXX": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n\n<div>\nx\n</div>\nend"
+ },
+ "blank3": {
+  "rows": [
+   "● a",
+   "",
+   "  b",
+   "",
+   "  - c",
+   "",
+   "  - d",
+   "",
+   "  h",
+   "",
+   "  e"
+  ],
+  "src": "a\n\n\n\nb\n\n\n- c\n\n\n- d\n\n\n\n## h\n\n\n\ne"
+ },
+ "bt": {
+  "rows": [
+   "● a`b c ` d e `un"
+  ],
+  "src": "``a`b`` ` c ` `` ` `` `d\ne` `un"
+ },
+ "codeblank": {
+  "rows": [
+   "● a",
+   "",
+   "",
+   "  b",
+   "",
+   "  after"
+  ],
+  "src": "```\n\na\n\n\nb\n\n```\nafter"
+ },
+ "codeempty": {
+  "rows": [
+   "● a",
+   "",
+   "",
+   "",
+   "  b"
+  ],
+  "src": "a\n\n```\n```\n\nb"
+ },
+ "codelang": {
+  "rows": [
+   "● js title=x {1}",
+   "  let a"
+  ],
+  "src": "```js title=x {1}\nlet a\n```"
+ },
+ "codeli": {
+  "rows": [
+   "● - a",
+   "",
+   "  x",
+   "    y",
+   "",
+   "    b",
+   "  - c"
+  ],
+  "src": "- a\n\n  ```\n  x\n    y\n  ```\n\n  b\n- c"
+ },
+ "codeq": {
+  "rows": [
+   "● ▎ a",
+   "  ▎",
+   "  ▎ b",
+   "  ▎ c"
+  ],
+  "src": "> ```\n> a\n>\n> b\n> ```\n> c"
+ },
+ "codetab": {
+  "rows": [
+   "●         a",
+   "                  b",
+   "  c       d"
+  ],
+  "src": "```\n\ta\n\t\tb\nc\td\n```"
+ },
+ "codeunk": {
+  "rows": [
+   "● nosuch",
+   "  x"
+  ],
+  "src": "```nosuch\nx\n```"
+ },
+ "colon": {
+  "rows": [
+   "● :smile: :+1: ==m== ^s^ $a_b$ $$cde$$ (x_1 y_1)"
+  ],
+  "src": ":smile: :+1: ==m== ^s^ $a_b$ $$c*d*e$$ \\(x_1 y_1\\)"
+ },
+ "cr": {
+  "rows": [
+   "● a",
+   "  b"
+  ],
+  "src": "a\rb"
+ },
+ "crlf": {
+  "rows": [
+   "● a",
+   "  b",
+   "",
+   "  - c",
+   "  - d"
+  ],
+  "src": "a\r\nb\r\n\r\n- c\r\n- d\r\n"
+ },
+ "ctl2": {
+  "rows": [
+   "● abcdefghi j"
+  ],
+  "src": "a\u0007b\bc\u000bd\fefg‎h﻿i j"
+ },
+ "ctx": {
+  "rows": [
+   "● <commentary>x</commentary>",
+   "  y"
+  ],
+  "src": "<commentary>x</commentary>\ny"
+ },
+ "dash": {
+  "rows": [
+   "● a - b -- c --- d … \"q\" 'r'"
+  ],
+  "src": "a - b -- c --- d … \"q\" 'r'"
+ },
+ "deep": {
+  "rows": [
+   "● - 1",
+   "    - 2",
+   "      - 3",
+   "        - 4",
+   "          - 5",
+   "            1. six",
+   "               1. sev"
+  ],
+  "src": "- 1\n  - 2\n    - 3\n      - 4\n        - 5\n          1. six\n             1. sev"
+ },
+ "deepnum": {
+  "rows": [
+   "● 1. a",
+   "     a. b",
+   "        i. c",
+   "           1. d",
+   "              1. e"
+  ],
+  "src": "1. a\n   1. b\n      1. c\n         1. d\n            1. e"
+ },
+ "e_1": {
+  "rows": [
+   "● abc a*bc* a b a b"
+  ],
+  "src": "*a*b*c* **a*b**c* ***a** b* ***a* b**"
+ },
+ "e_10": {
+  "rows": [
+   "● *a* *b* *c *d*"
+  ],
+  "src": "\\**a** \\*b* *\\*c* **d\\**"
+ },
+ "e_2": {
+  "rows": [
+   "● a__b a b_c init and name.py snake__case"
+  ],
+  "src": "__a__b__ _a_ _b_c_ __init__ and __name__.py snake__case"
+ },
+ "e_3": {
+  "rows": [
+   "● a",
+   "  b",
+   "  c : d:e"
+  ],
+  "src": "**a**\n**b**  \n**c** : **d**:**e**"
+ },
+ "e_4": {
+  "rows": [
+   "● *a",
+   "",
+   "  b* **c",
+   "  - d**"
+  ],
+  "src": "*a\n\nb* **c\n- d**"
+ },
+ "e_5": {
+  "rows": [
+   "● ** a** *a ** * a *a *"
+  ],
+  "src": "** a** **a ** * a* *a *"
+ },
+ "e_6": {
+  "rows": [
+   "● **A.**B **(x)y x)y z(x) 532 ab"
+  ],
+  "src": "**A.**B **(x)**y **x)**y z**(x)** 5*3*2 a**b"
+ },
+ "e_7": {
+  "rows": [
+   "● 中文字 中文。中 中（文）a a中 한글.은 ab)中"
+  ],
+  "src": "中**文**字 **中文。**中 中**（文）**a **a**中 한**글.**은 **ab)**中"
+ },
+ "e_8": {
+  "rows": [
+   "● a b **** x ****"
+  ],
+  "src": "****a**** *****b***** **** x ****"
+ },
+ "e_9": {
+  "rows": [
+   "● a *b (http://c.com) d* a* b* c: d ***e***f"
+  ],
+  "src": "[a *b](http://c.com) d* `a*` b* **`c`: d** ***`e`***f"
+ },
+ "em": {
+  "rows": [
+   "● a b c d e _a_b ab ab abc 2 * 3 * 4 * x **"
+  ],
+  "src": "*a* _b_ **c** __d__ ***e*** _a_b *a*b **a**b a*b*c 2 * 3 * 4 * *x* **"
+ },
+ "em2": {
+  "rows": [
+   "● **a: **b **c:**d **\"e\"**f a",
+   "  b c",
+   "  d"
+  ],
+  "src": "**a: **b **c:**d **\"e\"**f *a\nb* **c\nd**"
+ },
+ "emcjk": {
+  "rows": [
+   "● これは強調です。「引用」を注意：次"
+  ],
+  "src": "これは**強調**です。**「引用」**を**注意：**次"
+ },
+ "emopen": {
+  "rows": [
+   "● a b c d **e"
+  ],
+  "src": "**a `b` c** `d` **e"
+ },
+ "emptyli": {
+  "rows": [
+   "● -",
+   "  - a",
+   "  -",
+   "",
+   "  b",
+   "",
+   "  1.",
+   "  2. x"
+  ],
+  "src": "-\n- a\n-\n\nb\n\n1.\n2. x"
+ },
+ "emun": {
+  "rows": [
+   "● **un closed it x"
+  ],
+  "src": "**un closed *it* x"
+ },
+ "emun2": {
+  "rows": [
+   "● *un bo x"
+  ],
+  "src": "*un **bo** x"
+ },
+ "ent": {
+  "rows": [
+   "● &copy; &amp; &#39; &#x27; &amp; &nosuch; a&amp;b (http://x.com/?a=1&amp;b=2)"
+  ],
+  "src": "&copy; &amp; &#39; &#x27; `&amp;` &nosuch; [a&amp;b](http://x.com/?a=1&amp;b=2)"
+ },
+ "esc": {
+  "rows": [
+   "● *a* # \\1 \\ ` | [x] C:\\new\\table <b>"
+  ],
+  "src": "\\*a\\* \\# \\1 \\\\ \\` \\| \\[x\\] C:\\new\\table \\<b>"
+ },
+ "f_amp": {
+  "rows": [
+   "● a & c ! ( ) ["
+  ],
+  "src": "    a & c ! ( ) ["
+ },
+ "f_br": {
+  "rows": [
+   "● a",
+   "  b\\",
+   "  c"
+  ],
+  "src": "a  \nb\\\nc"
+ },
+ "f_bt": {
+  "rows": [
+   "● a ` c"
+  ],
+  "src": "    a ` c"
+ },
+ "f_dash": {
+  "rows": [
+   "● a - c"
+  ],
+  "src": "    a - c"
+ },
+ "f_eq": {
+  "rows": [
+   "● a"
+  ],
+  "src": "a\n==="
+ },
+ "f_eqs": {
+  "rows": [
+   "●     a = c + d"
+  ],
+  "src": "    a = c + d"
+ },
+ "f_esc": {
+  "rows": [
+   "● a\\.b \\! c\\)"
+  ],
+  "src": "a\\.b \\! c\\)"
+ },
+ "f_gt": {
+  "rows": [
+   "● a > c"
+  ],
+  "src": "    a > c"
+ },
+ "f_hash": {
+  "rows": [
+   "● a # c"
+  ],
+  "src": "    a # c"
+ },
+ "f_htm": {
+  "rows": [
+   "● <div>a</div>"
+  ],
+  "src": "<div>a</div>"
+ },
+ "f_i4": {
+  "rows": [
+   "●     a",
+   "      b"
+  ],
+  "src": "    a\n    b"
+ },
+ "f_i4p": {
+  "rows": [
+   "● x",
+   "      a b c"
+  ],
+  "src": "x\n    a *b* c"
+ },
+ "f_i4s": {
+  "rows": [
+   "● a *b* c"
+  ],
+  "src": "    a *b* c"
+ },
+ "f_i4u": {
+  "rows": [
+   "● a_b"
+  ],
+  "src": "    a_b"
+ },
+ "f_long": {
+  "rows": [
+   "● a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a",
+   "  a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a",
+   "  a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a",
+   "  a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a",
+   "  a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a",
+   "  a a a a a a a a a a a a a a a b"
+  ],
+  "src": "a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a *b*"
+ },
+ "f_lt": {
+  "rows": [
+   "● <b> c"
+  ],
+  "src": "    <b> c"
+ },
+ "f_mail": {
+  "rows": [
+   "● mail me@h.org now"
+  ],
+  "src": "mail me@h.org now"
+ },
+ "f_num": {
+  "rows": [
+   "● 1. a",
+   "  2. b"
+  ],
+  "src": "1. a\n2. b"
+ },
+ "f_num0": {
+  "rows": [
+   "●      1. a"
+  ],
+  "src": "     1. a"
+ },
+ "f_num2": {
+  "rows": [
+   "● x",
+   "  2. b"
+  ],
+  "src": "x\n2. b"
+ },
+ "f_num4": {
+  "rows": [
+   "●     a 1. c"
+  ],
+  "src": "    a 1. c"
+ },
+ "f_num5": {
+  "rows": [
+   "●     1. c"
+  ],
+  "src": "    1. c"
+ },
+ "f_num6": {
+  "rows": [
+   "● a",
+   "      1. c"
+  ],
+  "src": "a\n    1. c"
+ },
+ "f_paren": {
+  "rows": [
+   "● 1. a",
+   "  2. b"
+  ],
+  "src": "1) a\n2) b"
+ },
+ "f_pipe": {
+  "rows": [
+   "● a | c"
+  ],
+  "src": "    a | c"
+ },
+ "f_plus": {
+  "rows": [
+   "● - a",
+   "  - b"
+  ],
+  "src": "+ a\n+ b"
+ },
+ "f_tilde": {
+  "rows": [
+   "● a ~ c"
+  ],
+  "src": "    a ~ c"
+ },
+ "f_url": {
+  "rows": [
+   "● see http://a.com/x and http://www.b.com"
+  ],
+  "src": "see http://a.com/x and www.b.com"
+ },
+ "fence2": {
+  "rows": [
+   "● a",
+   "  x"
+  ],
+  "src": "```a```\nx"
+ },
+ "foot": {
+  "rows": [
+   "● x[^1] y",
+   "",
+   "  [^1]: note"
+  ],
+  "src": "x[^1] y\n\n[^1]: note\n"
+ },
+ "h1p": {
+  "rows": [
+   "● One",
+   "",
+   "  text",
+   "  Two",
+   "",
+   "  text",
+   "  Three"
+  ],
+  "src": "# One\ntext\n# Two\n\ntext\n### Three"
+ },
+ "h_1": {
+  "rows": [
+   "● # a",
+   "",
+   "  #a",
+   "  b",
+   "",
+   "  c #d#",
+   "",
+   "  t"
+  ],
+  "src": "#\n##  \n# # a\n#a\n #  b  ##  \n### c #d#\n#\tt"
+ },
+ "h_2": {
+  "rows": [
+   "● a",
+   "",
+   "  b",
+   "",
+   "  c",
+   "   - - -",
+   "  d"
+  ],
+  "src": "a\n=\nb\n-\nc\n - - -\nd\n--"
+ },
+ "h_3": {
+  "rows": [
+   "● - a",
+   "  ---",
+   "  - b"
+  ],
+  "src": "- a\n---\n- b\n==="
+ },
+ "h_4": {
+  "rows": [
+   "● a",
+   "",
+   "  # b"
+  ],
+  "src": "```\na\n\n# b"
+ },
+ "h_5": {
+  "rows": [
+   "● a",
+   "  b ```",
+   "  c"
+  ],
+  "src": "``` a\nb ```\nc\n```"
+ },
+ "h_6": {
+  "rows": [
+   "● a",
+   "   b",
+   "    c",
+   "  d"
+  ],
+  "src": "  ```\n  a\n b\n    c\n  ```\nd"
+ },
+ "h_7": {
+  "rows": [
+   "● ```",
+   "  x",
+   "  ```",
+   "  y",
+   "  ~~~"
+  ],
+  "src": "````\n```\nx\n```\n````\n~~~~\ny\n~~~\n~~~~"
+ },
+ "h_8": {
+  "rows": [
+   "● a",
+   "  b",
+   "  ```c",
+   "  d"
+  ],
+  "src": "a\n```\nb\n```c\nd"
+ },
+ "h_9": {
+  "rows": [
+   "● x",
+   "",
+   "  y"
+  ],
+  "src": "```\nx\n```   \n\n\n\ny"
+ },
+ "hend": {
+  "rows": [
+   "● text",
+   "  Head"
+  ],
+  "src": "text\n## Head"
+ },
+ "hh": {
+  "rows": [
+   "● A",
+   "",
+   "  B",
+   "",
+   "  C",
+   "",
+   "  text"
+  ],
+  "src": "# A\n## B\n### C\ntext"
+ },
+ "hr3": {
+  "rows": [
+   "● a",
+   "",
+   "  ---",
+   "",
+   "  b",
+   "",
+   "  ---",
+   "  c",
+   "  ---",
+   "  d"
+  ],
+  "src": "a\n\n---\n\nb\n\n* * *\nc\n___\nd"
+ },
+ "html1": {
+  "rows": [
+   "● <b>x</b> <br/> <i>y",
+   "  z</i>"
+  ],
+  "src": "<b>x</b> <br/> <i>y\nz</i>"
+ },
+ "html2": {
+  "rows": [
+   "● <p>para</p>",
+   "  text",
+   "",
+   "  <!-- c -->",
+   "  text"
+  ],
+  "src": "<p>para</p>\ntext\n\n<!-- c -->\ntext"
+ },
+ "html3": {
+  "rows": [
+   "● text <span",
+   "  class=x>y</span>",
+   "  <details>",
+   "  <summary>s</summary>",
+   "",
+   "  - a",
+   "",
+   "  </details>"
+  ],
+  "src": "text <span\nclass=x>y</span>\n<details>\n<summary>s</summary>\n\n- a\n\n</details>"
+ },
+ "iF": {
+  "rows": [
+   "● - item",
+   "  code",
+   "  - next"
+  ],
+  "src": "- item\n  ```\n  code\n  ```\n- next"
+ },
+ "iH": {
+  "rows": [
+   "● - item",
+   "    head",
+   "",
+   "  - next"
+  ],
+  "src": "- item\n  ## head\n- next"
+ },
+ "iL": {
+  "rows": [
+   "● - item",
+   "    - it",
+   "    - em",
+   "  - next"
+  ],
+  "src": "- item\n  - it\n  - em\n- next"
+ },
+ "iO": {
+  "rows": [
+   "● - item",
+   "    a. on",
+   "    b. tw",
+   "  - next"
+  ],
+  "src": "- item\n  1. on\n  2. tw\n- next"
+ },
+ "iP": {
+  "rows": [
+   "● - item",
+   "    para",
+   "  - next"
+  ],
+  "src": "- item\n  para\n- next"
+ },
+ "iQ": {
+  "rows": [
+   "● - item",
+   "  ▎ quo",
+   "  - next"
+  ],
+  "src": "- item\n  > quo\n- next"
+ },
+ "iR": {
+  "rows": [
+   "● - item",
+   "  ---",
+   "  - next"
+  ],
+  "src": "- item\n  ***\n- next"
+ },
+ "iT": {
+  "rows": [
+   "● - item",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  - next"
+  ],
+  "src": "- item\n  |a|b|\n  |-|-|\n  |1|2|\n- next"
+ },
+ "iX": {
+  "rows": [
+   "● - item",
+   "    <div>",
+   "    x",
+   "    </div>",
+   "  - next"
+  ],
+  "src": "- item\n  <div>\n  x\n  </div>\n- next"
+ },
+ "img": {
+  "rows": [
+   "● alt (http://i.com/a.png) http://i.com/b.png x (rel.png \"t\") b (http://i/c.png) (http://l.com)"
+  ],
+  "src": "![alt](http://i.com/a.png) ![](http://i.com/b.png) ![x](rel.png \"t\") [![b](http://i/c.png)](http://l.com)"
+ },
+ "incode": {
+  "rows": [
+   "● a",
+   "",
+   "  b",
+   "  c"
+  ],
+  "src": "    a\n\n    b\n\nc"
+ },
+ "issue": {
+  "rows": [
+   "● see foo/bar#12 and #13 and a/b@c"
+  ],
+  "src": "see foo/bar#12 and #13 and a/b@c"
+ },
+ "jF": {
+  "rows": [
+   "● - item",
+   "",
+   "  code",
+   "",
+   "    tail",
+   "  - next"
+  ],
+  "src": "- item\n\n  ```\n  code\n  ```\n\n  tail\n- next"
+ },
+ "jH": {
+  "rows": [
+   "● - item",
+   "",
+   "    head",
+   "",
+   "    tail",
+   "  - next"
+  ],
+  "src": "- item\n\n  ## head\n\n  tail\n- next"
+ },
+ "jL": {
+  "rows": [
+   "● - item",
+   "",
+   "    - it",
+   "    - em",
+   "",
+   "    tail",
+   "  - next"
+  ],
+  "src": "- item\n\n  - it\n  - em\n\n  tail\n- next"
+ },
+ "jO": {
+  "rows": [
+   "● - item",
+   "",
+   "    a. on",
+   "    b. tw",
+   "",
+   "    tail",
+   "  - next"
+  ],
+  "src": "- item\n\n  1. on\n  2. tw\n\n  tail\n- next"
+ },
+ "jP": {
+  "rows": [
+   "● - item",
+   "",
+   "    para",
+   "",
+   "    tail",
+   "  - next"
+  ],
+  "src": "- item\n\n  para\n\n  tail\n- next"
+ },
+ "jQ": {
+  "rows": [
+   "● - item",
+   "",
+   "  ▎ quo",
+   "",
+   "    tail",
+   "  - next"
+  ],
+  "src": "- item\n\n  > quo\n\n  tail\n- next"
+ },
+ "jR": {
+  "rows": [
+   "● - item",
+   "",
+   "  ---",
+   "",
+   "    tail",
+   "  - next"
+  ],
+  "src": "- item\n\n  ***\n\n  tail\n- next"
+ },
+ "jT": {
+  "rows": [
+   "● - item",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "    tail",
+   "  - next"
+  ],
+  "src": "- item\n\n  |a|b|\n  |-|-|\n  |1|2|\n\n  tail\n- next"
+ },
+ "jX": {
+  "rows": [
+   "● - item",
+   "",
+   "    <div>",
+   "    x",
+   "    </div>",
+   "",
+   "    tail",
+   "  - next"
+  ],
+  "src": "- item\n\n  <div>\n  x\n  </div>\n\n  tail\n- next"
+ },
+ "kF": {
+  "rows": [
+   "● 1.",
+   "  code",
+   "  2. next",
+   "",
+   "  end"
+  ],
+  "src": "1. ```\n   code\n   ```\n2. next\n\nend"
+ },
+ "kH": {
+  "rows": [
+   "● 1. head",
+   "",
+   "  2. next",
+   "",
+   "  end"
+  ],
+  "src": "1. ## head\n2. next\n\nend"
+ },
+ "kL": {
+  "rows": [
+   "● 1.",
+   "     - it",
+   "     - em",
+   "  2. next",
+   "",
+   "  end"
+  ],
+  "src": "1. - it\n   - em\n2. next\n\nend"
+ },
+ "kO": {
+  "rows": [
+   "● 1.",
+   "     a. on",
+   "     b. tw",
+   "  2. next",
+   "",
+   "  end"
+  ],
+  "src": "1. 1. on\n   2. tw\n2. next\n\nend"
+ },
+ "kP": {
+  "rows": [
+   "● 1. para",
+   "  2. next",
+   "",
+   "  end"
+  ],
+  "src": "1. para\n2. next\n\nend"
+ },
+ "kQ": {
+  "rows": [
+   "● 1.",
+   "  ▎ quo",
+   "  2. next",
+   "",
+   "  end"
+  ],
+  "src": "1. > quo\n2. next\n\nend"
+ },
+ "kR": {
+  "rows": [
+   "● 1.",
+   "  ---",
+   "  2. next",
+   "",
+   "  end"
+  ],
+  "src": "1. ***\n2. next\n\nend"
+ },
+ "kT": {
+  "rows": [
+   "● 1.",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  2. next",
+   "",
+   "  end"
+  ],
+  "src": "1. |a|b|\n   |-|-|\n   |1|2|\n2. next\n\nend"
+ },
+ "kX": {
+  "rows": [
+   "● 1. <div>",
+   "     x",
+   "     </div>",
+   "  2. next",
+   "",
+   "  end"
+  ],
+  "src": "1. <div>\n   x\n   </div>\n2. next\n\nend"
+ },
+ "l_1": {
+  "rows": [
+   "● a (http://e.com/(b)) c (d) [e] (f) [g](h i) j (k) (\"l\") m (n) (\"o\"p\")"
+  ],
+  "src": "[a](http://e.com/(b)) [c](<d>) [e] (f) [g](h i) [j](k 'l' ) [m](n \"o\\\"p\")"
+ },
+ "l_2": {
+  "rows": [
+   "● a",
+   "  b (http://c.com) d (http://e.com) ![f][g] h (file:///etc/x) i (javascript:1) j (/a/b.go:12) k",
+   "  (../x.md)"
+  ],
+  "src": "[a\nb](http://c.com) [d]( http://e.com ) ![f][g] [h](file:///etc/x) [i](javascript:1) [j](/a/b.go:12) [k](../x.md)"
+ },
+ "l_3": {
+  "rows": [
+   "● http://a.com x http://a http://a.com/ (http://a.com) tel (tel:1)"
+  ],
+  "src": "[**http://a.com**](http://a.com) [`x`](x) [a](http://a) [http://a.com/](http://a.com) [tel](tel:1)"
+ },
+ "l_4": {
+  "rows": [
+   "●    (http://a.com) a () x  a ()"
+  ],
+  "src": "[](<>) [ ](http://a.com) [a]() ![](x) ![]() ![a]()"
+ },
+ "l_5": {
+  "rows": [
+   "● http://a.com/b*c*d http://a.com/**x** http://b.com http://c.com http://d.com (http://e.com/f_(g))",
+   "  http://h.com?a&amp;b http://i.com/&copy; HTTP://J.COM https:// http://k"
+  ],
+  "src": "http://a.com/b*c*d http://a.com/**x** **http://b.com** *http://c.com* `http://d.com` (http://e.com/f_(g)) http://h.com?a&amp;b http://i.com/&copy; HTTP://J.COM https:// http://k"
+ },
+ "l_6": {
+  "rows": [
+   "● x@y a.b@c.de. http://www.a http://www.a.b/c). \"http://q.com\" 'http://r.com' http://s.com.",
+   "  http://t.com... http://u.com/;, ~http://v.com"
+  ],
+  "src": "x@y a.b@c.de. www.a www.a.b/c). \"http://q.com\" 'http://r.com' <http://s.com>. http://t.com... http://u.com/;, ~http://v.com"
+ },
+ "lead1": {
+  "rows": [
+   "●  one lead",
+   "    two lead",
+   "     three"
+  ],
+  "src": " one lead\n  two lead\n   three"
+ },
+ "lead2nl": {
+  "rows": [
+   "●    three lead"
+  ],
+  "src": "\n\n   three lead"
+ },
+ "lead4": {
+  "rows": [
+   "●     four lead"
+  ],
+  "src": "    four lead"
+ },
+ "licont": {
+  "rows": [
+   "● - one",
+   "    two",
+   "    three",
+   "",
+   "     four"
+  ],
+  "src": "- one\ntwo\n  three\n\n   four"
+ },
+ "liend": {
+  "rows": [
+   "● - a",
+   "  - b",
+   "    text",
+   "  - c"
+  ],
+  "src": "- a\n- b\ntext\n\n- c"
+ },
+ "lih": {
+  "rows": [
+   "● - H",
+   "",
+   "  - I",
+   "",
+   "    text",
+   "  - b"
+  ],
+  "src": "- # H\n- ## I\n  text\n- b"
+ },
+ "limix": {
+  "rows": [
+   "● - a",
+   "  1. b",
+   "  - c",
+   "",
+   "  - d",
+   "  - e",
+   "  - f"
+  ],
+  "src": "- a\n1. b\n- c\n\n* d\n* e\n- f"
+ },
+ "liq": {
+  "rows": [
+   "● - a",
+   "",
+   "  ▎ q",
+   "",
+   "  - b"
+  ],
+  "src": "- a\n\n> q\n\n- b"
+ },
+ "lnk": {
+  "rows": [
+   "● a (http://e.com) b (http://e.com/x y) c (http://e.com) (\"t\") d e (http://f.com) http://g.com",
+   "  http://g.com (http://h.com) http://i.com j () k (#k) m (a@b.c) a@b.c"
+  ],
+  "src": "[a](http://e.com) [b](<http://e.com/x y>) [c](http://e.com 't') [**d** `e`](http://f.com) [http://g.com](http://g.com) [http://g.com](http://h.com) [](http://i.com) [j]() [k](#k) [m](mailto:a@b.c) [a@b.c](mailto:a@b.c)"
+ },
+ "loose2": {
+  "rows": [
+   "● - a",
+   "  - b",
+   "",
+   "    para",
+   "  - c",
+   "",
+   "  end"
+  ],
+  "src": "- a\n\n- b\n\n  para\n\n- c\n\nend"
+ },
+ "loosenest": {
+  "rows": [
+   "● - a",
+   "",
+   "    - b",
+   "    - c",
+   "  - d"
+  ],
+  "src": "- a\n\n  - b\n\n  - c\n\n- d"
+ },
+ "m_10": {
+  "rows": [
+   "● 10. a",
+   "      - b",
+   "",
+   "      p",
+   "  11. c"
+  ],
+  "src": "10. a\n    - b\n\n    p\n11. c"
+ },
+ "m_brk": {
+  "rows": [
+   "● - a",
+   "",
+   "    b",
+   "",
+   "    c",
+   "  - d"
+  ],
+  "src": "- a\n\n\n  b\n\n\n\n  c\n- d"
+ },
+ "m_brk2": {
+  "rows": [
+   "● - a",
+   "",
+   "  - b",
+   "",
+   "  end"
+  ],
+  "src": "- a\n\n\n- b\n\n\n\nend"
+ },
+ "m_brk3": {
+  "rows": [
+   "● 1. a",
+   "",
+   "  2. b",
+   "",
+   "  text",
+   "",
+   "  text"
+  ],
+  "src": "1. a\n\n\n2. b\n\ntext\n\n\n\ntext"
+ },
+ "m_code3": {
+  "rows": [
+   "● - a",
+   "",
+   "  x",
+   "",
+   "  - b"
+  ],
+  "src": "- a\n\n  ```\n  x\n  ```\n\n\n- b"
+ },
+ "m_four": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "      - c"
+  ],
+  "src": "- a\n    - b\n        - c"
+ },
+ "m_h3": {
+  "rows": [
+   "● a",
+   "",
+   "  b",
+   "  c"
+  ],
+  "src": "# a\n\n\n\nb\n## c"
+ },
+ "m_hr3": {
+  "rows": [
+   "● a",
+   "",
+   "  ---",
+   "",
+   "  b"
+  ],
+  "src": "a\n\n***\n\n\nb"
+ },
+ "m_html3": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "",
+   "",
+   "",
+   "  a"
+  ],
+  "src": "<div>\nx\n</div>\n\n\n\na"
+ },
+ "m_html4": {
+  "rows": [
+   "● <b>x</b>",
+   "",
+   "  a",
+   "  <!-- c",
+   "",
+   "  d -->",
+   "",
+   "",
+   "  b"
+  ],
+  "src": "<b>x</b>\n\n\na\n<!-- c\n\nd -->\n\n\nb"
+ },
+ "m_lazyn": {
+  "rows": [
+   "● - a",
+   "  - b",
+   "  - c",
+   "  - d"
+  ],
+  "src": "- a\n - b\n  - c\n   - d"
+ },
+ "m_lcode2": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "  x := 1",
+   "    y",
+   "      after",
+   "  - c"
+  ],
+  "src": "- a\n  - b\n    ```go\n    x := 1\n      y\n    ```\n    after\n- c"
+ },
+ "m_lempty": {
+  "rows": [
+   "● - a",
+   "  - b",
+   "  -",
+   "",
+   "    c"
+  ],
+  "src": "-\n  a\n-   \n  b\n*\n\n  c"
+ },
+ "m_lh": {
+  "rows": [
+   "● - a",
+   "    h",
+   "",
+   "    b",
+   "",
+   "    i",
+   "",
+   "  - c"
+  ],
+  "src": "- a\n  # h\n  b\n\n  ## i\n- c"
+ },
+ "m_lhr": {
+  "rows": [
+   "● - a",
+   "  ---",
+   "    b"
+  ],
+  "src": "- a\n  ***\n  b"
+ },
+ "m_li1sp": {
+  "rows": [
+   "● - a",
+   "  - b",
+   "    - c"
+  ],
+  "src": " - a\n - b\n   - c"
+ },
+ "m_li3": {
+  "rows": [
+   "● - a",
+   "  - b"
+  ],
+  "src": "   - a\n   - b"
+ },
+ "m_licode": {
+  "rows": [
+   "● - a",
+   "",
+   "  code",
+   "    b"
+  ],
+  "src": "- a\n\n      code\n\n  b"
+ },
+ "m_lifence": {
+  "rows": [
+   "● -",
+   "  ls",
+   "  - b"
+  ],
+  "src": "- ```sh\n  ls\n  ```\n- b"
+ },
+ "m_liimg": {
+  "rows": [
+   "● - a (http://b.com/c)",
+   "  - [ ] x y",
+   "  - k: v",
+   "    more z"
+  ],
+  "src": "- ![a](http://b.com/c)\n- [ ] `x` *y*\n- **k**: v\n  more *z*"
+ },
+ "m_lilist": {
+  "rows": [
+   "● -",
+   "    - a",
+   "    - b",
+   "  -",
+   "    a. c"
+  ],
+  "src": "- - a\n  - b\n- 1. c"
+ },
+ "m_lq": {
+  "rows": [
+   "● -",
+   "  ▎ a",
+   "  ▎ b",
+   "  - c",
+   "  ▎ - d",
+   "  ▎   - e",
+   "",
+   "  ▎ f"
+  ],
+  "src": "- > a\n  > b\n- c\n  > - d\n  >   - e\n\n  > f"
+ },
+ "m_lt": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "    - c",
+   "",
+   "  end"
+  ],
+  "src": "- a\n  - b\n    |a|b|\n    |-|-|\n    |1|2|\n  - c\n\nend"
+ },
+ "m_lt2": {
+  "rows": [
+   "● - a",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "- a\n\n  |a|b|\n  |-|-|\n  |1|2|"
+ },
+ "m_lt3": {
+  "rows": [
+   "● 1. a",
+   "  ┌──────┬─────┐",
+   "  │  a   │  b  │",
+   "  ├──────┼─────┤",
+   "  │ 1    │ 2   │",
+   "  ├──────┼─────┤",
+   "  │ tail │     │",
+   "  └──────┴─────┘",
+   "",
+   "  text"
+  ],
+  "src": "1. a\n   |a|b|\n   |-|-|\n   |1|2|\n   tail\n\ntext"
+ },
+ "m_num2": {
+  "rows": [
+   "● 1. a",
+   "  - b",
+   "  - c",
+   "  2. d"
+  ],
+  "src": "1. a\n  - b\n  - c\n2. d"
+ },
+ "m_num2b": {
+  "rows": [
+   "● 1. a",
+   "       b",
+   "  2. c"
+  ],
+  "src": "1. a\n  b\n2. c"
+ },
+ "m_qc": {
+  "rows": [
+   "● ▎ a",
+   "  ▎     code",
+   "  ▎",
+   "  ▎ code2"
+  ],
+  "src": "> a\n>     code\n>\n>     code2"
+ },
+ "m_qe": {
+  "rows": [
+   "● ▎ a"
+  ],
+  "src": ">\n> a\n>"
+ },
+ "m_ql": {
+  "rows": [
+   "● ▎ - a",
+   "  ▎ ▎ b",
+   "  ▎",
+   "  ▎ | a   | b   |",
+   "  ▎ |-----|-----|",
+   "  ▎ | 1   | 2   |",
+   "  ▎",
+   "  ▎ x",
+   "  ▎ end"
+  ],
+  "src": "> - a\n>   > b\n>\n>   |a|b|\n>   |-|-|\n>   |1|2|\n>\n>   ```\n>   x\n>   ```\n> end"
+ },
+ "m_qn": {
+  "rows": [
+   "● ▎ a",
+   "  ▎",
+   "  ▎ b"
+  ],
+  "src": ">a\n>\n>\n>\n>b"
+ },
+ "m_qq": {
+  "rows": [
+   "● ▎ a",
+   "  ▎ ▎ b",
+   "  ▎ ▎ c",
+   "",
+   "  end"
+  ],
+  "src": "> a\n>> b\n> c\n\nend"
+ },
+ "m_qt": {
+  "rows": [
+   "● ▎ | a   | b   |",
+   "  ▎ |-----|-----|",
+   "  ▎ | 1   | 2   |",
+   "  ▎",
+   "  ▎ h"
+  ],
+  "src": "> |a|b|\n> |-|-|\n> |1|2|\n> # h"
+ },
+ "m_sp": {
+  "rows": [
+   "● - a",
+   "  -",
+   "  b"
+  ],
+  "src": "-    a\n-     b"
+ },
+ "m_star2": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "",
+   "    p"
+  ],
+  "src": "-   a\n    - b\n\n    p"
+ },
+ "m_task2": {
+  "rows": [
+   "● - [ ] a",
+   "",
+   "    b",
+   "  - [x] c",
+   "    - [ ] d",
+   "  1. [x] e",
+   "",
+   "  - [ ]",
+   "  - [ ]",
+   "  x"
+  ],
+  "src": "- [ ] a\n\n  b\n- [x] c\n  - [ ] d\n1. [x] e\n\n- [ ]\n- [ ] ```\n  x\n  ```"
+ },
+ "nFF": {
+  "rows": [
+   "● code",
+   "  code",
+   "",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n```\ncode\n```\n\nend"
+ },
+ "nFH": {
+  "rows": [
+   "● code",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n## head\n\nend"
+ },
+ "nFL": {
+  "rows": [
+   "● code",
+   "  - it",
+   "  - em",
+   "",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n- it\n- em\n\nend"
+ },
+ "nFO": {
+  "rows": [
+   "● code",
+   "  1. on",
+   "  2. tw",
+   "",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n1. on\n2. tw\n\nend"
+ },
+ "nFP": {
+  "rows": [
+   "● code",
+   "  para",
+   "",
+   "  end"
+  ],
+  "src": "```\ncode\n```\npara\n\nend"
+ },
+ "nFQ": {
+  "rows": [
+   "● code",
+   "",
+   "  ▎ quo",
+   "",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n> quo\n\nend"
+ },
+ "nFR": {
+  "rows": [
+   "● code",
+   "  ---",
+   "",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n***\n\nend"
+ },
+ "nFT": {
+  "rows": [
+   "● code",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n|a|b|\n|-|-|\n|1|2|\n\nend"
+ },
+ "nFX": {
+  "rows": [
+   "● code",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  end"
+  ],
+  "src": "```\ncode\n```\n<div>\nx\n</div>\n\nend"
+ },
+ "nHF": {
+  "rows": [
+   "● head",
+   "",
+   "  code",
+   "",
+   "  end"
+  ],
+  "src": "## head\n```\ncode\n```\n\nend"
+ },
+ "nHH": {
+  "rows": [
+   "● head",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "## head\n## head\n\nend"
+ },
+ "nHL": {
+  "rows": [
+   "● head",
+   "",
+   "  - it",
+   "  - em",
+   "",
+   "  end"
+  ],
+  "src": "## head\n- it\n- em\n\nend"
+ },
+ "nHO": {
+  "rows": [
+   "● head",
+   "",
+   "  1. on",
+   "  2. tw",
+   "",
+   "  end"
+  ],
+  "src": "## head\n1. on\n2. tw\n\nend"
+ },
+ "nHP": {
+  "rows": [
+   "● head",
+   "",
+   "  para",
+   "",
+   "  end"
+  ],
+  "src": "## head\npara\n\nend"
+ },
+ "nHQ": {
+  "rows": [
+   "● head",
+   "",
+   "  ▎ quo",
+   "",
+   "  end"
+  ],
+  "src": "## head\n> quo\n\nend"
+ },
+ "nHR": {
+  "rows": [
+   "● head",
+   "",
+   "  ---",
+   "",
+   "  end"
+  ],
+  "src": "## head\n***\n\nend"
+ },
+ "nHT": {
+  "rows": [
+   "● head",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  end"
+  ],
+  "src": "## head\n|a|b|\n|-|-|\n|1|2|\n\nend"
+ },
+ "nHX": {
+  "rows": [
+   "● head",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  end"
+  ],
+  "src": "## head\n<div>\nx\n</div>\n\nend"
+ },
+ "nLF": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "  code",
+   "",
+   "  end"
+  ],
+  "src": "- it\n- em\n```\ncode\n```\n\nend"
+ },
+ "nLH": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "- it\n- em\n## head\n\nend"
+ },
+ "nLL": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "  - it",
+   "  - em",
+   "",
+   "  end"
+  ],
+  "src": "- it\n- em\n- it\n- em\n\nend"
+ },
+ "nLO": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "  1. on",
+   "  2. tw",
+   "",
+   "  end"
+  ],
+  "src": "- it\n- em\n1. on\n2. tw\n\nend"
+ },
+ "nLP": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "    para",
+   "",
+   "  end"
+  ],
+  "src": "- it\n- em\npara\n\nend"
+ },
+ "nLQ": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "  ▎ quo",
+   "",
+   "  end"
+  ],
+  "src": "- it\n- em\n> quo\n\nend"
+ },
+ "nLR": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "  ---",
+   "",
+   "  end"
+  ],
+  "src": "- it\n- em\n***\n\nend"
+ },
+ "nLT": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  end"
+  ],
+  "src": "- it\n- em\n|a|b|\n|-|-|\n|1|2|\n\nend"
+ },
+ "nLX": {
+  "rows": [
+   "● - it",
+   "  - em",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  end"
+  ],
+  "src": "- it\n- em\n<div>\nx\n</div>\n\nend"
+ },
+ "nOF": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "  code",
+   "",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n```\ncode\n```\n\nend"
+ },
+ "nOH": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n## head\n\nend"
+ },
+ "nOL": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "  - it",
+   "  - em",
+   "",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n- it\n- em\n\nend"
+ },
+ "nOO": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "  3. on",
+   "  4. tw",
+   "",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n1. on\n2. tw\n\nend"
+ },
+ "nOP": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "     para",
+   "",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\npara\n\nend"
+ },
+ "nOQ": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "  ▎ quo",
+   "",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n> quo\n\nend"
+ },
+ "nOR": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "  ---",
+   "",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n***\n\nend"
+ },
+ "nOT": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n|a|b|\n|-|-|\n|1|2|\n\nend"
+ },
+ "nOX": {
+  "rows": [
+   "● 1. on",
+   "  2. tw",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  end"
+  ],
+  "src": "1. on\n2. tw\n<div>\nx\n</div>\n\nend"
+ },
+ "nPF": {
+  "rows": [
+   "● para",
+   "  code",
+   "",
+   "  end"
+  ],
+  "src": "para\n```\ncode\n```\n\nend"
+ },
+ "nPH": {
+  "rows": [
+   "● para",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "para\n## head\n\nend"
+ },
+ "nPL": {
+  "rows": [
+   "● para",
+   "  - it",
+   "  - em",
+   "",
+   "  end"
+  ],
+  "src": "para\n- it\n- em\n\nend"
+ },
+ "nPO": {
+  "rows": [
+   "● para",
+   "  1. on",
+   "  2. tw",
+   "",
+   "  end"
+  ],
+  "src": "para\n1. on\n2. tw\n\nend"
+ },
+ "nPP": {
+  "rows": [
+   "● para",
+   "  para",
+   "",
+   "  end"
+  ],
+  "src": "para\npara\n\nend"
+ },
+ "nPQ": {
+  "rows": [
+   "● para",
+   "",
+   "  ▎ quo",
+   "",
+   "  end"
+  ],
+  "src": "para\n> quo\n\nend"
+ },
+ "nPR": {
+  "rows": [
+   "● para",
+   "  ---",
+   "",
+   "  end"
+  ],
+  "src": "para\n***\n\nend"
+ },
+ "nPT": {
+  "rows": [
+   "● para",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  end"
+  ],
+  "src": "para\n|a|b|\n|-|-|\n|1|2|\n\nend"
+ },
+ "nPX": {
+  "rows": [
+   "● para",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  end"
+  ],
+  "src": "para\n<div>\nx\n</div>\n\nend"
+ },
+ "nQF": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  code",
+   "",
+   "  end"
+  ],
+  "src": "> quo\n```\ncode\n```\n\nend"
+ },
+ "nQH": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "> quo\n## head\n\nend"
+ },
+ "nQL": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  - it",
+   "  - em",
+   "",
+   "  end"
+  ],
+  "src": "> quo\n- it\n- em\n\nend"
+ },
+ "nQO": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  1. on",
+   "  2. tw",
+   "",
+   "  end"
+  ],
+  "src": "> quo\n1. on\n2. tw\n\nend"
+ },
+ "nQP": {
+  "rows": [
+   "● ▎ quo",
+   "  ▎ para",
+   "",
+   "  end"
+  ],
+  "src": "> quo\npara\n\nend"
+ },
+ "nQQ": {
+  "rows": [
+   "● ▎ quo",
+   "  ▎ quo",
+   "",
+   "  end"
+  ],
+  "src": "> quo\n> quo\n\nend"
+ },
+ "nQR": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  ---",
+   "",
+   "  end"
+  ],
+  "src": "> quo\n***\n\nend"
+ },
+ "nQT": {
+  "rows": [
+   "● ▎ quo",
+   "  ▎ |a|b|",
+   "  ▎ |-|-|",
+   "  ▎ |1|2|",
+   "",
+   "  end"
+  ],
+  "src": "> quo\n|a|b|\n|-|-|\n|1|2|\n\nend"
+ },
+ "nQX": {
+  "rows": [
+   "● ▎ quo",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  end"
+  ],
+  "src": "> quo\n<div>\nx\n</div>\n\nend"
+ },
+ "nRF": {
+  "rows": [
+   "● ---",
+   "  code",
+   "",
+   "  end"
+  ],
+  "src": "***\n```\ncode\n```\n\nend"
+ },
+ "nRH": {
+  "rows": [
+   "● ---",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "***\n## head\n\nend"
+ },
+ "nRL": {
+  "rows": [
+   "● ---",
+   "  - it",
+   "  - em",
+   "",
+   "  end"
+  ],
+  "src": "***\n- it\n- em\n\nend"
+ },
+ "nRO": {
+  "rows": [
+   "● ---",
+   "  1. on",
+   "  2. tw",
+   "",
+   "  end"
+  ],
+  "src": "***\n1. on\n2. tw\n\nend"
+ },
+ "nRP": {
+  "rows": [
+   "● ---",
+   "  para",
+   "",
+   "  end"
+  ],
+  "src": "***\npara\n\nend"
+ },
+ "nRQ": {
+  "rows": [
+   "● ---",
+   "",
+   "  ▎ quo",
+   "",
+   "  end"
+  ],
+  "src": "***\n> quo\n\nend"
+ },
+ "nRR": {
+  "rows": [
+   "● ---",
+   "  ---",
+   "",
+   "  end"
+  ],
+  "src": "***\n***\n\nend"
+ },
+ "nRT": {
+  "rows": [
+   "● ---",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  end"
+  ],
+  "src": "***\n|a|b|\n|-|-|\n|1|2|\n\nend"
+ },
+ "nRX": {
+  "rows": [
+   "● ---",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  end"
+  ],
+  "src": "***\n<div>\nx\n</div>\n\nend"
+ },
+ "nTF": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  code",
+   "",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n```\ncode\n```\n\nend"
+ },
+ "nTH": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  head",
+   "",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n## head\n\nend"
+ },
+ "nTL": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  - it",
+   "  - em",
+   "",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n- it\n- em\n\nend"
+ },
+ "nTO": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  1. on",
+   "  2. tw",
+   "",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n1. on\n2. tw\n\nend"
+ },
+ "nTP": {
+  "rows": [
+   "● ┌──────┬─────┐",
+   "  │  a   │  b  │",
+   "  ├──────┼─────┤",
+   "  │ 1    │ 2   │",
+   "  ├──────┼─────┤",
+   "  │ para │     │",
+   "  └──────┴─────┘",
+   "",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\npara\n\nend"
+ },
+ "nTQ": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  ▎ quo",
+   "",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n> quo\n\nend"
+ },
+ "nTR": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  ---",
+   "",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n***\n\nend"
+ },
+ "nTT": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  ├─────┼─────┤",
+   "  │ a   │ b   │",
+   "  ├─────┼─────┤",
+   "  │ -   │ -   │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n|a|b|\n|-|-|\n|1|2|\n\nend"
+ },
+ "nTX": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  end"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n<div>\nx\n</div>\n\nend"
+ },
+ "nXF": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "  ```",
+   "  code",
+   "  ```",
+   "",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n```\ncode\n```\n\nend"
+ },
+ "nXH": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "  ## head",
+   "",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n## head\n\nend"
+ },
+ "nXL": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "  - it",
+   "  - em",
+   "",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n- it\n- em\n\nend"
+ },
+ "nXO": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "  1. on",
+   "  2. tw",
+   "",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n1. on\n2. tw\n\nend"
+ },
+ "nXP": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "  para",
+   "",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\npara\n\nend"
+ },
+ "nXQ": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "  > quo",
+   "",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n> quo\n\nend"
+ },
+ "nXR": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "  ***",
+   "",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n***\n\nend"
+ },
+ "nXT": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "  |a|b|",
+   "  |-|-|",
+   "  |1|2|",
+   "",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n|a|b|\n|-|-|\n|1|2|\n\nend"
+ },
+ "nXX": {
+  "rows": [
+   "● <div>",
+   "  x",
+   "  </div>",
+   "  <div>",
+   "  x",
+   "  </div>",
+   "",
+   "  end"
+  ],
+  "src": "<div>\nx\n</div>\n<div>\nx\n</div>\n\nend"
+ },
+ "nbsp": {
+  "rows": [
+   "●  lead",
+   "",
+   "  　wide"
+  ],
+  "src": " lead\n\n　wide"
+ },
+ "num3": {
+  "rows": [
+   "● 3. c",
+   "  4. d",
+   "  5. e"
+  ],
+  "src": "3. c\n7. d\n1. e"
+ },
+ "numz": {
+  "rows": [
+   "● 1. a",
+   "     z. z",
+   "     aa. zz",
+   "     ab. zero",
+   "     ac. one"
+  ],
+  "src": "1. a\n   26. z\n   27. zz\n      0. zero\n      1. one"
+ },
+ "osc_auto": {
+  "links": true,
+  "rows": [
+   "● http://a.com. (http://b.com) http://c.com/d_e_f, https://e.com/(x) http://f.com www.g.com,",
+   "  me@h.org i@j.k ftp://l.m http://localhost:80 git@github.com:a/b.git"
+  ],
+  "src": "http://a.com. (http://b.com) http://c.com/d_e_f, https://e.com/(x) <http://f.com> www.g.com, me@h.org <i@j.k> ftp://l.m http://localhost:80 git@github.com:a/b.git"
+ },
+ "osc_f_url": {
+  "links": true,
+  "rows": [
+   "● see http://a.com/x and www.b.com"
+  ],
+  "src": "see http://a.com/x and www.b.com"
+ },
+ "osc_img": {
+  "links": true,
+  "rows": [
+   "● alt (http://i.com/a.png) http://i.com/b.png x (rel.png \"t\") b (http://i/c.png)"
+  ],
+  "src": "![alt](http://i.com/a.png) ![](http://i.com/b.png) ![x](rel.png \"t\") [![b](http://i/c.png)](http://l.com)"
+ },
+ "osc_issue": {
+  "links": true,
+  "rows": [
+   "● see foo/bar#12 and #13 and a/b@c"
+  ],
+  "src": "see foo/bar#12 and #13 and a/b@c"
+ },
+ "osc_l_1": {
+  "links": true,
+  "rows": [
+   "● a c [e] (f) [g](h i) j (k) (\"l\") m (n) (\"o\"p\")"
+  ],
+  "src": "[a](http://e.com/(b)) [c](<d>) [e] (f) [g](h i) [j](k 'l' ) [m](n \"o\\\"p\")"
+ },
+ "osc_l_2": {
+  "links": true,
+  "rows": [
+   "● a",
+   "  b d ![f][g] h i j k"
+  ],
+  "src": "[a\nb](http://c.com) [d]( http://e.com ) ![f][g] [h](file:///etc/x) [i](javascript:1) [j](/a/b.go:12) [k](../x.md)"
+ },
+ "osc_l_3": {
+  "links": true,
+  "rows": [
+   "● http://a.com x a http://a.com/ tel"
+  ],
+  "src": "[**http://a.com**](http://a.com) [`x`](x) [a](http://a) [http://a.com/](http://a.com) [tel](tel:1)"
+ },
+ "osc_l_4": {
+  "links": true,
+  "rows": [
+   "●    a x  a ()"
+  ],
+  "src": "[](<>) [ ](http://a.com) [a]() ![](x) ![]() ![a]()"
+ },
+ "osc_l_5": {
+  "links": true,
+  "rows": [
+   "● http://a.com/b*c*d http://a.com/**x** http://b.com http://c.com http://d.com (http://e.com/f_(g))",
+   "  http://h.com?a&amp;b http://i.com/&copy; HTTP://J.COM https:// http://k"
+  ],
+  "src": "http://a.com/b*c*d http://a.com/**x** **http://b.com** *http://c.com* `http://d.com` (http://e.com/f_(g)) http://h.com?a&amp;b http://i.com/&copy; HTTP://J.COM https:// http://k"
+ },
+ "osc_l_6": {
+  "links": true,
+  "rows": [
+   "● x@y a.b@c.de. www.a www.a.b/c). \"http://q.com\" 'http://r.com' http://s.com. http://t.com...",
+   "  http://u.com/;, ~http://v.com"
+  ],
+  "src": "x@y a.b@c.de. www.a www.a.b/c). \"http://q.com\" 'http://r.com' <http://s.com>. http://t.com... http://u.com/;, ~http://v.com"
+ },
+ "osc_lnk": {
+  "links": true,
+  "rows": [
+   "● a b c (http://e.com) (\"t\") d e http://g.com http://g.com http://i.com j k m (a@b.c) a@b.c"
+  ],
+  "src": "[a](http://e.com) [b](<http://e.com/x y>) [c](http://e.com 't') [**d** `e`](http://f.com) [http://g.com](http://g.com) [http://g.com](http://h.com) [](http://i.com) [j]() [k](#k) [m](mailto:a@b.c) [a@b.c](mailto:a@b.c)"
+ },
+ "osc_t_qp": {
+  "links": true,
+  "rows": [
+   "● ▎ a",
+   "  ▎",
+   "  ▎ | a   | b   |",
+   "  ▎ |-----|-----|",
+   "  ▎ | c   | d   |",
+   "  ▎ | l   | é日 |"
+  ],
+  "src": "> a\n>\n> |a|b|\n> |-|-|\n> |`c`|**d**|\n> |[l](http://a.com)|é日|"
+ },
+ "osc_tfmt": {
+  "links": true,
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ c d │ e   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "|**a**|`b`|\n|-|-|\n|*c* d|[e](http://f.com)|"
+ },
+ "osc_wraplink": {
+  "links": true,
+  "rows": [
+   "● word word word word word word word word word word word word word word word word word word word",
+   "  word a long link text here tail"
+  ],
+  "src": "word word word word word word word word word word word word word word word word word word word word [a long link text here](http://example.com/a/long/path) tail"
+ },
+ "para3": {
+  "rows": [
+   "● para",
+   "       deep",
+   "          tab",
+   "  x"
+  ],
+  "src": "para\n     deep\n\ttab\nx"
+ },
+ "paren": {
+  "rows": [
+   "● 1. a",
+   "  2. b",
+   "",
+   "  3. c"
+  ],
+  "src": "1) a\n2) b\n\n3. c"
+ },
+ "qF": {
+  "rows": [
+   "● ▎ code",
+   "  ▎",
+   "  ▎ tail",
+   "",
+   "  end"
+  ],
+  "src": "> ```\n> code\n> ```\n> \n> tail\n\nend"
+ },
+ "qH": {
+  "rows": [
+   "● ▎ head",
+   "  ▎",
+   "  ▎ tail",
+   "",
+   "  end"
+  ],
+  "src": "> ## head\n> \n> tail\n\nend"
+ },
+ "qL": {
+  "rows": [
+   "● ▎ - it",
+   "  ▎ - em",
+   "  ▎",
+   "  ▎ tail",
+   "",
+   "  end"
+  ],
+  "src": "> - it\n> - em\n> \n> tail\n\nend"
+ },
+ "qO": {
+  "rows": [
+   "● ▎ 1. on",
+   "  ▎ 2. tw",
+   "  ▎",
+   "  ▎ tail",
+   "",
+   "  end"
+  ],
+  "src": "> 1. on\n> 2. tw\n> \n> tail\n\nend"
+ },
+ "qP": {
+  "rows": [
+   "● ▎ para",
+   "  ▎",
+   "  ▎ tail",
+   "",
+   "  end"
+  ],
+  "src": "> para\n> \n> tail\n\nend"
+ },
+ "qQ": {
+  "rows": [
+   "● ▎ ▎ quo",
+   "  ▎",
+   "  ▎ tail",
+   "",
+   "  end"
+  ],
+  "src": "> > quo\n> \n> tail\n\nend"
+ },
+ "qR": {
+  "rows": [
+   "● ▎ ---",
+   "  ▎",
+   "  ▎ tail",
+   "",
+   "  end"
+  ],
+  "src": "> ***\n> \n> tail\n\nend"
+ },
+ "qT": {
+  "rows": [
+   "● ▎ | a   | b   |",
+   "  ▎ |-----|-----|",
+   "  ▎ | 1   | 2   |",
+   "  ▎",
+   "  ▎ tail",
+   "",
+   "  end"
+  ],
+  "src": "> |a|b|\n> |-|-|\n> |1|2|\n> \n> tail\n\nend"
+ },
+ "qX": {
+  "rows": [
+   "● ▎ <div>",
+   "  ▎ x",
+   "  ▎ </div>",
+   "  ▎",
+   "  ▎ tail",
+   "",
+   "  end"
+  ],
+  "src": "> <div>\n> x\n> </div>\n> \n> tail\n\nend"
+ },
+ "qblank": {
+  "rows": [
+   "● ▎ a",
+   "",
+   "  ▎ b",
+   "  ▎",
+   "  ▎ c"
+  ],
+  "src": "> a\n\n> b\n>\n> c"
+ },
+ "qh": {
+  "rows": [
+   "● ▎ h",
+   "  ▎",
+   "  ▎ t",
+   "  ▎ ---",
+   "  ▎ u"
+  ],
+  "src": "> # h\n> t\n> ***\n> u"
+ },
+ "qlazy": {
+  "rows": [
+   "● ▎ a",
+   "  ▎ b",
+   "",
+   "  c"
+  ],
+  "src": "> a\nb\n\nc"
+ },
+ "ref": {
+  "rows": [
+   "● [a][r] [r] [z]",
+   "",
+   "  [r]: http://ref.com 'T'"
+  ],
+  "src": "[a][r] [r] [z]\n\n[r]: http://ref.com 'T'"
+ },
+ "setext": {
+  "rows": [
+   "● a",
+   "  b",
+   "",
+   "  c",
+   "",
+   "  d"
+  ],
+  "src": "a\nb\n===\nc\n---\nd"
+ },
+ "sp": {
+  "rows": [
+   "● a    b     c"
+  ],
+  "src": "a    b     c"
+ },
+ "star": {
+  "rows": [
+   "● - a",
+   "  - b",
+   "",
+   "  - c",
+   "  - d"
+  ],
+  "src": "* a\n* b\n\n+ c\n- d"
+ },
+ "strike": {
+  "rows": [
+   "● ~~a~~ ~b~ ~~ c ~~ H~2~O a~b~c"
+  ],
+  "src": "~~a~~ ~b~ ~~ c ~~ H~2~O a~b~c"
+ },
+ "sysrem": {
+  "rows": [
+   "● a",
+   "  <system-reminder>",
+   "  x",
+   "  </system-reminder>",
+   "  b"
+  ],
+  "src": "a\n<system-reminder>\nx\n</system-reminder>\nb"
+ },
+ "t1": {
+  "rows": [
+   "● ┌─────┐",
+   "  │  a  │",
+   "  ├─────┤",
+   "  └─────┘"
+  ],
+  "src": "| a |\n|---|"
+ },
+ "t_br": {
+  "rows": [
+   "● ┌────────┬─────────┐",
+   "  │   a    │    b    │",
+   "  ├────────┼─────────┤",
+   "  │ 1<br>2 │ 2<br/>3 │",
+   "  └────────┴─────────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n|1<br>2|2<br/>3|"
+ },
+ "t_code": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ x|y │ z   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n|`x\\|y`|z|"
+ },
+ "t_code2": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ x|y │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n|`x|y`|"
+ },
+ "t_end": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  - x",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  h"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n- x\n\n|a|b|\n|-|-|\n|1|2|\n# h"
+ },
+ "t_esc2": {
+  "rows": [
+   "● ┌───────┬─────┐",
+   "  │   a   │  b  │",
+   "  ├───────┼─────┤",
+   "  │ x | y │     │",
+   "  └───────┴─────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n|x \\| y|"
+ },
+ "t_hdr": {
+  "rows": [
+   "● |a|b|c|",
+   "  |-|-|",
+   "  |1|2|"
+  ],
+  "src": "|a|b|c|\n|-|-|\n|1|2|"
+ },
+ "t_hdr2": {
+  "rows": [
+   "● |a|b|",
+   "  |-|-|-|",
+   "  |1|2|"
+  ],
+  "src": "|a|b|\n|-|-|-|\n|1|2|"
+ },
+ "t_li": {
+  "rows": [
+   "● - x",
+   "",
+   "  ┌────────────────────────────────────────────────────────────────────────────────────────┬─────┐",
+   "  │                                           a                                            │  b  │",
+   "  ├────────────────────────────────────────────────────────────────────────────────────────┼─────┤",
+   "  │ word word word word word word word word word word word word word word word word word   │ x   │",
+   "  │ word word word word word word word word word word word word word                       │     │",
+   "  └────────────────────────────────────────────────────────────────────────────────────────┴─────┘",
+   "",
+   "  - y"
+  ],
+  "src": "- x\n\n  |a|b|\n  |-|-|\n  |word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word |x|\n- y"
+ },
+ "t_lone": {
+  "rows": [
+   "● |a|",
+   "  |-|",
+   "  |x|",
+   "  |y|z|"
+  ],
+  "src": "|a|\n|-|\n|x|\n|y|z|"
+ },
+ "t_long": {
+  "rows": [
+   "● |a|b|",
+   "  |-|-|",
+   "  |1|2|3|",
+   "",
+   "  z"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|3|\n\nz"
+ },
+ "t_q": {
+  "rows": [
+   "● ▎ | a",
+   "  ▎                                                        | b   |",
+   "  ▎ |-----------------------------------------------------------------------------------------------",
+   "  ▎ --------------------------------------------------------|-----|",
+   "  ▎ | word word word word word word word word word word word word word word word word word word word",
+   "  ▎ word word word word word word word word word word word | x   |"
+  ],
+  "src": "> |a|b|\n> |-|-|\n> |word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word |x|"
+ },
+ "t_qp": {
+  "rows": [
+   "● ▎ a",
+   "  ▎",
+   "  ▎ | a                | b   |",
+   "  ▎ |------------------|-----|",
+   "  ▎ | c                | d   |",
+   "  ▎ | l (http://a.com) | é日 |"
+  ],
+  "src": "> a\n>\n> |a|b|\n> |-|-|\n> |`c`|**d**|\n> |[l](http://a.com)|é日|"
+ },
+ "t_sep": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "| a | b |\n|:--------|---|\n| 1 | 2 | \n"
+ },
+ "t_spc": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "a | b\n--- | ---\n1 | 2 | \n"
+ },
+ "t_two": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n\n|a|b|\n|-|-|\n|1|2|"
+ },
+ "t_wide": {
+  "rows": [
+   "● ┌────────────────────────────────────────────────────────────────────────────────────────┬─────┐",
+   "  │                                           a                                            │  b  │",
+   "  ├────────────────────────────────────────────────────────────────────────────────────────┼─────┤",
+   "  │ word word word word word word word word word word word word word word word word word   │ x   │",
+   "  │ word word word word word word word word word word word word word                       │     │",
+   "  └────────────────────────────────────────────────────────────────────────────────────────┴─────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n|word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word |x|"
+ },
+ "tabs": {
+  "rows": [
+   "● a       b",
+   "",
+   "  -    c",
+   "",
+   "  1.    d",
+   "",
+   "  ▎ e"
+  ],
+  "src": "a\tb\n\n-\tc\n\n1.\td\n\n>\te"
+ },
+ "tafter": {
+  "rows": [
+   "● ┌───────┬─────┐",
+   "  │   a   │  b  │",
+   "  ├───────┼─────┤",
+   "  │ x     │ y   │",
+   "  ├───────┼─────┤",
+   "  │ after │     │",
+   "  └───────┴─────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n|x|y|\nafter"
+ },
+ "talign": {
+  "rows": [
+   "● ┌──────┬──────┬──────┐",
+   "  │  a   │  b   │  c   │",
+   "  ├──────┼──────┼──────┤",
+   "  │ 1    │  2   │    3 │",
+   "  ├──────┼──────┼──────┤",
+   "  │ 1111 │ 2222 │ 3333 │",
+   "  └──────┴──────┴──────┘"
+  ],
+  "src": "|a|b|c|\n|:--|:-:|--:|\n|1|2|3|\n|1111|2222|3333|"
+ },
+ "talign2": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │ :a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │  1  │ 2   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "|:a|b|\n|:-:|:-|\n|1|2|"
+ },
+ "task": {
+  "rows": [
+   "● - [ ] a",
+   "  - [x] b",
+   "  - [x] c",
+   "  1. [ ] d",
+   "  - [x]",
+   "  - [y] e",
+   "  - [ ]f"
+  ],
+  "src": "- [ ] a\n- [x] b\n- [X] c\n1. [ ] d\n* [x]\n- [y] e\n- [ ]f"
+ },
+ "tcjk": {
+  "rows": [
+   "● ┌──────┬─────┐",
+   "  │ 日本 │ 🎉  │",
+   "  ├──────┼─────┤",
+   "  │ a    │ b   │",
+   "  └──────┴─────┘"
+  ],
+  "src": "|日本|🎉|\n|-|-|\n|a|b|"
+ },
+ "tcode": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ x|y │ z   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n|`x|y`|z|"
+ },
+ "tempty": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │     │ y   │",
+   "  ├─────┼─────┤",
+   "  │ x   │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n||y|\n|x||"
+ },
+ "tesc": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ x|y │ z   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n|x\\|y|z|"
+ },
+ "tfmt": {
+  "rows": [
+   "● ┌─────┬──────────────────┐",
+   "  │  a  │        b         │",
+   "  ├─────┼──────────────────┤",
+   "  │ c d │ e (http://f.com) │",
+   "  └─────┴──────────────────┘"
+  ],
+  "src": "|**a**|`b`|\n|-|-|\n|*c* d|[e](http://f.com)|"
+ },
+ "tilde": {
+  "rows": [
+   "● a",
+   "  ```",
+   "  b"
+  ],
+  "src": "~~~\na\n```\n~~~\nb"
+ },
+ "tlead": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "  |a|b|\n  |-|-|\n  |1|2|"
+ },
+ "tli2": {
+  "rows": [
+   "● - x",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  - y"
+  ],
+  "src": "- x\n\n  |a|b|\n  |-|-|\n  |1|2|\n\n- y"
+ },
+ "tmis": {
+  "rows": [
+   "● |a|b|",
+   "  |-|",
+   "  |1|2|"
+  ],
+  "src": "|a|b|\n|-|\n|1|2|"
+ },
+ "tnolead": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "a|b\n-|-\n1|2"
+ },
+ "tpara": {
+  "rows": [
+   "● para",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "para\n|a|b|\n|-|-|\n|1|2|"
+ },
+ "tpipe": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  ├─────┼─────┤",
+   "  │     │     │",
+   "  └─────┴─────┘"
+  ],
+  "src": "|a|b|\n|-|-|\n|1|2|\n|"
+ },
+ "tq": {
+  "rows": [
+   "● ▎ |      a      |   b |",
+   "  ▎ |-------------|-----|",
+   "  ▎ | longer cell |   2 |",
+   "  ▎ |      x      |     |"
+  ],
+  "src": "> |a|b|\n> |:-:|--:|\n> |longer cell|2|\n> |x|"
+ },
+ "trail": {
+  "rows": [
+   "● a",
+   "  b",
+   "  c",
+   "",
+   "  d"
+  ],
+  "src": "a  \nb\\\nc   \n\nd"
+ },
+ "tshort": {
+  "rows": [
+   "● |a|b|",
+   "  |-|-|",
+   "  |x|",
+   "  |y|z|w|"
+  ],
+  "src": "|a|b|\n|-|-|\n|x|\n|y|z|w|"
+ },
+ "tspace": {
+  "rows": [
+   "● ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘"
+  ],
+  "src": "| a | b |\n| - | - |\n| 1 | 2 |"
+ },
+ "u_1": {
+  "rows": [
+   "● - a",
+   "  - h",
+   "",
+   "  end"
+  ],
+  "src": "- a\n- # h\n\nend"
+ },
+ "u_2": {
+  "rows": [
+   "● - a",
+   "    - h",
+   "",
+   "  - b",
+   "",
+   "  end"
+  ],
+  "src": "- a\n  - # h\n- b\n\nend"
+ },
+ "u_3": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "  - c",
+   "",
+   "  end"
+  ],
+  "src": "- a\n  - b\n    |a|b|\n    |-|-|\n    |1|2|\n- c\n\nend"
+ },
+ "u_4": {
+  "rows": [
+   "● ▎ - h",
+   "  ▎",
+   "  ▎",
+   "  ▎ end"
+  ],
+  "src": "> - # h\n>\n> end"
+ },
+ "u_5": {
+  "rows": [
+   "● ▎ | a   |",
+   "  ▎ |-----|",
+   "  ▎ | 1   |",
+   "",
+   "  end"
+  ],
+  "src": "> |a|\n> |-|\n> |1|\n\nend"
+ },
+ "u_6": {
+  "rows": [
+   "● - a",
+   "    - h",
+   "",
+   "    p",
+   "  - b"
+  ],
+  "src": "- a\n  - # h\n\n  p\n- b"
+ },
+ "u_7": {
+  "rows": [
+   "● - a",
+   "  -",
+   "  x",
+   "",
+   "  end"
+  ],
+  "src": "- a\n- ```\n  x\n\n  ```\nend"
+ },
+ "u_8": {
+  "rows": [
+   "● -",
+   "  ▎ h",
+   "  - b"
+  ],
+  "src": "- > # h\n- b"
+ },
+ "u_9": {
+  "rows": [
+   "● ▎ h",
+   "",
+   "  end",
+   "",
+   "  -",
+   "  ▎ a",
+   "",
+   "  end"
+  ],
+  "src": "> # h\n\nend\n\n- > a\n\nend"
+ },
+ "u_f1": {
+  "rows": [
+   "● a.b http://x.com"
+  ],
+  "src": "a\\.b http://x.com"
+ },
+ "u_f2": {
+  "rows": [
+   "● a\\.b @c"
+  ],
+  "src": "a\\.b @c"
+ },
+ "u_f3": {
+  "rows": [
+   "● a\\.b & c"
+  ],
+  "src": "a\\.b & c"
+ },
+ "u_f4": {
+  "rows": [
+   "● a.b",
+   "",
+   "  c"
+  ],
+  "src": "a\\.b\n\nc"
+ },
+ "u_f5": {
+  "rows": [
+   "● a\\.b",
+   "  = c"
+  ],
+  "src": "a\\.b\n= c"
+ },
+ "u_f6": {
+  "rows": [
+   "● a\\.b (c) c@d.e"
+  ],
+  "src": "a\\.b (c) c@d.e"
+ },
+ "u_f7": {
+  "rows": [
+   "● a\\.b 1. c"
+  ],
+  "src": "a\\.b 1. c"
+ },
+ "u_f8": {
+  "rows": [
+   "● a\\.b",
+   "  1.c"
+  ],
+  "src": "a\\.b\n1.c"
+ },
+ "u_f9": {
+  "rows": [
+   "● a\\.b + c"
+  ],
+  "src": "a\\.b + c"
+ },
+ "u_g1": {
+  "rows": [
+   "● a\\.b ! c"
+  ],
+  "src": "a\\.b ! c"
+ },
+ "u_g2": {
+  "rows": [
+   "● a\\.b ] c"
+  ],
+  "src": "a\\.b ] c"
+ },
+ "u_g3": {
+  "rows": [
+   "● a.b",
+   "  1. c"
+  ],
+  "src": "a\\.b\n 1. c"
+ },
+ "u_g4": {
+  "rows": [
+   "● a\\.b ftp://c.d"
+  ],
+  "src": "a\\.b ftp://c.d"
+ },
+ "u_g5": {
+  "rows": [
+   "● a\\.b",
+   "",
+   "  c"
+  ],
+  "src": "a\\.b\n \nc"
+ },
+ "u_g6": {
+  "rows": [
+   "● a\\.b $c$ {d} 'e'"
+  ],
+  "src": "a\\.b $c$ {d} 'e'"
+ },
+ "u_g7": {
+  "rows": [
+   "● a.b",
+   "  - c"
+  ],
+  "src": "a\\.b\n  + c"
+ },
+ "w_1": {
+  "rows": [
+   "● http://e.com e.com (http://e.com/) https://e.com www.e.com (https://e.com) https://e.com/x E.com",
+   "  (http://e.com) e.com (ftp://e.com) http://e.com"
+  ],
+  "src": "[e.com](http://e.com) [e.com](http://e.com/) [e.com](https://e.com) [www.e.com](https://e.com) [e.com/x](https://e.com/x) [E.com](http://e.com) [e.com](ftp://e.com) [**e.com**](http://e.com)"
+ },
+ "w_2": {
+  "rows": [
+   "● x.md (./x.md) x.md (../x.md) x.md a.go (/b/a.go) b/a.go (/b/a.go) /b/a.go a.go (file:///b/a.go)",
+   "  /b/a.go (file:///b/a.go) a.go (b/a.go) a.go:12 (b/a.go#L12) b/a.go:12"
+  ],
+  "src": "[x.md](./x.md) [x.md](../x.md) [x.md](x.md) [a.go](/b/a.go) [b/a.go](/b/a.go) [/b/a.go](/b/a.go) [a.go](file:///b/a.go) [/b/a.go](file:///b/a.go) [a.go](b/a.go) [a.go:12](b/a.go#L12) [b/a.go:12](b/a.go:12)"
+ },
+ "w_3": {
+  "rows": [
+   "● http://e.com (https://e.com) https://e.com/a (https://e.com/a/) http://e.com (\"t\") mailto:a@b.c",
+   "  (a@b.c) http://a%20b e.com. (http://e.com)"
+  ],
+  "src": "[http://e.com](https://e.com) [https://e.com/a](https://e.com/a/) [e.com](http://e.com 't') [mailto:a@b.c](mailto:a@b.c) [a%20b](http://a%20b) [e.com.](http://e.com)"
+ },
+ "w_c1": {
+  "rows": [
+   "● x := 1",
+   "",
+   "  go {.n}",
+   "  x := 1",
+   "",
+   "  js,foo",
+   "  let a",
+   "",
+   "  def f(): pass",
+   "",
+   "  let a = 1",
+   "",
+   "  int a;",
+   "",
+   "  var x int",
+   "",
+   "  plain",
+   "",
+   "  $ ls"
+  ],
+  "src": "```Go\nx := 1\n```\n\n```go {.n}\nx := 1\n```\n\n```js,foo\nlet a\n```\n\n```  python  \ndef f(): pass\n```\n\n```TypeScript\nlet a = 1\n```\n\n```c++\nint a;\n```\n\n```golang\nvar x int\n```\n\n```text\nplain\n```\n\n```console\n$ ls\n```"
+ },
+ "w_q1": {
+  "rows": [
+   "● ▎ word word word word word word word word word word word word word word word word word word word x"
+  ],
+  "src": "> word word word word word word word word word word word word word word word word word word word x"
+ },
+ "w_q2": {
+  "rows": [
+   "● ▎ word word word word word word word word word word word word word word word word word word word",
+   "  ▎ word"
+  ],
+  "src": "> word word word word word word word word word word word word word word word word word word word word "
+ },
+ "w_q3": {
+  "rows": [
+   "● word word word word word word word word word word word word word word word word word word word",
+   "  word word word word word word word word word word word word word word word word word word word",
+   "  word word word word word word word word word word word word word word word word word word word",
+   "  word word word"
+  ],
+  "src": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+ },
+ "w_q4": {
+  "rows": [
+   "● - word word word word word word word word word word word word word word word word word word word",
+   "    word word word word word word word word word word word word word word word word word word word",
+   "    word word word word word word word word word word word word word word word word word word word",
+   "    word word word"
+  ],
+  "src": "- word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+ },
+ "w_q5": {
+  "rows": [
+   "● ▎ word word word word word word word word word word word word word word word word word word word",
+   "  ▎ word word word word word word word word word word word word word word word word word word word",
+   "  ▎ word word word word word word word word word word word word word word word word word word word",
+   "  ▎ word word word"
+  ],
+  "src": "> word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+ },
+ "w_q6": {
+  "rows": [
+   "● word word word word word word word word word word word word word word word word word word word",
+   "  word word word word word word word word word word word word word word word word word word word",
+   "  word word word word word word word word word word word word word word word word word word word",
+   "  word word word b"
+  ],
+  "src": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word **b**"
+ },
+ "w_q7": {
+  "rows": [
+   "● ▎ abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd",
+   "  ▎ efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg",
+   "  ▎ abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg"
+  ],
+  "src": "> abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg abcd efg "
+ },
+ "wrapbold": {
+  "rows": [
+   "● word word word word word word word word word word word word word word word word word word word",
+   "  word word bold words that wrap code words that wrap here"
+  ],
+  "src": "word word word word word word word word word word word word word word word word word word word word word **bold words that wrap** `code words that wrap here`"
+ },
+ "wrapcjk": {
+  "rows": [
+   "● 漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢",
+   "  字漢字漢字漢字abc def 漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字"
+  ],
+  "src": "漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字abc def 漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字"
+ },
+ "wrapcode": {
+  "rows": [
+   "● word word word word word word word word word word word word word word word word word word word",
+   "  word word word word word word word word word word word word word word word word word word word",
+   "  word word word word word word word word word word word word",
+   "      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "  xxxxxxxx"
+  ],
+  "src": "```\nword word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \n    xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n```"
+ },
+ "wrapem": {
+  "rows": [
+   "● 👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧…",
+   "  👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧"
+  ],
+  "src": "👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧"
+ },
+ "wrapemoji": {
+  "rows": [
+   "● 🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  …",
+   "  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪🇩🇪  🇩🇪"
+  ],
+  "src": "🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪🇩🇪"
+ },
+ "wraph": {
+  "rows": [
+   "● word word word word word word word word word word word word word word word word word word word",
+   "  word word word word word word word word word word word word word word word word word word word",
+   "  word word"
+  ],
+  "src": "## word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+ },
+ "wrapli": {
+  "rows": [
+   "● - word word word word word word word word word word word word word word word word word word word",
+   "    word word word word word word word word word word word word word word word word word word word",
+   "    word word word word word word word word word word word word",
+   "    - word word word word word word word word word word word word word word word word word word word",
+   "      word word word word word word word word word word word word word word word word word word",
+   "      word word word word word word word word word word word word word",
+   "      i. word word word word word word word word word word word word word word word word word word",
+   "         word word word word word word word word word word word word word word word word word word",
+   "         word word word word"
+  ],
+  "src": "- word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \n  - word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \n    1. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+ },
+ "wraplink": {
+  "rows": [
+   "● word word word word word word word word word word word word word word word word word word word",
+   "  word a long link text here (http://example.com/a/long/path) tail"
+  ],
+  "src": "word word word word word word word word word word word word word word word word word word word word [a long link text here](http://example.com/a/long/path) tail"
+ },
+ "wraplong": {
+  "rows": [
+   "● see /very/long/path/very/long/path/very/long/path/very/long/path/very/long/path/very/long/path/ver",
+   "  y/long/path/very/long/path/very/long/path/very/long/path/very/long/path/very/long/path end"
+  ],
+  "src": "see /very/long/path/very/long/path/very/long/path/very/long/path/very/long/path/very/long/path/very/long/path/very/long/path/very/long/path/very/long/path/very/long/path/very/long/path end"
+ },
+ "wrapnum": {
+  "rows": [
+   "● 10. word word word word word word word word word word word word word word word word word word word",
+   "      word word word word word word word word word word word word word word word word word word",
+   "      word word word",
+   "  11. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "      xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  "src": "10. word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \n11. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+ },
+ "wrapq": {
+  "rows": [
+   "● ▎ word word word word word word word word word word word word word word word word word word word",
+   "  ▎ word word word word word word word word word word word word word word word word word word word",
+   "  ▎ word word word word word word word word word word word word",
+   "  ▎ ▎ word word word word word word word word word word word word word word word word word word word",
+   "  ▎ word word word word word word word word word word word word word word word word word word word",
+   "  ▎ word word word word word word word"
+  ],
+  "src": "> word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \n> > word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+ },
+ "wrapq2": {
+  "rows": [
+   "● ▎ - word word word word word word word word word word word word word word word word word word word",
+   "  ▎ word word word word word word word word word word word word word word word word word word word",
+   "  ▎ word word word word word word word word word word word word"
+  ],
+  "src": "> - word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+ },
+ "wrapsp": {
+  "rows": [
+   "● aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "  aaaaaaaaaaaaaaaa   b c"
+  ],
+  "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa   b c"
+ },
+ "x_1": {
+  "rows": [
+   "● a",
+   "",
+   "  code",
+   "",
+   "    more",
+   "  b"
+  ],
+  "src": "a\n\n    code\n  \n      more\n\n\nb"
+ },
+ "x_10": {
+  "rows": [
+   "● - a",
+   "      b",
+   "",
+   "      c",
+   "    - d",
+   "  -",
+   "  e"
+  ],
+  "src": "- a\n    b\n\n\tc\n\t- d\n- \te"
+ },
+ "x_2": {
+  "rows": [
+   "● a",
+   "  <div>",
+   "  b",
+   "  </div> c",
+   "",
+   "  d"
+  ],
+  "src": "a\n<div>\nb\n</div> c\n\nd"
+ },
+ "x_3": {
+  "rows": [
+   "● <br>",
+   "  a",
+   "",
+   "  <b>",
+   "",
+   "  - x",
+   "    </b>",
+   "  - y"
+  ],
+  "src": "<br>\na\n\n<b>\n\n- x\n</b>\n- y"
+ },
+ "x_4": {
+  "rows": [
+   "● <script>",
+   "  a",
+   "",
+   "  b",
+   "  </script> c",
+   "  d"
+  ],
+  "src": "<script>\na\n\nb\n</script> c\nd"
+ },
+ "x_5": {
+  "rows": [
+   "● </div>",
+   "  a",
+   "  <?php",
+   "",
+   "  x ?>",
+   "  b"
+  ],
+  "src": "</div>\na\n<?php\n\nx ?>\nb"
+ },
+ "x_6": {
+  "rows": [
+   "●",
+   "    a",
+   "",
+   "    b"
+  ],
+  "src": "  \n  a  \n  \n  b"
+ },
+ "x_7": {
+  "rows": [
+   "● a bc‌de�f� �  󠁁x ́y"
+  ],
+  "src": "a b­c‌d⁠e⁦f⁩ �  󠁁x ́y"
+ },
+ "x_8": {
+  "rows": [
+   "● [ ] a",
+   "  [x] b",
+   "",
+   "  -",
+   "    - a",
+   "",
+   "  1.a",
+   "  1.      a",
+   "  12345678901. b"
+  ],
+  "src": "[ ] a\n[x] b\n\n* * a\n\n1.a\n1.\ta\n12345678901. b"
+ },
+ "x_9": {
+  "rows": [
+   "● a",
+   "",
+   "  ---",
+   "  b",
+   "  ---",
+   "  -",
+   "    - a"
+  ],
+  "src": "a\n---\n---\nb\n***\n- - a"
+ },
+ "xmlish": {
+  "rows": [
+   "● <foo>bar</foo>",
+   "",
+   "  <Foo bar={1} />",
+   "",
+   "  a < b > c <- d"
+  ],
+  "src": "<foo>bar</foo>\n\n<Foo bar={1} />\n\na < b > c <- d"
+ },
+ "year": {
+  "rows": [
+   "● 1986. A year",
+   "",
+   "  In",
+   "  1986. B"
+  ],
+  "src": "1986. A year\n\nIn\n1986. B"
+ },
+ "zF": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "",
+   "  code",
+   "    - c",
+   "  - d"
+  ],
+  "src": "- a\n  - b\n\n    ```\n    code\n    ```\n  - c\n- d"
+ },
+ "zH": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "",
+   "      head",
+   "",
+   "    - c",
+   "  - d"
+  ],
+  "src": "- a\n  - b\n\n    ## head\n  - c\n- d"
+ },
+ "zL": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "",
+   "      - it",
+   "      - em",
+   "    - c",
+   "  - d"
+  ],
+  "src": "- a\n  - b\n\n    - it\n    - em\n  - c\n- d"
+ },
+ "zO": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "",
+   "      i. on",
+   "      ii. tw",
+   "    - c",
+   "  - d"
+  ],
+  "src": "- a\n  - b\n\n    1. on\n    2. tw\n  - c\n- d"
+ },
+ "zP": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "",
+   "      para",
+   "    - c",
+   "  - d"
+  ],
+  "src": "- a\n  - b\n\n    para\n  - c\n- d"
+ },
+ "zQ": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "",
+   "  ▎ quo",
+   "    - c",
+   "  - d"
+  ],
+  "src": "- a\n  - b\n\n    > quo\n  - c\n- d"
+ },
+ "zR": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "",
+   "  ---",
+   "    - c",
+   "  - d"
+  ],
+  "src": "- a\n  - b\n\n    ***\n  - c\n- d"
+ },
+ "zT": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "",
+   "  ┌─────┬─────┐",
+   "  │  a  │  b  │",
+   "  ├─────┼─────┤",
+   "  │ 1   │ 2   │",
+   "  └─────┴─────┘",
+   "",
+   "    - c",
+   "  - d"
+  ],
+  "src": "- a\n  - b\n\n    |a|b|\n    |-|-|\n    |1|2|\n  - c\n- d"
+ },
+ "zX": {
+  "rows": [
+   "● - a",
+   "    - b",
+   "",
+   "      <div>",
+   "      x",
+   "      </div>",
+   "    - c",
+   "  - d"
+  ],
+  "src": "- a\n  - b\n\n    <div>\n    x\n    </div>\n  - c\n- d"
+ }
+}
