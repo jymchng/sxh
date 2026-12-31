@@ -225,6 +225,35 @@ const noResource = "-"
 type interactionTool struct {
 	def    tools.Definition
 	handle InteractionHandler
+	// refuse is what is wrong with an input ("": nothing).
+	refuse func(json.RawMessage) string
+}
+
+// Validate implements tools.Validator.
+func (t *interactionTool) Validate(_ context.Context, input json.RawMessage) string {
+	if t.refuse == nil {
+		return ""
+	}
+	return t.refuse(input)
+}
+
+// noPreviewsHere refuses an option with a preview where none is offered
+// (Claude Code 2.1.358, live, gen-oddscreen.py scrask).
+func noPreviewsHere(input json.RawMessage) string {
+	var in struct {
+		Questions []struct {
+			Options []map[string]json.RawMessage `json:"options"`
+		} `json:"questions"`
+	}
+	_ = json.Unmarshal(input, &in)
+	for _, q := range in.Questions {
+		for _, o := range q.Options {
+			if _, ok := o["preview"]; ok {
+				return "InputValidationError: Only an option's label and description are shown here, not previews. Write what the user needs to compare in your reply or in the descriptions, then ask again with those two fields alone."
+			}
+		}
+	}
+	return ""
 }
 
 func (t *interactionTool) Definition() tools.Definition { return t.def }
@@ -250,10 +279,12 @@ func NewAskUserQuestionWith(h InteractionHandler, o AskOptions) tools.Tool {
 	if o.Extended {
 		schema = json.RawMessage(askExtendedSchema)
 	}
+	var refuse func(json.RawMessage) string
 	if o.PreviewFormat == "" && !o.SDK {
 		schema = withoutOptionPreview(schema)
+		refuse = noPreviewsHere
 	}
-	return &interactionTool{handle: h, def: tools.Definition{
+	return &interactionTool{handle: h, refuse: refuse, def: tools.Definition{
 		Name:        ToolAskUserQuestion,
 		Description: askDescriptionFor(o),
 		InputSchema: schema,
