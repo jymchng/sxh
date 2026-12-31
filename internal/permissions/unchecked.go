@@ -1,6 +1,7 @@
 package permissions
 
 import (
+	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -93,7 +94,16 @@ type readWord struct {
 	output bool
 	// glob: an unquoted wildcard; hash: a quoted line that starts with #.
 	glob, hash bool
+	// doc: a `"$(cat <<'EOF' … EOF)"` is in it, as docWord.
+	doc bool
 }
+
+// docWord and outputWord stand for the text of a here-document and for a
+// command's output in the commands a rule is held against.
+const (
+	docWord    = "__TEXT__"
+	outputWord = "__OUTPUT__"
+)
 
 // readCommand is one simple command: its assignments, words and the
 // files it writes to.
@@ -580,6 +590,7 @@ func (r *shellReader) word() readWord {
 			s, out := r.double()
 			b.WriteString(s)
 			w.output = w.output || out
+			w.doc = w.doc || strings.Contains(s, docWord)
 			w.hash = w.hash || hashLineRE.MatchString(s)
 		case ch == '`', ch == '$' && r.peek(1) == '(' && r.peek(2) != '(':
 			// A substitution outside quotes: only the whole value of an
@@ -720,6 +731,14 @@ func (r *shellReader) double() (string, bool) {
 			literal += "\\"
 			r.i += 2
 		case ch == '`', ch == '$' && r.peek(1) == '(' && r.peek(2) != '(':
+			if n := textDoc(r.rs[r.i:]); n > 0 {
+				// `$(cat <<'EOF' … EOF)` is a text, as in `git commit -m
+				// "$(cat <<'EOF' …)"` (2.1.358, live).
+				b.WriteString(docWord)
+				literal += " "
+				r.i += n
+				continue
+			}
 			from := r.i
 			r.substitution()
 			b.WriteString(string(r.rs[from:min(r.i, len(r.rs))]))
@@ -739,6 +758,30 @@ func (r *shellReader) double() (string, bool) {
 		}
 	}
 	return b.String(), out
+}
+
+// textDoc is the length of a `$(cat <<'EOF' … EOF)` at the start of rs (0
+// for anything else): a text, as in `git commit -m "$(cat <<'EOF' …)"`.
+func textDoc(rs []rune) int {
+	s := string(rs)
+	m := textDocRE.FindStringSubmatch(s)
+	if m == nil {
+		return 0
+	}
+	marker := m[1] + m[2] + m[3]
+	for from := len(m[0]); from < len(s); {
+		line, _, more := strings.Cut(s[from:], "\n")
+		if line == marker && more {
+			// Nothing but the closing parenthesis may follow.
+			tail := strings.TrimLeft(s[from+len(line)+1:], " \t\n")
+			if strings.HasPrefix(tail, ")") {
+				return len([]rune(s[:len(s)-len(tail)+1]))
+			}
+			return 0
+		}
+		from += len(line) + 1
+	}
+	return 0
 }
 
 // dollar reads a "$" that starts no $(…): its text, and whether it is
@@ -909,9 +952,20 @@ func (c readCommand) programReason() string {
 // of unchecked).
 func uncheckedCommand(cmd string) unchecked { return readShell(cmd).reason(cmd) }
 
+var (
+	textDocRE      = regexp.MustCompile(`^\$\(cat <<(?:'([A-Za-z_]+)'|"([A-Za-z_]+)"|\\([A-Za-z_]+))\n`)
+	loopRedirectRE = regexp.MustCompile(`(?s)^\s*(while|until|for|if)\s.*[;\n]\s*(?:done|fi)\s*[0-9]*[<>][^;&|\n]*$`)
+	// arithRE is a sum of numbers.
+	arithRE = regexp.MustCompile(`\$\(\([0-9+*/% -]*\)\)`)
+)
+
 func (r *shellReader) reason(cmd string) unchecked {
 	if strings.IndexFunc(cmd, unusualSpace) >= 0 {
 		return unchecked{text: spaceReason}
+	}
+	if m := loopRedirectRE.FindStringSubmatch(cmd); r.why == VariableReason && m != nil {
+		// A loop with a redirection after it is read before its body.
+		return unchecked{text: heads0([]string{"/" + m[1]}, readCommand{})}
 	}
 	if r.why != "" {
 		return unchecked{text: r.why}
@@ -934,9 +988,13 @@ func (r *shellReader) reason(cmd string) unchecked {
 			continue
 		}
 		for _, a := range w[1:] {
-			if a.output && r.innerReadOnly() {
+			if a.output || a.doc {
 				name := path.Base(w[0].val)
-				return unchecked{text: name + targetSuffix, ruled: true, command: name,
+				command := name
+				if !r.innerReadOnly() {
+					command = ""
+				}
+				return unchecked{text: name + targetSuffix, ruled: true, command: command,
 					ask: "The files " + name + " may change or delete aren't known until it runs"}
 			}
 		}
@@ -1033,6 +1091,16 @@ func uncheckedReason(q Query) unchecked {
 // not tell where it leads.
 func pathUnchecked(q Query) unchecked {
 	dirs := workingDirs(q)
+	// A name with a command's output in it is known not to be known
+	// (reason).
+	output := map[string]bool{}
+	for _, c := range readShell(q.Resource).cmds {
+		for _, w := range append(append([]readWord{}, c.words...), c.outs...) {
+			if w.output {
+				output[w.val] = true
+			}
+		}
+	}
 	for _, sp := range shellPaths(q.Resource, q.Home, shellCwd(q)) {
 		given, why := sp.Word, ""
 		base := filepath.Base(given)
@@ -1045,7 +1113,7 @@ func pathUnchecked(q Query) unchecked {
 				return unchecked{text: pathReason}
 			}
 			return unchecked{text: tildeUserReason}
-		case strings.ContainsAny(given, "$`") && !sp.Var, strings.HasPrefix(base, "=") && inside:
+		case strings.ContainsAny(given, "$`") && !sp.Var && !output[given] && !homePath(given, sp.Path, q.Home), strings.HasPrefix(base, "=") && inside:
 			why = pathReason
 		case inside && climbsFolder(given):
 			why = climbText
@@ -1059,6 +1127,16 @@ func pathUnchecked(q Query) unchecked {
 		}
 	}
 	return unchecked{}
+}
+
+// homePath reports $HOME/… read as a path of the home folder.
+func homePath(given, p, home string) bool {
+	for _, v := range []string{"$HOME", "${HOME}"} {
+		if rest, ok := strings.CutPrefix(given, v); ok && home != "" && !strings.ContainsAny(rest, "$`") {
+			return filepath.Clean(p) == filepath.Join(home, rest)
+		}
+	}
+	return false
 }
 
 // climbsFolder reports a ".." after a folder's name in a path as
@@ -1113,7 +1191,10 @@ func (r *shellReader) flat(cmd string) string {
 		parts := make([]string, len(words))
 		for j, w := range words {
 			v := w.val
-			if w.output || strings.ContainsAny(v, "$`") {
+			if s := arithRE.ReplaceAllString(v, "0"); s != v && !strings.ContainsAny(s, "$`") {
+				v, w.output = s, false
+			}
+			if w.output || w.doc || strings.ContainsAny(v, "$`") {
 				if name != "echo" {
 					return ""
 				}
@@ -1158,6 +1239,144 @@ func (r *shellReader) wrapped() bool {
 	return false
 }
 
+// commands writes the commands of an if, a loop and a substitution, each
+// as one plain command, for the rules: Claude Code 2.1.358 (live, -p with
+// --allowedTools) runs `git commit -m "a $(date) b"`, `git commit -m
+// "$(cat <<'EOF' …)"`, `if true; then git commit -m x; fi` and `python3 -
+// <<'EOF'` under Bash(git commit:*) and Bash(python3:*), as every command
+// in them runs by itself. nil when one does more than its words tell;
+// misplaced: a here-document's text is an argument that is no message.
+func (r *shellReader) commands(cmd string) (out []string, misplaced bool) {
+	if r.reason(cmd).text != "" || len(r.cmds) == 0 || (strings.Contains(cmd, "<<") && hasPipe(cmd)) || strings.Contains(cmd, "<<<") || hasBackground(cmd) || parseError(cmd) {
+		return nil, false
+	}
+	needed, assigns := r.control || strings.Contains(cmd, "<<"), false
+	for _, c := range r.cmds {
+		needed, assigns = needed || c.inner, assigns || c.assigns > 0
+		for _, w := range c.words {
+			needed = needed || w.output || w.doc
+		}
+	}
+	if !needed {
+		return nil, false // a plain list has its own reading (partsAllowed)
+	}
+	for _, c := range r.cmds {
+		if len(c.outs) > 0 || len(c.words) == 0 && c.assigns == 0 {
+			return nil, false
+		}
+		if c.assigns > 0 {
+			name, _, _ := strings.Cut(r.text(c), "=")
+			if _, exported := os.LookupEnv(name); len(c.words) > 0 || exported || !nameRE.MatchString(name) || startVarRE.MatchString(name) {
+				return nil, false
+			}
+			continue
+		}
+		name := c.words[0]
+		if name.output || name.doc || strings.ContainsAny(name.val, "$`") || oneOf(name.val, "cd", "pushd", "popd") {
+			return nil, false
+		}
+		if name.val == "[[" {
+			if len(c.words) > 1 {
+				return nil, false
+			}
+			continue
+		}
+		parts := make([]string, len(c.words))
+		for j, w := range c.words {
+			v := w.val
+			if w.doc && name.val != "echo" && (v != docWord || !messageFlags[c.words[max(j-1, 0)].val]) {
+				misplaced = true
+			}
+			if w.output {
+				v = maskOutput(v)
+			}
+			if assigns && strings.Contains(v, "$") {
+				return nil, false // a variable set in the line
+			}
+			if w.glob && !w.quoted || plainWordRE.MatchString(v) {
+				parts[j] = v
+			} else {
+				parts[j] = "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
+			}
+		}
+		if parts[0] == "[" && parts[len(parts)-1] == "']'" {
+			parts = append([]string{"test"}, parts[1:len(parts)-1]...)
+		}
+		out = append(out, strings.Join(parts, " "))
+	}
+	return out, misplaced
+}
+
+var (
+	// messageFlags take a text of their own.
+	messageFlags = wordSet("-m --message --body --title --notes --description")
+	// startVarRE are variables that change what a program does.
+	startVarRE = regexp.MustCompile(`^(?:PATH|IFS|ENV|HOME|SHELL|EDITOR|VISUAL|PAGER|PS4|CDPATH)$|^(?:LD|DYLD|GIT|BASH|PYTHON|NODE|PERL|RUBY|NPM|npm|JAVA|GO|SSH|LESS)`)
+)
+
+// maskOutput writes outputWord for the substitutions in a word.
+func maskOutput(v string) string {
+	var b strings.Builder
+	for i := 0; i < len(v); {
+		switch {
+		case strings.HasPrefix(v[i:], "$("):
+			depth, j := 0, i+1
+			for ; j < len(v); j++ {
+				if v[j] == '(' {
+					depth++
+				} else if v[j] == ')' {
+					if depth--; depth == 0 {
+						j++
+						break
+					}
+				}
+			}
+			b.WriteString(outputWord)
+			i = j
+		case v[i] == '`':
+			j := strings.IndexByte(v[i+1:], '`')
+			if j < 0 {
+				return b.String() + outputWord
+			}
+			b.WriteString(outputWord)
+			i += j + 2
+		default:
+			b.WriteByte(v[i])
+			i++
+		}
+	}
+	return b.String()
+}
+
+// hasBackground reports a "&" outside quotes that starts a job.
+func hasBackground(cmd string) bool {
+	quote := byte(0)
+	for i := 0; i < len(cmd); i++ {
+		c := cmd[i]
+		switch {
+		case quote != 0:
+			if c == '\\' && quote == '"' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\\':
+			i++
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '&':
+			switch {
+			case i+1 < len(cmd) && cmd[i+1] == '&':
+				i++
+			case i > 0 && (cmd[i-1] == '>' || cmd[i-1] == '<' || cmd[i-1] == '|'), i+1 < len(cmd) && cmd[i+1] == '>':
+			default:
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // plainList writes the commands of an if or a loop as a list, for the
 // answers of its prompt: `if true; then touch x; fi` is answered as
 // `true; touch x` is (Claude Code 2.1.358, live); tests in [[ … ]] and
@@ -1166,6 +1385,18 @@ func plainList(cmd string) string {
 	r := readShell(cmd)
 	if r.why != "" {
 		return cmd
+	}
+	quoted := false
+	for _, c := range r.cmds {
+		for _, w := range c.words {
+			quoted = quoted || w.output || w.doc
+		}
+	}
+	if quoted {
+		// The rule for `git commit -m "a $(date) b"` is "git commit *".
+		if list, _ := r.commands(cmd); list != nil {
+			return strings.Join(list, "\n")
+		}
 	}
 	var out []string
 	changed := r.control

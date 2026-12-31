@@ -482,3 +482,21 @@ write_print("prnthird", "Refused shell commands in print mode: loops, quotes, pa
 P7 = {"m1": "touch b c; mv -f b d", "m2": "mv -f a.txt b", "m3": "mv a.txt b", "m4": "mv -- b c", "m5": "cp -f c d", "m6": "cp -- c d", "m7": "cp c d", "m8": "mv -n c sub", "m9": "mv -t sub d", "m10": "rm -f sub/d", "m11": "mkdir -p e/f", "m12": "rmdir -p e/f", "m13": "touch -c g", "m14": "touch g", "m15": "ln -s a b", "m16": "chmod +x c", "m17": "mv -T c h", "m18": "rm --foo c"}
 write_print("prnflagrule", "File commands with options under rules on the command.", P7, ["--permission-mode", "default", "--allowedTools", "Bash(mv:*),Bash(cp:*),Bash(rm:*),Bash(rmdir:*),Bash(mkdir:*),Bash(touch:*),Bash(ln:*),Bash(chmod:*)"])
 write_print("prnflagedit", "File commands with options in acceptEdits.", P7, ["--permission-mode", "acceptEdits"])
+
+D = "$(cat <<'EOF'\nFix a\n\n# b's \"x\" `y` $z\nEOF\n)"
+P8 = {"n1": f'git commit -m "{D}"', "n2": f'git add a.txt && git commit -m "{D}"', "n3": f'echo "{D}"', "n4": 'git commit -m "$(cat <<EOF\na\nEOF\n)"', "n5": "git commit -m \"$(cat <<'EOF'\na\nEOF\necho b)\"", "n6": f'git commit -m "x {D}"', "n7": f'touch "{D}"', "n8": "git commit -m \"$(cat <<-'EOF'\n\ta\n\tEOF\n)\"", "n9": f'gh pr create --title x --body "{D}"', "n10": "git commit -m \"$(cat <<'EOF'\na\nEOF)\"",
+      "o1": "set -e; touch x", "o2": "A=$(touch x)", "o3": "for i in a; do ls; done | cat", "o4": "jq 'env' a.json", "o5": "jq '$ENV.A' a.json", "o6": "jq .env a.json", "o7": "A=$(date) touch x", "o8": 'touch "d/$(x)"', "o9": 'python3 "d/$(x)"', "o10": 'git commit -m "a $(date) b"', "o11": "for i in a; do ls; done | touch y", "o12": "while true; do ls; done | touch y", "o13": "ls | for i in a; do ls; done", "o14": "if ls; then ls; fi | cat", "o15": "echo a; touch x; touch y", "o16": "touch /var/tmp/x; touch y", "o17": "touch *.x; touch y", "o18": "touch $HOME/x", "o19": 'touch "$HOME/x"', "o20": "touch '$HOME/x'"}
+ps6 = {}
+for part in range(4):
+    s = S("120x50", True)
+    s.ask("rd", R("a.txt"), settle=900)
+    for k in list(P8)[part::4]:
+        s.ask(k, B(P8[k]), settle=900)
+        s.key("Escape").key("Escape").key("C-u")
+    ps6[f"p{part}-120"] = s
+write("scrperm6", "Permission prompts: commit messages, operations.", ps6, files={"a.txt": lines(41), "sub/x": "x\n"}, args=["--permission-mode", "default"])
+write_print("prnfourth", "Refused shell commands in print mode: commit messages, operations.", P8)
+
+P9 = dict(P8)
+P9.update({"r1": 'git commit -m "a $(touch z) b"', "r2": 'git commit -m "a $(rm -f z) b"', "r3": 'git commit -m "a/$(whoami)"', "r4": 'python3 -c "print(1) # $(date)"', "r5": 'touch "d-$(date)"', "r6": 'git commit -m "a $(git add a.txt) b"', "r7": "git commit -m \"a `date` b\"", "r8": 'git commit -m "a b" && git add a.txt', "r9": 'A="a $(date)" git commit -m x', "r10": 'python3 "$(cat <<\'EOF\'\nx.py\nEOF\n)"', "r11": 'git commit -m "a $(cat /etc/hostname) b"', "r12": 'git commit -m "a $(cat a.txt) b"', "r13": 'git commit -m "a $(ls | wc -l) b"', "r14": 'git commit -F "$(cat <<\'EOF\'\n/etc/passwd\nEOF\n)"', "r15": 'A=$(date); git commit -m x', "r16": 'if true; then git commit -m x; fi', "r17": 'for i in a b; do git commit -m x; done', "r18": 'while false; do git commit -m x; done', "r19": 'if true; then git tag x; fi', "r20": '[ -f a.txt ] && git commit -m x', "r21": '[[ -f a.txt ]] && git commit -m x', "r22": '! git commit -m x', "r23": 'nohup git commit -m x', "r24": 'time git commit -m x', "r25": 'for i in a; do git commit -m x > y; done', "r26": 'python3 -c "print(1)" "$((1+1)) a"', "r27": "python3 - <<'EOF'\nprint(1)\nEOF", "r28": "python3 - <<'EOF' | cat\nprint(1)\nEOF", "r29": 'A=1; git commit -m "$A"', "r30": 'git commit -m "$HOME"'})
+write_print("prnfifth", "Shell commands under rules in print mode.", P9, ["--permission-mode", "default", "--allowedTools", "Bash(git commit:*),Bash(git add:*),Bash(gh pr:*),Bash(python3:*),Bash(touch:*)"])

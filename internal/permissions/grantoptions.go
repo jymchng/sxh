@@ -569,6 +569,11 @@ func shellGrantOption(q Query, rs RuleSet) *GrantOption {
 // "Yes, and don’t ask again for: <rule>", more "Yes, and don't ask again
 // for A and B commands in <cwd>".
 func commandsOption(q Query, rules, contents []string) *GrantOption {
+	for _, c := range contents {
+		if strings.Contains(c, docWord) || strings.Contains(c, outputWord) {
+			return nil // no rule names what is not known
+		}
+	}
 	switch len(rules) {
 	case 0:
 		return nil

@@ -180,33 +180,17 @@ func askMessage(q Query, v Verdict) string {
 				return why
 			}
 		} else if isShellTool(q.Effects) {
-			if u := uncheckedReason(q); u.text != "" {
+			// Several operations that each need an approval are named
+			// before a path is (Claude Code 2.1.358 -p, live: `set -e;
+			// touch x`, `touch *.x; touch y`, `touch "d/$(x)"`); one is
+			// refused for its path.
+			ops := operationsReason(q.Resource, false)
+			several := q.PrintMode && strings.Contains(ops, " parts require approval: ")
+			if u := uncheckedReason(q); u.text != "" && !(u.ruled && several) {
 				return u.text // Claude Code 2.1.358 (unchecked.go)
 			}
-			// A variable the command expands comes first (Claude Code
-			// 2.1.351 -p, live: `touch /var/tmp/x; echo rc=$?` and
-			// `echo rc=$?` are refused with "A variable in this command
-			// can't be checked before it runs").
-			if why := braceReason(q.Resource); why != "" {
-				return why
-			}
-			if why := variableReason(q.Resource); why != "" {
-				return why
-			}
-			if q.PrintMode {
-				// A find that runs commands or writes, then a command
-				// substitution, come before the path (Claude Code
-				// 2.1.358 -p, live, parity run oddguard: `rm $(echo
-				// x)`, `rm -rf "sub2/$(echo x)"`, `find . -delete`).
-				if act := findAction(q.Resource); act != "" {
-					return findActionText(act)
-				}
-				if why := substitutionReason(q.Resource); why != "" {
-					return why
-				}
-				if uncheckedTextReason(q.Resource) == quotedReason {
-					return quotedReason
-				}
+			if several {
+				return ops
 			}
 			// A write outside the working directories is named the same
 			// way (Claude Code 2.1.351 -p, live: `touch /var/tmp/x`
@@ -220,10 +204,7 @@ func askMessage(q Query, v Verdict) string {
 				return why
 			}
 			if q.PrintMode {
-				if why := uncheckedTextReason(q.Resource); why != "" {
-					return why
-				}
-				return operationsReason(q.Resource, false)
+				return ops
 			}
 		}
 		// A file's write or edit names the file (Claude Code 2.1.358 -p,
@@ -392,42 +373,6 @@ func operations(cmd string) []string {
 	}
 	flush()
 	return parts
-}
-
-// uncheckedTextReason names a group in parentheses or braces, or a
-// command substitution inside double quotes ("" for neither).
-func uncheckedTextReason(cmd string) string {
-	quote := rune(0)
-	rs := []rune(cmd)
-	start := true // at the start of a command
-	for i := 0; i < len(rs); i++ {
-		c := rs[i]
-		switch {
-		case c == '\\' && quote != '\'':
-			i++
-			start = false
-		case quote == '\'':
-			if c == '\'' {
-				quote = 0
-			}
-		case quote == '"':
-			if c == '"' {
-				quote = 0
-			} else if c == '`' || (c == '$' && i+1 < len(rs) && rs[i+1] == '(') {
-				return quotedReason
-			}
-		case c == '\'' || c == '"':
-			quote = c
-			start = false
-		case c == '(' && start, c == '{' && start && i+1 < len(rs) && (rs[i+1] == ' ' || rs[i+1] == '\n'):
-			return groupReason
-		case c == ';' || c == '|' || c == '&' || c == '\n':
-			start = true
-		case c != ' ' && c != '\t':
-			start = false
-		}
-	}
-	return ""
 }
 
 // hasPipe reports a `|` between two commands of cmd, outside quotes

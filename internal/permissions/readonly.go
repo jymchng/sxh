@@ -199,6 +199,8 @@ var (
 	)
 )
 
+var jqEnvRE = regexp.MustCompile(`\$ENV\b|\benv\b`)
+
 // readOnlyFlagged are Claude Code's COMMAND_ALLOWLIST entries: commands
 // that are read-only with the safe flags only.
 var readOnlyFlagged = map[string]roSpec{
@@ -212,10 +214,11 @@ var readOnlyFlagged = map[string]roSpec{
 	"sha1sum":   {flags: checksumFlags},
 	"md5sum":    {flags: checksumFlags},
 	"base64":    {flags: base64Flags},
-	"jq":        {flags: jqFlags},
-	"file":      {flags: fileFlags},
-	"tree":      {flags: treeFlags},
-	"which":     {flags: whichFlags},
+	// jq's env and $ENV read the environment (2.1.358, live: asked).
+	"jq":    {flags: jqFlags, extra: func(a []string) bool { return !anyArg(a, jqEnvRE.MatchString) }},
+	"file":  {flags: fileFlags},
+	"tree":  {flags: treeFlags},
+	"which": {flags: whichFlags},
 	// date sets the clock with -s or with a bare MMDDhhmm operand: only a
 	// +FORMAT operand is read-only.
 	"date": {flags: dateFlags, extra: func(a []string) bool {

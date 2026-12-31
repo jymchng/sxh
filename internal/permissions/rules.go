@@ -561,13 +561,52 @@ func partsAllowed(q Query, rs RuleSet, floor string) *PolicyRule {
 	if p.Opaque || p.Background || len(p.Redirects) > 0 || len(p.Inputs) > 0 || len(p.Segments) < 2 {
 		return nil
 	}
-	var last *PolicyRule
+	var list []string
 	for _, seg := range p.Segments {
 		if len(seg) == 0 || seg[0] == "cd" || seg[0] == "pushd" || seg[0] == "popd" {
 			return nil
 		}
+		list = append(list, strings.Join(seg, " "))
+	}
+	return listAllowed(q, rs, floor, list)
+}
+
+// docMissingReason is the refusal of a here-document's text used as
+// anything but a message (Claude Code 2.1.358, live, where a rule would
+// allow the command).
+const docMissingReason = "Part of this command comes from a $(cat <<…) here-document and would be missing if cat failed, so the command can't be checked before it runs. Write that text into the command itself."
+
+// nestedAllowed is partsAllowed for a command line with an if, a loop, a
+// here-document or a substitution in quotes (shellReader.commands); why
+// is set when only the place of a text keeps it from running.
+func nestedAllowed(q Query, rs RuleSet, floor string) (r *PolicyRule, why string) {
+	if !isShellTool(q.Effects) || floor != "" || uncheckedReason(q).text != "" {
+		return nil, ""
+	}
+	list, misplaced := readShell(q.Resource).commands(q.Resource)
+	if len(list) == 0 {
+		return nil, ""
+	}
+	for _, cmd := range list {
 		pq := q
-		pq.Resource = strings.Join(seg, " ")
+		pq.Resource = cmd
+		if shellOutsideReason(pq, rs) != "" || writesWildcard(pq) || runsWithOptions(cmd, "cp") || runsWithOptions(cmd, "mv") || findAction(cmd) != "" ||
+			criticalFloor(pq) != "" || uncheckedReason(pq).text != "" {
+			return nil, ""
+		}
+	}
+	if r = listAllowed(q, rs, floor, list); r != nil && misplaced {
+		return nil, docMissingReason
+	}
+	return r, ""
+}
+
+// listAllowed is partsAllowed for the commands of list.
+func listAllowed(q Query, rs RuleSet, floor string, list []string) *PolicyRule {
+	var last *PolicyRule
+	for _, cmd := range list {
+		pq := q
+		pq.Resource = cmd
 		if pp := parseShell(pq.Resource); pp.Opaque || pp.Background || len(pp.Redirects) > 0 || len(pp.Inputs) > 0 || len(pp.Segments) != 1 {
 			return nil // quoted text that reads as more than one command
 		}
@@ -1184,6 +1223,11 @@ func Evaluate(q Query, rs RuleSet) Verdict {
 	}
 	if r := partsAllowed(q, rs, floor); r != nil {
 		return decide(Allow, r.Source, r, "matched "+ruleLabel(r)+tools.RulesOfPartsSuffix)
+	}
+	if r, why := nestedAllowed(q, rs, floor); r != nil {
+		return decide(Allow, r.Source, r, "matched "+ruleLabel(r)+tools.RulesOfPartsSuffix)
+	} else if why != "" {
+		return decide(Ask, SourceWorkingDirs, nil, why)
 	}
 	// xargsHint: a rule allows the program, but not through xargs
 	// (Claude Code 2.1.348): -p and dontAsk tell the model to run it
