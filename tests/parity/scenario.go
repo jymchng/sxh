@@ -149,6 +149,11 @@ type TUIStep struct {
 	Settle int `json:"settle,omitempty"`
 	// Capture stores the screen under this name.
 	Capture string `json:"capture,omitempty"`
+	// Colours keeps the capture's colours and attributes (SGR codes).
+	Colours bool `json:"colours,omitempty"`
+	// Size makes the terminal COLUMNSxROWS ("60x24"; it starts as
+	// 120x40).
+	Size    string `json:"size,omitempty"`
 	Timeout int    `json:"timeout,omitempty"`
 	// Since waits until this many seconds have passed since the folder
 	// was trusted (the start preset's Enter), so that both programs'

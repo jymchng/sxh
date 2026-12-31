@@ -428,6 +428,13 @@ func runTUI(ctx context.Context, p Program, r Run, env []string, ws, short, sock
 			settle(st.Settle, timeout)
 		case st.Since > 0:
 			time.Sleep(time.Until(marked.Add(time.Duration(st.Since) * time.Second)))
+		case st.Size != "":
+			cols, rows, _ := strings.Cut(st.Size, "x")
+			if out, err := tmux("resize-window", "-t", "p", "-x", cols, "-y", rows); err != nil {
+				return screens, fmt.Errorf("tmux resize-window %s: %v: %s", st.Size, err, out)
+			}
+		case st.Capture != "" && st.Colours:
+			screens[st.Capture], _ = tmux("capture-pane", "-p", "-e", "-t", "p")
 		case st.Capture != "":
 			screens[st.Capture] = capture()
 		}
